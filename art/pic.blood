@@ -93,6 +93,15 @@ pub fn Pic.stamp(mut p: Pic, top: Pic, x: i32, y: i32, flip: bool = false) {
     }
 }
 
+pub fn Pic.fade(mut p: Pic, rows: i32) {
+    for row in 0..rows {
+        for x in 0..p.w {
+            let i = p.at(x, p.h - 1 - row) + 3
+            p.px[i] = (p.px[i].to_f32() * ease(row.to_f32() / rows.to_f32())).to_u8()
+        }
+    }
+}
+
 pub fn Pic.outline(mut p: Pic, c: Colour) {
     let before = p.clone()
     for y in 0..p.h {

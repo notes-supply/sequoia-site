@@ -15,6 +15,20 @@ pub fn rule() -> Pic {
     pic
 }
 
+pub fn card(ring: bool) -> Pic {
+    let n: i32 = 122
+    let pic = Pic.new(n, n)
+    for y in 0..n {
+        for x in 0..n {
+            let (i, j) = (std.num.min(x, n - 1 - x), std.num.min(y, n - 1 - y))
+            let edge = i == 0 || j == 0 || i + j == 3
+            if i + j > 2 && (!ring || edge) { pic.dot(x, y, GOLD) }
+            if ring && i == 4 && j == 4 { pic.dot(x, y, GOLD, 150) }
+        }
+    }
+    pic
+}
+
 pub fn grove() -> Pic {
     let pic = Pic.new(23, 14)
     for (shape, x) in [(LOW[..], 0i32), (TALL[..], 8), (LOW[..], 18)] {

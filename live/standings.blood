@@ -8,6 +8,9 @@ pub struct Standings { pub rows: Vec<Row> = [], pub tiers: Vec<look.Tier> = [], 
 
 pub enum Word { Raid(str) }
 
+pub fn leaders_app() -> web.App<Standings, Word, Standings> { web.App.from("leaders", keep, draw_leaders, hear).listen(tune) }
+priv fn draw_leaders(s: Standings, mut v: web.View<Word>) { leaders(s, mut v) }
+
 pub fn standings_app() -> web.App<Standings, Word, Standings> { web.App.from("standings", keep, draw_standings, hear).listen(tune) }
 
 priv fn keep(move s: Standings) -> Standings { s }
@@ -49,13 +52,33 @@ pub fn standings<M: Storable>(s: Standings, mut v: web.View<M>) {
     }
 }
 
+pub fn leaders<M: Storable>(s: Standings, mut v: web.View<M>) {
+    v.ol(class: "stumps") { v =>
+        for i in 0..s.rows.len() {
+            let place = s.place(i)
+            if place > 2 { continue }
+            let r = s.rows[i]
+            let class = "place-${place + 1}"
+            v.li(key: r.who.name, class: class) { v =>
+                v.link("/stats/player/${r.who.name}") { v =>
+                    number(r.value, r.before, mut v)
+                    v.cls_text("span", "call", r.who.name)
+                    v.cls("span", "titles") { v => look.rank(r.who, mut v) }
+                    look.standing(r.who.name, mut v)
+                }
+                look.image("stump", "/things/stump-${place + 1}.png", mut v)
+            }
+        }
+    }
+}
+
 priv fn row<M: Storable>(s: Standings, i: u64, place: u64, mut v: web.View<M>) {
     let r = s.rows[i]
     let drop = "drop-${r.value}"
     let class = "${if r.you { "you" } else { "" }} ${if r.rose { if r.value % 2 == 0 { "rose" } else { "rose again" } } else { "" }}"
     let sweep = "sweep-${r.value}"
     v.li(key: r.who.name, class: class) { v =>
-        v.attr("style", "--place:$place")
+        v.attr("style", "--place:$place;--share:${r.value.to_f32() * 100.0 / std.num.max(1, s.most()).to_f32()}%")
         if r.value != r.before { v.el("i", key: sweep, class: "sweep") { _ => } }
         v.cls_text("span", "place", "${place + 1}")
         look.face(r.who.name, mut v)
@@ -65,12 +88,33 @@ priv fn row<M: Storable>(s: Standings, i: u64, place: u64, mut v: web.View<M>) {
             number(r.value, r.before, mut v)
             if r.value != r.before { strike(r.value, mut v) }
         }
-        v.cls("span", "reached") { v => if best(r.value, s.tiers) is .Some(art) { look.thing(art, mut v) } }
+        v.el("i", class: "pace") { _ => }
+        if !s.tiers.is_empty() { earned(r, s.tiers, mut v) }
     }
 }
 
-priv fn best(value: u32, tiers: Vec<look.Tier>) -> Option<str> {
-    let art: Option<str> = .None
-    for tier in tiers { if value >= tier.at && tier.rewards.get_view(0) is .Some(first) { art = .Some(first.art.clone()) } }
-    art
+priv fn Standings.most(s: Standings) -> u32 {
+    let most: u32 = 0
+    for r in s.rows { most = std.num.max(most, r.value) }
+    most
+}
+
+priv fn earned<M: Storable>(r: Row, tiers: Vec<look.Tier>, mut v: web.View<M>) {
+    let le: u32 = 0
+    for tier in tiers { for reward in tier.rewards { if r.value >= tier.at && reward.what == "LE" { le += reward.count } } }
+    v.div(class: "tip") { v =>
+        v.cls_text("b", "tip-title", r.who.name)
+        if le > 0 { v.p { v => v.text("$le LE") } }
+        for tier in tiers {
+            for reward in tier.rewards {
+                if r.value < tier.at || reward.what == "LE" { continue }
+                v.p { v => v.text(if reward.count > 1 { "${reward.count} ${reward.what}" } else { reward.what.clone() }) }
+            }
+        }
+        for tier in tiers {
+            if r.value >= tier.at { continue }
+            v.p(class: "next") { v => v.text("${tier.at - r.value} to the next reward") }
+            break
+        }
+    }
 }

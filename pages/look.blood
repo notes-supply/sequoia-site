@@ -48,11 +48,14 @@ pub fn top(visit: Visit, mut v: web.View<()>) {
 pub fn scene(visit: Visit, slug: str, sky: art.Sky, second: art.Colour, class: str, body: (mut web.View<()>) -> (), mut v: web.View<()>) {
     let all = "scene $class"
     let small = class == "small"
+    let near = if class == "small" || class == "tall" { "forest" } else { "woods" }
+    let named = if (small || class.starts_with("tall")) && sky.omen != .Clear { ";view-transition-name:sky-$slug" } else { "" }
     v.section(class: all) { v =>
-        v.attr("style", "--top:${sky.top.css()};--low:${sky.low.css()};--one:${sky.accent.css()};--two:${second.css()}")
+        v.attr("style", "--top:${sky.top.css()};--low:${sky.low.css()};--one:${sky.accent.css()};--two:${second.css()}$named")
         layer("stars", "/sky/$slug/stars", small, visit.stamp, mut v)
         layer("stars twinkling", "/sky/$slug/twinkling", small, visit.stamp, mut v)
-        if class != "open" { layer("forest", "/sky/$slug/forest", small, visit.stamp, mut v) }
+        if sky.omen != .Clear { layer("sign", "/sky/$slug/sign", small, visit.stamp, mut v) }
+        if class != "open" { layer(near, "/sky/$slug/$near", small, visit.stamp, mut v) }
         body(mut v)
     }
 }

@@ -7,6 +7,7 @@ pub struct Sky {
     pub low: Colour
     pub accent: Colour
     pub star: Colour
+    pub omen: Omen
 }
 
 priv const HORIZON: f32 = 0.8

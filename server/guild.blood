@@ -18,8 +18,8 @@ pub struct Mark { pub name: str, pub value: u32 }
 @derive(std.Json)
 pub struct Record {
     pub slug: str, pub name: str, pub about: str, pub when: str, pub live: bool, pub seed: u32,
-    pub top: str, pub low: str, pub accent: str, pub second: str, pub star: str,
-    pub tally: live.Tally, pub tiers: Vec<look.Tier>, pub standings: Vec<Mark>,
+    pub top: str, pub low: str, pub accent: str, pub second: str, pub star: str, pub omen: str,
+    pub tally: live.Tally, pub tiers: Vec<look.Tier>, pub standings: Vec<Mark>, pub nights: Vec<pages.Day>,
 }
 
 @derive(std.Json)
@@ -77,12 +77,12 @@ priv fn event_of(s: Snapshot, r: Record) -> pages.Event {
         if mark.name == s.you { mine = mark.value }
         rows.push(live.Row { who: person_of(s, mark.name), value: mark.value, before: mark.value, you: mark.name == s.you })
     }
-    let sky = art.Sky { seed: r.seed, top: art.Colour.parse(r.top), low: art.Colour.parse(r.low), accent: art.Colour.parse(r.accent), star: art.Colour.parse(r.star) }
+    let sky = art.Sky { seed: r.seed, top: art.Colour.parse(r.top), low: art.Colour.parse(r.low), accent: art.Colour.parse(r.accent), star: art.Colour.parse(r.star), omen: art.Omen.named(r.omen) }
     let tally = r.tally.clone()
     if r.live { tally.feed = "/events/${r.slug}/live" }
     pages.Event {
         slug: r.slug.clone(), name: r.name.clone(), about: r.about.clone(), when: r.when.clone(), live: r.live, sky, second: art.Colour.parse(r.second),
-        tally, tiers: r.tiers.clone(), standings: live.Standings { rows, tiers: r.tiers.clone(), icon: r.tally.icon.clone() }, mine,
+        tally, tiers: r.tiers.clone(), standings: live.Standings { rows, tiers: r.tiers.clone(), icon: r.tally.icon.clone() }, mine, nights: r.nights.clone(),
     }
 }
 

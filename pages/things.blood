@@ -28,6 +28,7 @@ pub struct Event {
     pub tiers: Vec<look.Tier>
     pub standings: live.Standings
     pub mine: u32
+    pub nights: Vec<Day>
 }
 
 pub struct Score { pub who: look.Person, pub value: u32, pub parts: Vec<u32>, pub moved: i64, pub days: Vec<u32>, pub you: bool }

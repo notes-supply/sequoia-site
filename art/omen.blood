@@ -1,0 +1,239 @@
+namespace art
+
+@derive(Copy, Eq)
+pub enum Omen { Clear, Light, Parasite, Moon, Eclipse, Colossus, Aurora, Lanterns }
+
+pub fn Omen.named(name: str) -> Omen {
+    match name {
+        "light" => .Light,
+        "parasite" => .Parasite,
+        "moon" => .Moon,
+        "eclipse" => .Eclipse,
+        "colossus" => .Colossus,
+        "aurora" => .Aurora,
+        "lanterns" => .Lanterns,
+        _ => .Clear,
+    }
+}
+
+@derive(Copy)
+priv struct Spot { x: f32, y: f32, size: f32 }
+
+pub fn Sky.sign(sky: Sky, w: i32, h: i32, x: i32, y: i32, size: f32) -> Pic {
+    let pic = Pic.new(w, h)
+    let at = Spot { x: x.to_f32(), y: y.to_f32(), size }
+    match sky.omen {
+        .Clear => {}
+        .Light => great_star(mut pic, sky, at),
+        .Parasite => parasite(mut pic, sky, at),
+        .Moon => moon(mut pic, sky, at),
+        .Eclipse => eclipse(mut pic, sky, at),
+        .Colossus => colossus(mut pic, sky, at),
+        .Aurora => aurora(mut pic, sky),
+        .Lanterns => lanterns(mut pic, sky, at),
+    }
+    pic
+}
+
+priv fn far(x: i32, y: i32, at: Spot) -> f32 {
+    let dx = x.to_f32() + 0.5 - at.x
+    let dy = y.to_f32() + 0.5 - at.y
+    std.f32.sqrt(dx * dx + dy * dy)
+}
+
+priv fn halo(mut pic: Pic, at: Spot, wide: f32, strength: f32, colour: Colour) {
+    let reach = (wide * 2.4).to_i32()
+    for y in at.y.to_i32() - reach..at.y.to_i32() + reach {
+        for x in at.x.to_i32() - reach..at.x.to_i32() + reach {
+            let d = far(x, y, at) / wide
+            let alpha = (strength * std.f32.exp(-d * d)).to_u8()
+            if alpha > 1 && alpha > pic.alpha(x, y) { pic.dot(x, y, colour, alpha) }
+        }
+    }
+}
+
+priv fn glow(mut pic: Pic, at: Spot, wide: f32, colour: Colour) {
+    for y in (at.y - wide * 2.0).to_i32()..(at.y + wide * 2.0).to_i32() {
+        for x in (at.x - wide * 2.0).to_i32()..(at.x + wide * 2.0).to_i32() {
+            if !pic.holds(x, y) { continue }
+            let d = far(x, y, at) / wide
+            pic.dot(x, y, pic.colour(x, y).mix(colour, 0.5 * std.f32.exp(-d * d * 2.0)), std.num.max(pic.alpha(x, y), 1))
+        }
+    }
+}
+
+priv fn great_star(mut pic: Pic, sky: Sky, at: Spot) {
+    let white = Colour.of(0xfffdf2)
+    halo(mut pic, at, 34.0 * at.size, 120.0, sky.star.mix(sky.accent, 0.5))
+    let reach = 58.0 * at.size
+    for y in (at.y - reach).to_i32()..(at.y + reach).to_i32() + 1 {
+        for x in (at.x - reach).to_i32()..(at.x + reach).to_i32() + 1 {
+            let dx = std.f32.abs(x.to_f32() + 0.5 - at.x)
+            let dy = std.f32.abs(y.to_f32() + 0.5 - at.y)
+            let long = std.f32.pow(dx / (reach * 0.62), 0.5) + std.f32.pow(dy / reach, 0.5)
+            let turned = std.f32.pow(std.f32.abs(dx - dy) / (reach * 0.42), 0.55) + std.f32.pow((dx + dy) / (reach * 0.6), 0.55)
+            let depth = 1.0 - std.num.min(long, turned)
+            if depth <= 0.0 { continue }
+            let colour = if depth > 0.52 { white } else if depth > 0.34 { sky.star.mix(white, 0.45) } else if depth > 0.16 { sky.star } else { sky.star.mix(sky.accent, 0.6) }
+            pic.dot(x, y, colour, if depth > 0.16 { 255 } else { 170 })
+        }
+    }
+}
+
+priv fn moon(mut pic: Pic, sky: Sky, at: Spot) {
+    let r = 30.0 * at.size
+    let pale = sky.accent.mix(Colour.of(0xffe9d2), 0.55)
+    halo(mut pic, at, r * 1.7, 70.0, sky.accent)
+    let edge = r.to_i32() + 1
+    for y in at.y.to_i32() - edge..at.y.to_i32() + edge {
+        for x in at.x.to_i32() - edge..at.x.to_i32() + edge {
+            let d = far(x, y, at)
+            if d > r { continue }
+            let lit = far(x, y, Spot { x: at.x + r * 0.32, y: at.y - r * 0.3, size: 1.0 }) / r
+            let worn = billow(sky.seed + 5, x, y, std.num.max(3, (r * 0.36).to_i32())) * 0.3 + lit * 0.72
+            let shade = if worn < 0.42 { 0.0 } else if worn < 0.6 { 0.16 } else if worn < 0.82 { 0.34 } else if worn < 1.0 { 0.54 } else { 0.7 }
+            pic.dot(x, y, pale.mix(sky.low.mix(sky.accent, 0.12), shade))
+        }
+    }
+}
+
+priv fn eclipse(mut pic: Pic, sky: Sky, at: Spot) {
+    let r = 25.0 * at.size
+    let reach = (r * 3.0).to_i32()
+    for y in at.y.to_i32() - reach..at.y.to_i32() + reach {
+        for x in at.x.to_i32() - reach..at.x.to_i32() + reach {
+            let d = far(x, y, at)
+            if d <= r { pic.dot(x, y, Colour.of(0x07050c)); continue }
+            let dx = (x.to_f32() - at.x) / d
+            let dy = (y.to_f32() - at.y) / d
+            let rays = 0.55 + 0.25 * std.f32.sin(dx * 9.0 + dy * 5.0) + 0.2 * std.f32.sin(dx * 17.0 - dy * 21.0 + 1.3)
+            let out = (d - r) / (r * (0.5 + rays))
+            let glow = if d < r + 1.7 { 1.0 } else { 0.72 * std.f32.exp(-out * 2.1) }
+            let alpha = (std.f32.floor(glow * 14.0) / 14.0 * 255.0).to_u8()
+            if alpha > 6 { pic.dot(x, y, sky.accent.mix(Colour.of(0xffffff), if d < r + 1.7 { 0.72 } else { glow * 0.4 }), alpha) }
+        }
+    }
+    halo(mut pic, Spot { x: at.x + r * 0.72, y: at.y - r * 0.72, size: 1.0 }, 5.0 * at.size, 255.0, Colour.of(0xffffff))
+}
+
+priv fn aurora(mut pic: Pic, sky: Sky) {
+    let (w, h) = (pic.w.to_f32(), pic.h.to_f32())
+    let mint = Colour.of(0x74e8b4)
+    for (base, tall, phase, strength) in [(0.36f32, 0.3f32, 0.0f32, 0.62f32), (0.52, 0.22, 2.4, 0.42)] {
+        for x in 0..pic.w {
+            let t = x.to_f32() / h
+            let foot = h * (base + 0.075 * std.f32.sin(t * 5.2 + phase) + 0.03 * std.f32.sin(t * 13.0 + phase * 2.0))
+            let folds = 0.35 + 0.65 * billow(sky.seed + 21, x, (phase * 40.0).to_i32() + 3, 7)
+            let long = h * tall * (0.55 + 0.45 * folds)
+            let ends = std.num.min(1.0, std.num.min(x.to_f32(), w - x.to_f32()) / (w * 0.12))
+            for y in (foot - long).to_i32()..foot.to_i32() + 3 {
+                let up = (foot - y.to_f32()) / long
+                let light = if up < 0.0 { 0.5 } else { std.f32.pow(1.0 - up, 1.7) }
+                let alpha = (std.f32.floor(light * folds * strength * ends * 16.0) / 16.0 * 220.0).to_u8()
+                if alpha > 5 && alpha > pic.alpha(x, y) { pic.dot(x, y, mint.mix(sky.accent, std.num.clamp(up * 1.5, 0.0, 1.0)), alpha) }
+            }
+        }
+    }
+}
+
+priv const LANTERN: [str; 7] = [".333.", "34443", "45554", "45554", "34443", ".222.", "..1.."]
+priv const SMALL_LANTERN: [str; 4] = [".3.", "454", "454", ".2."]
+
+priv fn lanterns(mut pic: Pic, sky: Sky, at: Spot) {
+    let r = Random.new(sky.seed + 400)
+    let warm = [Colour.of(0x5a2a10), Colour.of(0x7a3415), Colour.of(0xb4531c), Colour.of(0xe88a34), Colour.of(0xffd98a)]
+    for index in 0u32..26 {
+        let x = r.next() * pic.w.to_f32()
+        let y = pic.h.to_f32() * (0.05 + 0.62 * r.next())
+        let near = index % 3 == 0
+        halo(mut pic, Spot { x, y, size: 1.0 }, if near { 9.0 * at.size + 2.0 } else { 5.0 * at.size + 1.0 }, 80.0, Colour.of(0xf0913c))
+        let shape: [str] = if near && at.size > 0.6 { LANTERN } else { SMALL_LANTERN }
+        for row in 0..shape.len() {
+            for column in 0..shape[row].len() {
+                let c = shape[row].byte(column)
+                if c != '.' { pic.dot(x.to_i32() + column.to_i32() - 2, y.to_i32() + row.to_i32() - 3, warm[(c - '1').to_u64()]) }
+            }
+        }
+    }
+}
+
+priv fn colossus(mut pic: Pic, sky: Sky, at: Spot) {
+    let haze = sky.low.mix(sky.accent, 0.16)
+    let stone = sky.low.mix(sky.top, 0.5).mix(Colour.of(0x05070d), 0.42)
+    for x in 0..pic.w {
+        let step = std.f32.floor(billow(sky.seed + 60, x, 7, (34.0 * at.size).to_i32() + 2) * 6.0) / 6.0
+        let ragged = std.f32.floor(billow(sky.seed + 61, x, 3, 5) * 3.0)
+        let top = pic.h.to_f32() * (0.9 - 0.3 * step * at.size) + ragged
+        pic.rect(x, top.to_i32(), 1, pic.h, haze.mix(sky.low, 0.35))
+        if step > 0.3 { pic.rect(x, top.to_i32(), 1, 2, haze.mix(sky.accent, 0.2)) }
+    }
+    let s = at.size * (if at.size < 0.6 { 0.86 } else { 1.42 })
+    let (cx, foot) = (at.x, pic.h.to_f32())
+    let blocks: [(f32, f32, f32, f32); 12] = [
+        (-10.0, 138.0, 20.0, 17.0), (-13.0, 133.0, 26.0, 9.0), (-29.0, 124.0, 58.0, 24.0), (-24.0, 101.0, 48.0, 20.0), (-19.0, 82.0, 38.0, 18.0),
+        (-43.0, 121.0, 17.0, 26.0), (26.0, 121.0, 17.0, 26.0), (-46.0, 96.0, 16.0, 40.0), (30.0, 96.0, 16.0, 40.0), (-48.0, 58.0, 20.0, 15.0), (28.0, 58.0, 20.0, 15.0), (-21.0, 66.0, 42.0, 66.0),
+    ]
+    for (left, high, wide, tall) in blocks {
+        let x0 = (cx + left * s).to_i32()
+        let y0 = (foot - high * s).to_i32()
+        for y in y0..y0 + (tall * s).to_i32() + 1 {
+            for x in x0..x0 + (wide * s).to_i32() + 1 {
+                let worn = billow(sky.seed + 70, x, y, std.num.max(2, (7.0 * s).to_i32()))
+                let rim = x == x0 || y == y0
+                pic.dot(x, y, stone.mix(sky.top, if worn < 0.34 { 0.34 } else { 0.0 }).mix(sky.accent, if rim { 0.42 } else if worn > 0.74 { 0.09 } else { 0.0 }))
+            }
+        }
+    }
+    let bright = sky.accent.mix(Colour.of(0xffffff), 0.45)
+    for side in [-5.5f32, 3.0] {
+        let eye = Spot { x: cx + (side + 1.2) * s, y: foot - 129.0 * s, size: 1.0 }
+        glow(mut pic, eye, 7.0 * s, sky.accent)
+        pic.rect((cx + side * s).to_i32(), (foot - 130.0 * s).to_i32(), std.num.max(1, (3.0 * s).to_i32()), std.num.max(1, (2.0 * s).to_i32()), bright)
+    }
+    let crack: [(f32, f32); 9] = [(-2.0, 118.0), (0.0, 114.0), (-3.0, 110.0), (1.0, 106.0), (4.0, 102.0), (2.0, 97.0), (-2.0, 93.0), (0.0, 88.0), (3.0, 84.0)]
+    for (left, high) in crack { pic.rect((cx + left * s).to_i32(), (foot - high * s).to_i32(), std.num.max(1, (2.0 * s).to_i32()), std.num.max(1, (4.0 * s).to_i32()), sky.accent) }
+}
+
+priv fn parasite(mut pic: Pic, sky: Sky, at: Spot) {
+    let flesh = Colour.of(0x1a0f2c)
+    let rim = Colour.of(0x6b3aa8)
+    let foot = pic.h.to_f32()
+    let s = at.size
+    halo(mut pic, Spot { x: at.x, y: foot - 40.0 * s, size: 1.0 }, 64.0 * s, 74.0, Colour.of(0x7c3fc4))
+    let arms: [(f32, f32, f32, f32, f32); 7] = [
+        (-46.0, 92.0, -26.0, 5.5, 0.4), (-28.0, 126.0, -14.0, 7.0, 1.9), (-8.0, 156.0, 10.0, 8.5, 3.1), (14.0, 138.0, 30.0, 7.5, 0.9), (33.0, 108.0, 40.0, 6.0, 2.6), (50.0, 74.0, 22.0, 5.0, 4.0), (-62.0, 60.0, -18.0, 4.5, 5.2),
+    ]
+    for (left, tall, lean, thick, phase) in arms {
+        let steps = (tall * s * 2.0).to_i32()
+        for i in 0..steps {
+            let t = i.to_f32() / steps.to_f32()
+            let curl = std.f32.sin(t * 5.4 + phase) * 11.0 * t + lean * t * t
+            let cx = at.x + (left + curl) * s
+            let cy = foot - tall * s * std.f32.sin(t * 1.75) * 1.02
+            let half = thick * s * (1.0 - t * 0.82)
+            for y in (cy - half).to_i32()..(cy + half).to_i32() + 1 {
+                for x in (cx - half).to_i32()..(cx + half).to_i32() + 1 {
+                    let d = far(x, y, Spot { x: cx, y: cy, size: 1.0 })
+                    if d > half + 0.4 { continue }
+                    let edge = x.to_f32() < cx - half * 0.45 && d > half - 1.3
+                    if edge && pic.alpha(x, y) < 200 { pic.dot(x, y, rim) } else if !edge { pic.dot(x, y, flesh) }
+                }
+            }
+        }
+    }
+    let eyes: [(f32, f32, f32); 6] = [(-6.0, 84.0, 5.0), (18.0, 62.0, 3.6), (-25.0, 58.0, 3.2), (36.0, 48.0, 2.4), (4.0, 118.0, 2.6), (-42.0, 40.0, 2.2)]
+    for (left, high, big) in eyes {
+        let eye = Spot { x: at.x + left * s, y: foot - high * s, size: 1.0 }
+        let wide = std.num.max(1.2, big * s)
+        for y in (eye.y - wide).to_i32() - 1..(eye.y + wide).to_i32() + 1 {
+            for x in (eye.x - wide * 1.6).to_i32() - 1..(eye.x + wide * 1.6).to_i32() + 1 {
+                let dx = (x.to_f32() + 0.5 - eye.x) / (wide * 1.5)
+                let dy = (y.to_f32() + 0.5 - eye.y) / wide
+                let d = dx * dx + dy * dy
+                if d > 1.0 { continue }
+                let slit = std.f32.abs(dx) < 0.17
+                pic.dot(x, y, if slit { flesh } else if d < 0.42 { Colour.of(0xf3d6ff) } else { Colour.of(0xb866f2) })
+            }
+        }
+    }
+}

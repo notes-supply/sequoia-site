@@ -122,6 +122,8 @@ priv fn thing(req: http.Request, name: str) -> http.Response needs { Place, std.
     match name {
         "rule.png" => picture(art.rule()),
         "grove.png" => picture(art.grove()),
+        "card.png" => picture(art.card(false)),
+        "ring.png" => picture(art.card(true)),
         "stump-1.png" => picture(art.stump(22)),
         "stump-2.png" => picture(art.stump(15)),
         "stump-3.png" => picture(art.stump(10)),
@@ -137,13 +139,15 @@ priv fn sky_file(slug: str, name: str) -> http.Response needs { Guild } {
     let (small, low) = art.CARD
     if name == "stars-$small.png" { return picture(night.stars(small, low, 520, true)) }
     if name == "twinkling-$small.png" { return picture(night.twinkling(small, low, true)) }
+    if name == "sign-$small.png" { return picture(night.sign(small, low, small / 2 + 46, low * 40 / 100, 0.52)) }
     if name == "forest-$small.png" { return picture(night.forest(small, low, ground, 0.66, [])) }
     for (_, w, h) in art.SIZES {
         let narrow = w == 420
         let giants: Vec<i32> = if narrow { [-178, 172] } else { [-276, 284, -520, 505] }
+        if name == "sign-$w.png" { return picture(if narrow { night.sign(w, h, w / 2 + 118, h * 44 / 100, 0.8) } else { night.sign(w, h, w / 2 + 226, h * 42 / 100, 1.0) }) }
         if name == "stars-$w.png" { return picture(night.stars(w, h + 50, (w * h / 80).to_u32())) }
         if name == "twinkling-$w.png" { return picture(night.twinkling(w, h + 50)) }
-        if name == "forest-$w.png" { return picture(night.forest(w, h, ground, if narrow { 1.3 } else { 1.0 }, giants)) }
+        if name == "forest-$w.png" { return picture(night.forest(w, h, ground, if narrow { 1.3 } else { 1.0 }, giants, 44)) }
         if name == "woods-$w.png" { return picture(night.woods(w, ground, if narrow { 74 } else { 212 })) }
     }
     http.Response.status(404)

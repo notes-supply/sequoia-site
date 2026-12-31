@@ -10,11 +10,11 @@ priv const WHENS: [Choice; 4] = [
 
 pub const DUSK: art.Sky = art.Sky {
     seed: 12, top: art.Colour { r: 9, g: 13, b: 24 }, low: art.Colour { r: 33, g: 38, b: 66 },
-    accent: art.Colour { r: 226, g: 142, b: 92 }, star: art.Colour { r: 255, g: 240, b: 220 },
+    accent: art.Colour { r: 226, g: 142, b: 92 }, star: art.Colour { r: 255, g: 240, b: 220 }, omen: .Clear,
 }
 pub const GROVE: art.Sky = art.Sky {
     seed: 77, top: art.Colour { r: 9, g: 13, b: 24 }, low: art.Colour { r: 23, g: 48, b: 58 },
-    accent: art.Colour { r: 127, g: 194, b: 92 }, star: art.Colour { r: 232, g: 255, b: 224 },
+    accent: art.Colour { r: 127, g: 194, b: 92 }, star: art.Colour { r: 232, g: 255, b: 224 }, omen: .Clear,
 }
 
 pub fn stats(b: Board, visit: Visit) -> Vec<u8> {
