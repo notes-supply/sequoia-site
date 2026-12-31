@@ -36,10 +36,10 @@ pub struct Profile {
     pub facts: Vec<look.Fact>
     pub places: Vec<Places>
     pub raids: Vec<u32>
-    pub badges: Vec<str>
     pub professions: Vec<u32>
     pub craft: str
     pub hidden: str
+    pub titles: look.Titles
     pub year: Vec<u32>
 }
 

@@ -1,7 +1,7 @@
 namespace pages
 
 priv struct Door { name: str, href: str, icon: str }
-priv const ROOMS: [Door; 2] = [Door { name: "Events", href: "/events", icon: "" }, Door { name: "Stats", href: "/stats", icon: "" }]
+priv const ROOMS: [Door; 3] = [Door { name: "Guild", href: "/guild", icon: "" }, Door { name: "Events", href: "/events", icon: "" }, Door { name: "Stats", href: "/stats", icon: "" }]
 priv const DOORS: [Door; 3] = [
     Door { name: "Map", href: "https://map.seqwawa.com", icon: "map" }, Door { name: "Leaf", href: "https://leaf.seqwawa.com", icon: "leaf" },
     Door { name: "Discord", href: "https://discord.gg/seq", icon: "discord" },

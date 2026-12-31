@@ -3,7 +3,7 @@ namespace server
 @derive(std.Json)
 pub struct Member {
     pub who: look.Person, pub member: bool, pub online: bool, pub lead: str, pub joined: str, pub seen: str,
-    pub facts: Vec<look.Fact>, pub raids: Vec<u32>, pub badges: Vec<str>, pub professions: Vec<u32>, pub year: Vec<u32>, pub hidden: str,
+    pub facts: Vec<look.Fact>, pub raids: Vec<u32>, pub badges: Vec<str>, pub professions: Vec<u32>, pub year: Vec<u32>, pub hidden: str, pub titles: look.Titles,
 }
 
 @derive(std.Json)
@@ -22,7 +22,7 @@ pub struct Party { pub names: Vec<str>, pub raids: u32 }
 pub struct Result { pub slug: str, pub raids: u32, pub standings: Vec<Mark>, pub nights: Vec<pages.Day>, pub teams: Vec<Party> }
 
 @derive(std.Json)
-pub struct Snapshot { pub you: str, pub members: u32, pub people: Vec<Member>, pub boards: Vec<Table>, pub results: Vec<Result> }
+pub struct Snapshot { pub titles: look.Catalog, pub you: str, pub members: u32, pub people: Vec<Member>, pub boards: Vec<Table>, pub results: Vec<Result> }
 
 pub service Guild {
     fn person(name: str) -> look.Person
@@ -32,6 +32,8 @@ pub service Guild {
     fn profile(name: str) -> Option<pages.Profile>
     fn leaders(lead: str) -> Vec<look.Leader>
     fn online() -> Vec<look.Person>
+    fn holders() -> Vec<pages.Holder>
+    fn catalog() -> look.Catalog
     fn party(slug: str, turn: u64) -> str
     fn you() -> str
 }
@@ -43,7 +45,7 @@ pub layer Guild.File(move s: Snapshot): Guild {
     fn event(plan: look.Plan) -> pages.Event { event_of(s, plan) }
     fn board(what: str, when: str, raid: str) -> pages.Board { board_of(s, what, when, raid) }
     fn leaders(lead: str) -> Vec<look.Leader> {
-        [look.Leader { who: m.who.clone(), online: m.online, facts: m.facts.slice(0, std.num.min(3, m.facts.len())), hidden: m.hidden.clone() } for m in s.people if m.lead == lead]
+        [look.Leader { who: m.who.clone(), online: m.online, facts: m.facts.slice(0, std.num.min(3, m.facts.len())), hidden: m.hidden.clone(), branches: [look.find(s.titles.branches, b.key) for b in m.titles.branches] } for m in s.people if m.lead == lead]
     }
     fn online() -> Vec<look.Person> { [m.who.clone() for m in s.people if m.online && m.member] }
     fn party(slug: str, turn: u64) -> str {
@@ -54,12 +56,14 @@ pub layer Guild.File(move s: Snapshot): Guild {
         }
         ""
     }
+    fn holders() -> Vec<pages.Holder> { [pages.Holder { who: m.who.clone(), titles: m.titles.clone() } for m in s.people if m.member] }
+    fn catalog() -> look.Catalog { s.titles.clone() }
     fn profile(name: str) -> Option<pages.Profile> {
         for m in s.people {
             if !std.text.eq_ignore_ascii_case(m.who.name, name) { continue }
             return .Some(pages.Profile {
                 who: m.who.clone(), joined: m.joined.clone(), seen: m.seen.clone(), facts: m.facts.clone(), places: places_of(s, m.who.name),
-                raids: m.raids.clone(), badges: ranked(m.badges), professions: m.professions.clone(), craft: place_in(s, "professions", "all", m.who.name), hidden: m.hidden.clone(), year: m.year.clone(),
+                raids: m.raids.clone(), professions: m.professions.clone(), craft: place_in(s, "professions", "all", m.who.name), hidden: m.hidden.clone(), titles: m.titles.clone(), year: m.year.clone(),
             })
         }
         .None
@@ -145,16 +149,6 @@ priv fn place_in(s: Snapshot, what: str, when: str, name: str) -> str {
         for i in 0..t.rows.len() { if t.rows[i].name == name { return "#${i + 1}" } }
     }
     ""
-}
-
-priv fn worth(badge: str) -> u32 {
-    if badge.ends_with("diamond") { 4 } else if badge.ends_with("gold") || badge == "tcc" { 3 } else if badge.ends_with("silver") { 2 } else { 1 }
-}
-
-priv fn ranked(badges: Vec<str>) -> Vec<str> {
-    let out = badges.clone()
-    out.sort_by { a, b => worth(b).cmp(worth(a)) }
-    out
 }
 
 pub fn everybody(s: Snapshot) -> Vec<str> {

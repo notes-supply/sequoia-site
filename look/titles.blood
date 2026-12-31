@@ -1,0 +1,80 @@
+namespace look
+
+@derive(Eq, Show, Default, web.Wire, std.Json)
+pub struct Title { pub key: str = "", pub name: str = "", pub colour: str = "", pub old: bool = false }
+
+@derive(Eq, Show, Default, std.Json)
+pub struct Branch { pub key: str = "", pub trainee: bool = false }
+
+@derive(Eq, Show, Default, std.Json)
+pub struct Titles {
+    pub rank: str = ""
+    pub guild: str = ""
+    pub support: str = ""
+    pub staff: str = ""
+    pub lead: str = ""
+    pub branches: Vec<Branch> = []
+    pub insignias: Vec<str> = []
+    pub honours: Vec<str> = []
+    pub badges: Vec<str> = []
+    pub extras: Vec<str> = []
+}
+
+@derive(std.Json)
+pub struct Catalog { pub ranks: Vec<Title>, pub branches: Vec<Title>, pub leads: Vec<Title>, pub extras: Vec<Title> }
+
+pub fn find(all: Vec<Title>, key: str) -> Title {
+    for t in all { if t.key == key { return t.clone() } }
+    Title {}
+}
+
+pub struct Step { pub key: str, pub name: str, pub stars: u32 }
+pub const GUILD_RANKS: [Step; 6] = [
+    Step { key: "owner", name: "Owner", stars: 5 }, Step { key: "chief", name: "Chief", stars: 4 }, Step { key: "strategist", name: "Strategist", stars: 3 },
+    Step { key: "captain", name: "Captain", stars: 2 }, Step { key: "recruiter", name: "Recruiter", stars: 1 }, Step { key: "recruit", name: "Recruit", stars: 0 },
+]
+pub const SUPPORT: [Step; 5] = [
+    Step { key: "champion", name: "Champion", stars: 0 }, Step { key: "heroplus", name: "HERO+", stars: 0 }, Step { key: "hero", name: "HERO", stars: 0 },
+    Step { key: "vipplus", name: "VIP+", stars: 0 }, Step { key: "vip", name: "VIP", stars: 0 },
+]
+
+pub fn step(all: [Step], key: str) -> str {
+    for s in all { if s.key == key { return s.name.clone() } }
+    ""
+}
+
+pub struct Series { pub key: str, pub name: str, pub about: str, pub tiers: str }
+pub const SERIES: [Series; 5] = [
+    Series { key: "insignia", name: "Insignia", about: "The medal beside a member's rank", tiers: "bronze silver gold diamond" },
+    Series { key: "honour", name: "War honours", about: "Given each season for outstanding war efforts", tiers: "bronze silver gold diamond" },
+    Series { key: "nol", name: "Nexus of Light", about: "Raid badge, given by staff and in events", tiers: "bronze silver gold" },
+    Series { key: "wtp", name: "The Wartorn Palace", about: "Raid badge, given by staff and in events", tiers: "bronze silver gold diamond" },
+    Series { key: "tcc", name: "The Canyon Colossus", about: "Raid badge, given by staff and in events", tiers: "badge" },
+]
+
+pub fn Series.art(s: Series, tier: str) -> str { if tier == "badge" { "${s.key}.png" } else { "${s.key}_$tier.png" } }
+pub fn Series.title(s: Series, tier: str) -> str { if tier == "badge" { "${s.name} badge" } else { "${capital(tier)} ${if s.key == "insignia" { "insignia" } else if s.key == "honour" { "war honour" } else { "${s.name} badge" }}" } }
+
+pub fn capital(word: str) -> str { if word.is_empty() { "" } else { "${word[0..1].upper()}${word[1..]}" } }
+
+pub fn Titles.holds(t: Titles, series: str, tier: str) -> bool {
+    match series {
+        "insignia" => t.insignias.contains(tier),
+        "honour" => t.honours.contains(tier),
+        _ => t.badges.contains(if tier == "badge" { series } else { "${series}_$tier" }),
+    }
+}
+
+pub fn branch_work(key: str) -> str {
+    match key {
+        "community" => "Writes the news and looks after the community",
+        "events" => "Plans and runs the guild's events",
+        "treasury" => "Runs the bag shop and the guild's stock",
+        "development" => "Builds this site, the mod, the map and the bots",
+        "military" => "Leads the wars",
+        "end_game" => "Looks after raids and other end-game content",
+        "creative" => "Makes the guild's art",
+        "moderation" => "Keeps the chats in order",
+        _ => "",
+    }
+}

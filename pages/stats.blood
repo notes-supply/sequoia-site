@@ -161,7 +161,7 @@ priv fn kinds(b: Board, mut v: web.View<()>) {
     }
 }
 
-pub fn player(p: Profile, visit: Visit) -> Vec<u8> {
+pub fn player(p: Profile, all: Vec<Holder>, catalog: look.Catalog, visit: Visit) -> Vec<u8> {
     let name = "${p.who.name}, Sequoia"
     let line = "${p.who.name}, ${p.who.rank} in Sequoia."
     web.page_bytes(head(name, line, false, visit)) { v =>
@@ -181,6 +181,14 @@ pub fn player(p: Profile, visit: Visit) -> Vec<u8> {
                 v.div(class: "feet") { v => look.standing(p.who.name, mut v) }
             }, mut v)
             v.div(class: "page") { v =>
+                v.section { v =>
+                    v.h2 { v => v.text("Titles") }
+                    titles(p, catalog, mut v)
+                }
+                v.section { v =>
+                    v.h2 { v => v.text("Honours") }
+                    shelves(p.titles, all, mut v)
+                }
                 v.section(class: "pair") { v =>
                     v.div { v =>
                         v.h2 { v => v.text("Raids") }
@@ -201,15 +209,6 @@ pub fn player(p: Profile, visit: Visit) -> Vec<u8> {
                     }
                 }
                 v.section { v => year(p.year, mut v) }
-                if !p.badges.is_empty() {
-                    v.section { v =>
-                        v.h2 { v => v.text("Badges") }
-                        v.div(class: "bag") { v => for badge in p.badges { v.div { v =>
-                            look.slot(look.Reward { what: "", art: "${badge}.png" }, mut v)
-                            look.tip(badge_name(badge), { _ => }, mut v)
-                        } } }
-                    }
-                }
             }
         }
         foot(visit, mut v)
@@ -228,12 +227,6 @@ priv fn places(all: Vec<Places>, mut v: web.View<()>) {
             }
         }
     }
-}
-
-priv fn badge_name(badge: str) -> str {
-    let words = badge.split("_")
-    let raid = if words[0] == "nol" { "Nexus of Light" } else if words[0] == "wtp" { "Wartorn Palace" } else { "Canyon Colossus" }
-    if words.len() > 1 { "$raid, ${words[1]}" } else { raid }
 }
 
 priv fn trade(name: str, level: u32, mut v: web.View<()>) {

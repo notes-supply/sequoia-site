@@ -1,0 +1,168 @@
+namespace pages
+
+pub struct Holder { pub who: look.Person, pub titles: look.Titles }
+
+pub fn titles(p: Profile, catalog: look.Catalog, mut v: web.View<()>) {
+    let t = p.titles
+    v.dl(class: "terms wide") { v =>
+        if !t.rank.is_empty() {
+            line("Sequoia rank", "/guild#ranks", { v => rungs(catalog.ranks, t.rank, mut v) }, mut v)
+        }
+        if !t.guild.is_empty() {
+            line("Rank in the game", "/guild#in-the-game", { v =>
+                v.text(look.step(look.GUILD_RANKS[..], t.guild))
+                stars(t.guild, mut v)
+            }, mut v)
+        }
+        if !t.lead.is_empty() { line("Leadership", "/guild#leadership", { v => chip(look.find(catalog.leads, t.lead), "", mut v) }, mut v) }
+        if !t.branches.is_empty() {
+            line("Branches", "/guild#branches", { v => v.div(class: "chips") { v => for b in t.branches { chip(look.find(catalog.branches, b.key), if b.trainee { "In training" } else { look.branch_work(b.key) }, mut v) } } }, mut v)
+        }
+        if !t.support.is_empty() { line("Wynncraft rank", "", { v => v.text(look.step(look.SUPPORT[..], t.support)) }, mut v) }
+        if !t.staff.is_empty() { line("Wynncraft staff", "", { v => v.text(t.staff) }, mut v) }
+        if !t.extras.is_empty() { line("Also", "", { v => v.div(class: "chips") { v => for key in t.extras { chip(look.find(catalog.extras, key), "", mut v) } } }, mut v) }
+    }
+}
+
+priv fn line(name: str, href: str, body: (mut web.View<()>) -> (), mut v: web.View<()>) {
+    v.div { v =>
+        v.dt { v => if href.is_empty() { v.text(name) } else { v.link(href) { v => v.text(name) } } }
+        v.dd { v => body(mut v) }
+    }
+}
+
+priv fn chip(t: look.Title, about: str, mut v: web.View<()>) {
+    if t.name.is_empty() { return }
+    v.span(class: "chip") { v =>
+        v.attr("style", "--c:${art.Colour.parse(if t.colour.is_empty() { "#98959f" } else { t.colour }).ink().css()}")
+        v.text(t.name)
+        if !about.is_empty() { look.tip(t.name, { v => v.p { v => v.text(about) } }, mut v) }
+    }
+}
+
+priv fn stars(guild: str, mut v: web.View<()>) {
+    for s in look.GUILD_RANKS { if s.key == guild && s.stars > 0 { v.cls_text("span", "pips", "★".repeat(s.stars.to_u64())) } }
+}
+
+priv fn rungs(ranks: Vec<look.Title>, mine: str, mut v: web.View<()>) {
+    let now = look.find(ranks, mine)
+    v.div(class: "rungs") { v =>
+        v.cls("span", "name") { v => v.attr("style", "color:${art.Colour.parse(now.colour).ink().css()}"); v.text(now.name) }
+        v.div { v => for i in 0..ranks.len() {
+            let r = ranks[ranks.len() - 1 - i]
+            if r.old && r.key != mine { continue }
+            v.el("i", class: if r.key == mine { "here" } else { "" }) { v =>
+                v.attr("style", "--c:${art.Colour.parse(if r.colour.is_empty() { "#98959f" } else { r.colour }).ink().css()}")
+                look.tip(r.name, { _ => }, mut v)
+            }
+        } }
+    }
+}
+
+pub fn shelves(t: look.Titles, all: Vec<Holder>, mut v: web.View<()>) {
+    v.div(class: "shelves") { v => for s in look.SERIES {
+        v.div { v =>
+            v.h3 { v => v.text(s.name) }
+            v.div(class: "shelf") { v => for tier in s.tiers.split(" ") {
+                let has = t.holds(s.key, tier)
+                v.div(class: if has { "has" } else { "" }) { v =>
+                    look.thing(s.art(tier), mut v)
+                    v.cls_text("span", "metal", if tier == "badge" { "" } else { look.capital(tier) })
+                    look.tip(s.title(tier), { v =>
+                        v.p { v => v.text(s.about) }
+                        v.p { v => v.text(held_by(all, s.key, tier)) }
+                    }, mut v)
+                }
+            } }
+        }
+    } }
+}
+
+priv fn held_by(all: Vec<Holder>, series: str, tier: str) -> str {
+    let n: u32 = 0
+    for h in all { if h.titles.holds(series, tier) { n += 1 } }
+    if n == 1 { "1 member has it" } else { "$n members have it" }
+}
+
+pub fn guild(all: Vec<Holder>, catalog: look.Catalog, online: u64, visit: Visit) -> Vec<u8> {
+    web.page_bytes(head("Guild, Sequoia", "Every rank, branch and badge in Sequoia, and who holds them.", false, visit)) { v =>
+        top(visit, mut v)
+        v.main { v =>
+            brow("The guild", "${all.len()} members, $online online", GROVE, visit, mut v)
+            v.div(class: "page paper roll") { v =>
+                contents(["Ranks", "In the game", "Branches", "Leadership", "Honours"], ["ranks", "in-the-game", "branches", "leadership", "honours"], mut v)
+                v.el("article") { v =>
+                    group("ranks", "Ranks", "Sequoia's own ranks, highest first.", { v => for r in catalog.ranks {
+                        let them = [h.who.clone() for h in all if h.titles.rank == r.key]
+                        if !them.is_empty() { row(r, if r.old { "No longer given" } else { "" }, them, mut v) }
+                    } }, mut v)
+                    group("in-the-game", "In the game", "The guild rank Wynncraft shows.", { v => for s in look.GUILD_RANKS {
+                        row(look.Title { name: "${s.name} ${"★".repeat(s.stars.to_u64())}" }, "", [h.who.clone() for h in all if h.titles.guild == s.key], mut v)
+                    } }, mut v)
+                    group("branches", "Branches", "Teams that run the guild. A member can be in several.", { v => for b in catalog.branches {
+                        let them = [h.who.clone() for h in all if in_branch(h.titles, b.key)]
+                        if !them.is_empty() { row(b, look.branch_work(b.key), them, mut v) }
+                    } }, mut v)
+                    group("leadership", "Leadership", "Those who lead the branches, and those learning to.", { v => for l in catalog.leads {
+                        let them = [h.who.clone() for h in all if h.titles.lead == l.key]
+                        if !them.is_empty() { row(l, "", them, mut v) }
+                    } }, mut v)
+                    group("honours", "Honours", "", { v => for s in look.SERIES { for i in 0..s.tiers.split(" ").len() {
+                        let tiers = s.tiers.split(" ")
+                        let tier = tiers[tiers.len() - 1 - i].clone()
+                        let them = [h.who.clone() for h in all if h.titles.holds(s.key, tier)]
+                        if !them.is_empty() { medal(s, tier, them, mut v) }
+                    } } }, mut v)
+                }
+            }
+        }
+        foot(visit, mut v)
+    }
+}
+
+priv fn in_branch(t: look.Titles, key: str) -> bool {
+    for b in t.branches { if b.key == key { return true } }
+    false
+}
+
+priv fn group(id: str, name: str, about: str, body: (mut web.View<()>) -> (), mut v: web.View<()>) {
+    v.section(id: id) { v =>
+        v.h2 { v => v.text(name) }
+        if !about.is_empty() { v.p { v => v.text(about) } }
+        v.dl(class: "terms") { v => body(mut v) }
+    }
+}
+
+priv fn row(t: look.Title, about: str, them: Vec<look.Person>, mut v: web.View<()>) {
+    v.div { v =>
+        v.dt { v =>
+            v.span { v =>
+                if !t.colour.is_empty() { v.attr("style", "color:${art.Colour.parse(t.colour).ink().css()}") }
+                v.text(t.name)
+            }
+            if !about.is_empty() { v.cls_text("span", "soft", about) }
+        }
+        v.dd { v => people(them, mut v) }
+    }
+}
+
+priv fn medal(s: look.Series, tier: str, them: Vec<look.Person>, mut v: web.View<()>) {
+    v.div { v =>
+        v.dt(class: "medal") { v =>
+            look.thing(s.art(tier), mut v)
+            v.span { v => v.text(s.title(tier)) }
+            v.cls_text("span", "soft", s.about)
+        }
+        v.dd { v => people(them, mut v) }
+    }
+}
+
+priv fn people(them: Vec<look.Person>, mut v: web.View<()>) {
+    v.div(class: "crowd") { v =>
+        for p in them { v.link("/stats/player/${p.name}", label: p.name) { v =>
+            look.face(p.name, mut v)
+            look.tip(p.name, { v => v.cls("span", "titles") { v => look.rank(p, mut v) } }, mut v)
+        } }
+        v.cls_text("span", "soft", "${them.len()}")
+    }
+}

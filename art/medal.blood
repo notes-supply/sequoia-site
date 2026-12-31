@@ -1,0 +1,32 @@
+namespace art
+
+priv const MEDAL: [str; 16] = [
+    "...rrr....RRR...", "...rrr....RRR...", "....rrr..RRR....", "....rrr..RRR....", ".....rrrRRR.....", "......rrRR......", ".....DDDDDD.....", "....DLLLLLMD....",
+    "...DLLWLLLLMD...", "...DLWLLLLMMD...", "...DLLLLLLMMD...", "...DLLLLLMMMD...", "...DLLLLMMMMD...", "....DMMMMMMD....", ".....DDDDDD.....", "................",
+]
+
+pub fn medal(tier: str) -> Option<Pic> {
+    let metal = match tier {
+        "bronze" => Colour.of(0xc27a42),
+        "silver" => Colour.of(0xc9d2df),
+        "gold" => Colour.of(0xf2bf3e),
+        "diamond" => Colour.of(0x6be0f7),
+        _ => return .None,
+    }
+    let pic = Pic.new(16, 16)
+    for y in 0..MEDAL.len() {
+        for x in 0..MEDAL[y].len() {
+            let colour = match MEDAL[y].byte(x) {
+                'r' => Colour.of(0x9c2f35),
+                'R' => Colour.of(0x74222b),
+                'D' => metal.mix(Colour.of(0x120c14), 0.6),
+                'L' => metal,
+                'M' => metal.mix(Colour.of(0x120c14), 0.25),
+                'W' => metal.mix(Colour.of(0xffffff), 0.75),
+                _ => continue,
+            }
+            pic.dot(x.to_i32(), y.to_i32(), colour)
+        }
+    }
+    .Some(pic)
+}

@@ -7,7 +7,7 @@ pub struct Person { pub name: str = "", pub rank: str = "", pub colour: str = ""
 pub struct Fact { pub name: str = "", pub value: str = "" }
 
 @derive(Eq, Show, Default, web.Wire)
-pub struct Leader { pub who: Person = Person {}, pub online: bool = false, pub facts: Vec<Fact> = [], pub hidden: str = "" }
+pub struct Leader { pub who: Person = Person {}, pub online: bool = false, pub facts: Vec<Fact> = [], pub hidden: str = "", pub branches: Vec<Title> = [] }
 
 @derive(Eq, Show, Default, web.Wire, std.Json)
 pub struct Reward { pub what: str = "", pub art: str = "", pub count: u32 = 1 }
