@@ -1,0 +1,43 @@
+namespace server
+
+pub service Plans {
+    fn all() -> Vec<look.Plan>
+    fn save(plan: look.Plan) fails { std.sys.IoError }
+}
+
+pub layer Plans.Folder(move at: str): Plans needs { std.sys.Fs } {
+    fn all() -> Vec<look.Plan> {
+        let plans: Vec<look.Plan> = []
+        for entry in std.sys.Fs.list(at) ?? [] {
+            if !entry.name.ends_with(".json") { continue }
+            let plan: Option<look.Plan> = try { std.json.decode<look.Plan>(std.sys.Fs.read_text("$at/${entry.name}")?)? }
+            if plan is .Some(one) { plans.push(one.clone()) }
+        }
+        plans.sort_by { a, b => b.starts.cmp(a.starts) }
+        plans
+    }
+    fn save(plan: look.Plan) fails { std.sys.IoError } {
+        let path = "$at/${plan.slug}.json"
+        std.sys.Fs.write("$path.new", std.bytes.of_str(std.json.encode_pretty(plan)))?
+        std.sys.Fs.rename("$path.new", path)?
+    }
+}
+
+priv fn known(slug: str, all: Vec<look.Plan>) -> bool {
+    for plan in all { if plan.slug == slug { return true } }
+    false
+}
+
+priv fn slug_of(name: str, taken: Vec<look.Plan>) -> str {
+    let words: Vec<str> = []
+    let word = ""
+    for c in std.bytes.of_str("${name.lower()} ") {
+        if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') { word.push_byte(c) } else if !word.is_empty() { words.push(word.clone()); word = "" }
+    }
+    let base = std.text.join(words, "-")
+    if base.is_empty() || base == "new" || base == "save" { base = "event" }
+    let slug = base.clone()
+    let n: u32 = 2
+    while known(slug, taken) { slug = "$base-$n"; n += 1 }
+    slug
+}

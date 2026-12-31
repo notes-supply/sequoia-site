@@ -1,34 +1,21 @@
 namespace pages
 
-pub struct Visit { pub path: str, pub who: look.Person, pub stamp: str }
-
-pub struct Raid { pub name: str, pub key: str, pub colour: str }
-pub const RAIDS: [Raid; 5] = [
-    Raid { name: "Nexus of Light", key: "nol", colour: "#e0b23a" },
-    Raid { name: "The Wartorn Palace", key: "twp", colour: "#dd5f55" },
-    Raid { name: "The Nameless Anomaly", key: "tna", colour: "#a276f0" },
-    Raid { name: "The Canyon Colossus", key: "tcc", colour: "#35b3af" },
-    Raid { name: "Nest of the Grootslangs", key: "notg", colour: "#52b56d" },
-]
+pub struct Visit { pub path: str, pub who: look.Person, pub staff: bool, pub stamp: str, pub now: i64 }
 
 pub const PROFESSIONS: [str; 12] = [
     "Woodcutting", "Mining", "Fishing", "Farming", "Alchemism", "Armouring", "Cooking", "Jeweling", "Scribing", "Tailoring", "Weaponsmithing", "Woodworking",
 ]
 pub const HIGHEST: u32 = 132
 
+pub struct Team { pub names: Vec<str>, pub raids: u32 }
+
 pub struct Event {
-    pub slug: str
-    pub name: str
-    pub about: str
-    pub when: str
-    pub live: bool
-    pub sky: art.Sky
-    pub second: art.Colour
+    pub plan: look.Plan
     pub tally: live.Tally
-    pub tiers: Vec<look.Tier>
     pub standings: live.Standings
     pub mine: u32
     pub nights: Vec<Day>
+    pub teams: Vec<Team>
 }
 
 pub struct Score { pub who: look.Person, pub value: u32, pub parts: Vec<u32>, pub moved: i64, pub days: Vec<u32>, pub you: bool }
@@ -52,6 +39,7 @@ pub struct Profile {
     pub badges: Vec<str>
     pub professions: Vec<u32>
     pub craft: str
+    pub hidden: str
     pub year: Vec<u32>
 }
 
@@ -64,7 +52,7 @@ pub fn total(parts: Vec<u32>) -> u32 {
 }
 
 pub fn index_of(what: str, one: str) -> Option<u64> {
-    if what == "raids" { for i in 0..RAIDS.len() { if RAIDS[i].key == one { return .Some(i) } } }
+    if what == "raids" { for i in 0..look.RAIDS.len() { if look.RAIDS[i].key == one { return .Some(i) } } }
     if what == "professions" { for i in 0..PROFESSIONS.len() { if PROFESSIONS[i] == one { return .Some(i) } } }
     .None
 }

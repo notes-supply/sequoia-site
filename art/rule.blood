@@ -16,17 +16,18 @@ pub fn rule() -> Pic {
 }
 
 pub fn card(ring: bool) -> Pic {
-    let n: i32 = 122
-    let pic = Pic.new(n, n)
-    for y in 0..n {
-        for x in 0..n {
-            let (i, j) = (std.num.min(x, n - 1 - x), std.num.min(y, n - 1 - y))
-            let edge = i == 0 || j == 0 || i + j == 3
-            if i + j > 2 && (!ring || edge) { pic.dot(x, y, GOLD) }
-            if ring && i == 4 && j == 4 { pic.dot(x, y, GOLD, 150) }
+    let pic = Pic.new(244, 244)
+    for y in 0..pic.h {
+        for x in 0..pic.w {
+            if stepped(x, y, pic.w, 0) && !(ring && stepped(x, y, pic.w, 2)) { pic.dot(x, y, GOLD) }
         }
     }
     pic
+}
+
+priv fn stepped(x: i32, y: i32, n: i32, edge: i32) -> bool {
+    let (i, j) = (std.num.min(x, n - 1 - x) - edge, std.num.min(y, n - 1 - y) - edge)
+    i >= 0 && j >= 0 && i / 3 + j / 3 > 1
 }
 
 pub fn grove() -> Pic {

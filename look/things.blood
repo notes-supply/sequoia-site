@@ -7,7 +7,7 @@ pub struct Person { pub name: str = "", pub rank: str = "", pub colour: str = ""
 pub struct Fact { pub name: str = "", pub value: str = "" }
 
 @derive(Eq, Show, Default, web.Wire)
-pub struct Leader { pub who: Person = Person {}, pub online: bool = false, pub facts: Vec<Fact> = [] }
+pub struct Leader { pub who: Person = Person {}, pub online: bool = false, pub facts: Vec<Fact> = [], pub hidden: str = "" }
 
 @derive(Eq, Show, Default, web.Wire, std.Json)
 pub struct Reward { pub what: str = "", pub art: str = "", pub count: u32 = 1 }
@@ -61,6 +61,30 @@ pub fn named<M: Storable>(who: Person, mut v: web.View<M>) {
         rank(who, mut v)
     }
 }
+
+pub fn tip<M: Storable>(title: str, body: (mut web.View<M>) -> (), mut v: web.View<M>) {
+    v.div(class: "tip", role: "tooltip") { v =>
+        v.cls_text("b", "tip-title", title)
+        body(mut v)
+    }
+}
+
+pub fn share(part: u32, all: u32) -> str {
+    if all == 0 { return "0%" }
+    let n = part.to_u64() * 1000 / all.to_u64()
+    if n < 100 && n % 10 != 0 { "${n / 10}.${n % 10}%" } else { "${n / 10}%" }
+}
+
+pub fn more<M: Storable>(all: u64, shown: u64, mut v: web.View<M>) {
+    if all <= shown { return }
+    v.el("label", class: "more") { v =>
+        v.el("input") { v => v.attr("type", "checkbox") }
+        v.cls_text("span", "all", "Show all $all")
+        v.cls_text("span", "few", "Show fewer")
+    }
+}
+
+pub fn Reward.said(r: Reward) -> str { if r.count > 1 { "${grouped(r.count)} ${r.what}" } else { r.what.clone() } }
 
 pub fn slot<M: Storable>(r: Reward, mut v: web.View<M>) {
     v.cls("span", "slot") { v =>

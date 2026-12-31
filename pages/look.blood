@@ -45,31 +45,28 @@ pub fn top(visit: Visit, mut v: web.View<()>) {
     }
 }
 
-pub fn scene(visit: Visit, slug: str, sky: art.Sky, second: art.Colour, class: str, body: (mut web.View<()>) -> (), mut v: web.View<()>) {
-    let all = "scene $class"
-    let small = class == "small"
-    let near = if class == "small" || class == "tall" { "forest" } else { "woods" }
-    let named = if (small || class.starts_with("tall")) && sky.omen != .Clear { ";view-transition-name:sky-$slug" } else { "" }
-    v.section(class: all) { v =>
-        v.attr("style", "--top:${sky.top.css()};--low:${sky.low.css()};--one:${sky.accent.css()};--two:${second.css()}$named")
-        layer("stars", "/sky/$slug/stars", small, visit.stamp, mut v)
-        layer("stars twinkling", "/sky/$slug/twinkling", small, visit.stamp, mut v)
-        if sky.omen != .Clear { layer("sign", "/sky/$slug/sign", small, visit.stamp, mut v) }
-        if class != "open" { layer(near, "/sky/$slug/$near", small, visit.stamp, mut v) }
-        body(mut v)
-    }
+priv const FAINT: art.Sky = art.Sky {
+    seed: 9, top: art.Colour { r: 12, g: 14, b: 23 }, low: art.Colour { r: 24, g: 29, b: 46 },
+    accent: art.Colour { r: 62, g: 74, b: 104 }, star: art.Colour { r: 255, g: 255, b: 255 }, sign: .None, guest: .None,
 }
 
-priv fn layer(class: str, file: str, small: bool, stamp: str, mut v: web.View<()>) {
-    if small { return look.image("layer $class", "${file}-${art.CARD.0}.png?$stamp", mut v) }
-    v.el("picture", decorative: true) { v =>
-        for (most, w, _) in art.SIZES {
-            v.el("source") { v =>
-                v.attr("media", "(max-width: ${most}px)")
-                v.attr("srcset", "${file}-$w.png?$stamp")
+pub fn foot(visit: Visit, mut v: web.View<()>) {
+    v.footer(class: "foot") { v =>
+        look.layer("hedge", FAINT, "hedge", false, visit.stamp, mut v)
+        v.div(class: "page") { v =>
+            v.nav(label: "More") { v =>
+                v.link("https://discord.gg/seq") { v => v.text("Discord") }
+                v.link("https://github.com/SequoiaWynncraft") { v => v.text("GitHub") }
+                v.link("https://map.seqwawa.com") { v => v.text("Map") }
+                v.link("https://leaf.seqwawa.com") { v => v.text("Leaf") }
+                v.link("/legal") { v => v.text("Privacy") }
             }
+            v.p { v =>
+                v.text("Written in ")
+                v.link("https://blood-lang.org") { v => v.text("Blood") }
+            }
+            v.p { v => v.text("© ${look.moment(visit.now).date.year} Sequoia. Not affiliated with Wynncraft, Mojang or Microsoft.") }
         }
-        look.image("layer $class", "${file}-1280.png?$stamp", mut v)
     }
 }
 
@@ -81,24 +78,51 @@ pub fn fact(f: look.Fact, mut v: web.View<()>) {
 }
 
 pub fn split(title: str, parts: Vec<u32>, unit: str, mut v: web.View<()>) {
-    v.div(class: "tip") { v =>
-        v.cls_text("b", "tip-title", title)
+    look.tip(title, { v =>
         if parts.len() == PROFESSIONS.len() {
             v.div(class: "crafts") { v => for i in 0..parts.len() { if parts[i] > 0 { v.p { v =>
                 v.span { v => v.text(PROFESSIONS[i]) }
                 v.cls_text("b", "value", "${parts[i]}")
             } } } }
-        } else if parts.len() < RAIDS.len() {
+        } else if parts.len() < look.RAIDS.len() {
             v.p { v => v.text("${look.grouped(total(parts))} $unit") }
         } else {
             for i in 0..parts.len() {
                 if parts[i] == 0 { continue }
                 v.p { v =>
-                    v.attr("style", "--c:${RAIDS[i].colour}")
-                    v.span { v => v.text(RAIDS[i].name) }
+                    v.attr("style", "--c:${look.RAIDS[i].colour}")
+                    v.span { v => v.text(look.RAIDS[i].name) }
                     v.cls_text("b", "value", look.grouped(parts[i]))
                 }
             }
         }
+    }, mut v)
+}
+
+pub fn blocks(parts: Vec<u32>, most: u32, upright: bool, mut v: web.View<()>) {
+    v.div(class: if upright { "pile" } else { "blocks" }) { v =>
+        for i in 0..parts.len() {
+            if parts[i] == 0 { continue }
+            let class = if parts.len() == look.RAIDS.len() { look.RAIDS[i].key } else { "one" }
+            v.el("i", class: class) { v => v.attr("style", "${if upright { "height" } else { "width" }}:${parts[i].to_f32() * 100.0 / std.num.max(most, 1).to_f32()}%") }
+        }
+    }
+}
+
+pub fn chart(days: Vec<Day>, unit: str, mut v: web.View<()>) {
+    if days.is_empty() { return }
+    let most: u32 = 1
+    for day in days { most = std.num.max(most, total(day.parts)) }
+    v.div(class: "days") { v =>
+        for day in days {
+            v.div(class: "day") { v =>
+                blocks(day.parts, most, true, mut v)
+                split(day.name, day.parts, unit, mut v)
+            }
+        }
+    }
+    v.div(class: "ends soft") { v =>
+        v.span { v => v.text(days[0].name) }
+        v.span { v => v.text(days[days.len() - 1].name) }
     }
 }

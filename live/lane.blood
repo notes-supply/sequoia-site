@@ -112,6 +112,7 @@ priv fn card(l: look.Leader, first: bool, mut v: web.View<Hand>) {
             v.cls("span", "titles") { v => look.rank(l.who, mut v) }
         }
         v.dl { v =>
+            if l.facts.is_empty() { v.div { v => v.dt { v => v.text("Stats") }; v.dd { v => v.text(l.hidden) } } }
             for fact in l.facts {
                 v.div { v =>
                     v.dt { v => v.text(fact.name) }

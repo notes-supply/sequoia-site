@@ -15,12 +15,11 @@ pub fn home(front: Front, visit: Visit) -> Vec<u8> {
                 v.div(class: "rule") { v => look.image("grove", "/things/grove.png", mut v) }
             }
             match front.now {
-                .Some(e) => night(visit, e.slug, e.sky, e.second, front.online, { v =>
-                    title(e, mut v)
-                    progress(e, visit, mut v)
-                    v.link("/events/${e.slug}", class: "key") { v => v.text("Rewards and standings") }
+                .Some(e) => night(e.plan.sky(), art.Colour.parse(e.plan.second), front.online, visit, { v =>
+                    hero(e, visit, false, mut v)
+                    v.link("/events/${e.plan.slug}", class: "key") { v => v.text("Rewards and standings") }
                 }, mut v),
-                .None => night(visit, "dusk", DUSK, art.Colour.of(0xffe9a8), front.online, { _ => }, mut v),
+                .None => night(DUSK, art.Colour.of(0xffe9a8), front.online, visit, { _ => }, mut v),
             }
             v.section(class: "branchmasters") { v =>
                 v.h2 { v => v.text("The Branchmasters") }
@@ -28,23 +27,20 @@ pub fn home(front: Front, visit: Visit) -> Vec<u8> {
                 lane(front.novices, true, visit, mut v)
             }
         }
+        foot(visit, mut v)
     }
 }
 
-priv fn night(visit: Visit, slug: str, sky: art.Sky, second: art.Colour, online: Vec<look.Person>, body: (mut web.View<()>) -> (), mut v: web.View<()>) {
-    scene(visit, slug, sky, second, "open", { v =>
+priv fn night(sky: art.Sky, second: art.Colour, online: Vec<look.Person>, visit: Visit, body: (mut web.View<()>) -> (), mut v: web.View<()>) {
+    look.scene(sky, second, visit.stamp, "open", "", { v =>
         body(mut v)
         v.div(class: "camp") { v =>
-            layer("woods", "/sky/$slug/woods", false, visit.stamp, mut v)
             let r = art.Random.new(online.len().to_u32() + 3)
             v.ul { v => for one in online { v.li { v =>
                 v.attr("style", "--down:${(r.next() * 34.0).to_u32()}px;--aside:${(r.next() * 14.0).to_u32()}px")
                 v.link("/stats/player/${one.name}") { v =>
                     look.standing(one.name, mut v)
-                    v.div(class: "tip") { v =>
-                        v.cls_text("b", "tip-title", one.name)
-                        v.cls("span", "titles") { v => look.rank(one, mut v) }
-                    }
+                    look.tip(one.name, { v => v.cls("span", "titles") { v => look.rank(one, mut v) } }, mut v)
                 }
             } } }
             v.p { v => v.text("${online.len()} online") }

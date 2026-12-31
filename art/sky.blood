@@ -7,7 +7,20 @@ pub struct Sky {
     pub low: Colour
     pub accent: Colour
     pub star: Colour
-    pub omen: Omen
+    pub sign: Sign
+    pub guest: Guest
+}
+
+pub fn Sky.key(s: Sky) -> str { "${s.seed}-${s.top.hex()}-${s.low.hex()}-${s.accent.hex()}-${s.star.hex()}-${s.sign.key()}-${s.guest.key()}" }
+
+pub fn Sky.read(key: str) -> Option<Sky> {
+    let part = key.split("-")
+    if part.len() != 7 { return .None }
+    for i in 1u64..5 { if part[i].len() != 6 { return .None } }
+    .Some(Sky {
+        seed: std.num.parse_u32(part[0]) ?? 1, top: Colour.parse(part[1]), low: Colour.parse(part[2]), accent: Colour.parse(part[3]), star: Colour.parse(part[4]),
+        sign: Sign.named(part[5]), guest: Guest.named(part[6]),
+    })
 }
 
 priv const HORIZON: f32 = 0.8

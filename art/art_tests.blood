@@ -2,7 +2,7 @@ namespace art
 
 priv const NIGHT: Sky = Sky {
     seed: 41, top: Colour { r: 8, g: 10, b: 26 }, low: Colour { r: 29, g: 27, b: 69 },
-    accent: Colour { r: 245, g: 197, b: 66 }, star: Colour { r: 255, g: 243, b: 207 }, omen: .Clear,
+    accent: Colour { r: 245, g: 197, b: 66 }, star: Colour { r: 255, g: 243, b: 207 }, sign: .Moon, guest: .Stag,
 }
 
 test "a sky keeps its stars when more come" {
@@ -18,7 +18,7 @@ test "a dark rank colour is lifted until it can be read" {
 }
 
 test "the forest reaches the whole width and covers the bottom" {
-    let trees = NIGHT.forest(300, 160, Colour.of(0x0c0e17), 1.0, [0])
+    let trees = NIGHT.forest(300, 160, Colour.of(0x0c0e17), 1.0)
     for x in 0i32..300 { assert trees.solid(x, 159) }
     assert !trees.solid(5, 0)
 }
@@ -32,4 +32,16 @@ test "a person has an edge all around and stands still between blinks" {
 test "the same name always looks the same" {
     assert made_up("Tidewalker").px == made_up("Tidewalker").px
     assert made_up("Tidewalker").px != made_up("Qwilfern").px
+}
+
+test "a sky survives its own address and a broken one is refused" {
+    let .Some(back) = Sky.read(NIGHT.key()) else { assert false; return }
+    assert back.key() == NIGHT.key() && back.sign is .Moon && back.guest is .Stag
+    assert Sky.read("41-080a1a").is_none() && Sky.read("41-080a1a-1d1b45-f5c542-fff-star-owl").is_none()
+}
+
+test "the forest floor ends in the colour of the page" {
+    let ground = Colour.of(0x0c0e17)
+    let woods = NIGHT.woods(300, ground, 90)
+    for x in 0i32..300 { assert woods.colour(x, woods.h - 1) == ground }
 }

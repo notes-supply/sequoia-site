@@ -4,7 +4,7 @@ namespace live
 pub struct Row { pub who: look.Person = look.Person {}, pub value: u32 = 0, pub before: u32 = 0, pub rose: bool = false, pub you: bool = false }
 
 @derive(Eq, Show, Default, web.Wire)
-pub struct Standings { pub rows: Vec<Row> = [], pub tiers: Vec<look.Tier> = [], pub icon: str = "" }
+pub struct Standings { pub rows: Vec<Row> = [], pub tiers: Vec<look.Tier> = [], pub icon: str = "", pub total: u32 = 0, pub unit: str = "raids" }
 
 pub enum Word { Raid(str) }
 
@@ -26,6 +26,7 @@ priv fn hear(mut s: Standings, move word: Word, mut _c: web.Cmds<Word>) {
                 if party.contains(s.rows[i].who.name) { s.rows[i].value += 1 }
             }
             for i in 0..s.rows.len() { s.rows[i].rose = s.place(i) < places[i] }
+            s.total += 1
         }
     }
 }
@@ -40,16 +41,14 @@ pub fn Standings.place(s: Standings, of: u64) -> u64 {
 
 priv fn draw_standings(s: Standings, mut v: web.View<Word>) { standings(s, mut v) }
 
+pub const SHOWN: u64 = 15
+
 pub fn standings<M: Storable>(s: Standings, mut v: web.View<M>) {
-    v.div(class: "ladder") { v =>
-        v.ol { v =>
-            v.attr("style", "--rows:${s.rows.len()}")
-            for i in 0..s.rows.len() { row(s, i, s.place(i), mut v) }
-        }
+    v.ol(class: "ladder") { v =>
+        v.attr("style", "--rows:${s.rows.len()};--shown:${std.num.min(s.rows.len(), SHOWN)}")
+        for i in 0..s.rows.len() { row(s, i, s.place(i), mut v) }
     }
-    for i in 0..s.rows.len() {
-        if s.rows[i].you && s.place(i) > 11 { v.ol(class: "pinned") { v => row(s, i, s.place(i), mut v) } }
-    }
+    look.more(s.rows.len(), SHOWN, mut v)
 }
 
 pub fn leaders<M: Storable>(s: Standings, mut v: web.View<M>) {
@@ -75,7 +74,7 @@ pub fn leaders<M: Storable>(s: Standings, mut v: web.View<M>) {
 priv fn row<M: Storable>(s: Standings, i: u64, place: u64, mut v: web.View<M>) {
     let r = s.rows[i]
     let drop = "drop-${r.value}"
-    let class = "${if r.you { "you" } else { "" }} ${if r.rose { if r.value % 2 == 0 { "rose" } else { "rose again" } } else { "" }}"
+    let class = "${if r.you { "you" } else { "" }} ${if place >= SHOWN { "far" } else { "" }} ${if r.rose { if r.value % 2 == 0 { "rose" } else { "rose again" } } else { "" }}"
     let sweep = "sweep-${r.value}"
     v.li(key: r.who.name, class: class) { v =>
         v.attr("style", "--place:$place;--share:${r.value.to_f32() * 100.0 / std.num.max(1, s.most()).to_f32()}%")
@@ -89,7 +88,7 @@ priv fn row<M: Storable>(s: Standings, i: u64, place: u64, mut v: web.View<M>) {
             if r.value != r.before { strike(r.value, mut v) }
         }
         v.el("i", class: "pace") { _ => }
-        if !s.tiers.is_empty() { earned(r, s.tiers, mut v) }
+        about(r, s, mut v)
     }
 }
 
@@ -99,22 +98,22 @@ priv fn Standings.most(s: Standings) -> u32 {
     most
 }
 
-priv fn earned<M: Storable>(r: Row, tiers: Vec<look.Tier>, mut v: web.View<M>) {
+priv fn about<M: Storable>(r: Row, s: Standings, mut v: web.View<M>) {
     let le: u32 = 0
-    for tier in tiers { for reward in tier.rewards { if r.value >= tier.at && reward.what == "LE" { le += reward.count } } }
-    v.div(class: "tip") { v =>
-        v.cls_text("b", "tip-title", r.who.name)
+    for tier in s.tiers { for reward in tier.rewards { if r.value >= tier.at && reward.what == "LE" { le += reward.count } } }
+    look.tip(r.who.name, { v =>
+        v.p(class: "main") { v => v.text(if s.unit == "raids" { "In ${look.share(r.value, s.total)} of all raids" } else { "${look.share(r.value, s.total)} of all ${s.unit}" }) }
         if le > 0 { v.p { v => v.text("$le LE") } }
-        for tier in tiers {
+        for tier in s.tiers {
             for reward in tier.rewards {
                 if r.value < tier.at || reward.what == "LE" { continue }
-                v.p { v => v.text(if reward.count > 1 { "${reward.count} ${reward.what}" } else { reward.what.clone() }) }
+                v.p { v => v.text(reward.said()) }
             }
         }
-        for tier in tiers {
+        for tier in s.tiers {
             if r.value >= tier.at { continue }
-            v.p(class: "next") { v => v.text("${tier.at - r.value} to the next reward") }
+            v.p { v => v.text("${look.grouped(tier.at - r.value)} to the next reward") }
             break
         }
-    }
+    }, mut v)
 }

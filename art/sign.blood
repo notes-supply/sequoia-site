@@ -1,37 +1,70 @@
 namespace art
 
 @derive(Copy, Eq)
-pub enum Omen { Clear, Light, Parasite, Moon, Eclipse, Colossus, Aurora, Lanterns }
+pub enum Sign { None, Star, Moon, Eclipse, Aurora, Lanterns }
 
-pub fn Omen.named(name: str) -> Omen {
-    match name {
-        "light" => .Light,
-        "parasite" => .Parasite,
-        "moon" => .Moon,
-        "eclipse" => .Eclipse,
-        "colossus" => .Colossus,
-        "aurora" => .Aurora,
-        "lanterns" => .Lanterns,
-        _ => .Clear,
-    }
+@derive(Copy, Eq)
+pub enum Guest { None, Giant, Stag, Owl, Wolf }
+
+pub struct Choice<T> { pub one: T, pub key: str, pub name: str }
+
+pub const SIGNS: [Choice<Sign>; 6] = [
+    Choice { one: .None, key: "none", name: "Only stars" }, Choice { one: .Star, key: "star", name: "Great star" }, Choice { one: .Moon, key: "moon", name: "Moon" },
+    Choice { one: .Eclipse, key: "eclipse", name: "Eclipse" }, Choice { one: .Aurora, key: "aurora", name: "Aurora" }, Choice { one: .Lanterns, key: "lanterns", name: "Lanterns" },
+]
+pub const GUESTS: [Choice<Guest>; 5] = [
+    Choice { one: .None, key: "none", name: "Nobody" }, Choice { one: .Giant, key: "giant", name: "Giant" }, Choice { one: .Stag, key: "stag", name: "Stag" },
+    Choice { one: .Owl, key: "owl", name: "Owl" }, Choice { one: .Wolf, key: "wolf", name: "Wolf" },
+]
+
+pub fn Sign.named(key: str) -> Sign {
+    for c in SIGNS { if c.key == key { return c.one } }
+    .None
+}
+
+pub fn Guest.named(key: str) -> Guest {
+    for c in GUESTS { if c.key == key { return c.one } }
+    .None
+}
+
+pub fn Sign.key(sign: Sign) -> str {
+    for c in SIGNS { if c.one == sign { return c.key.clone() } }
+    "none"
+}
+
+pub fn Guest.key(guest: Guest) -> str {
+    for c in GUESTS { if c.one == guest { return c.key.clone() } }
+    "none"
+}
+
+pub fn Sky.thumb(sky: Sky, ground: Colour) -> Pic {
+    let pic = Pic.new(104, 70)
+    for y in 0..pic.h { pic.rect(0, y, pic.w, 1, sky.top.mix(sky.low, std.num.min(1.0, y.to_f32() / 50.0))) }
+    pic.over(sky.stars(pic.w, pic.h, 90, true))
+    pic.over(sky.sights(pic.w, pic.h, pic.w / 2, if sky.guest is .None { 27 } else { 70 }, 0.4))
+    pic.over(sky.forest(pic.w, pic.h, ground, 0.42))
+    pic
 }
 
 @derive(Copy)
 priv struct Spot { x: f32, y: f32, size: f32 }
 
-pub fn Sky.sign(sky: Sky, w: i32, h: i32, x: i32, y: i32, size: f32) -> Pic {
+pub const CARD_SIZE: f32 = 0.52
+
+pub fn Sky.sights(sky: Sky, w: i32, h: i32, x: i32, y: i32, size: f32) -> Pic {
     let pic = Pic.new(w, h)
     let at = Spot { x: x.to_f32(), y: y.to_f32(), size }
-    match sky.omen {
-        .Clear => {}
-        .Light => great_star(mut pic, sky, at),
-        .Parasite => parasite(mut pic, sky, at),
+    match sky.sign {
+        .None => {}
+        .Star => great_star(mut pic, sky, at),
         .Moon => moon(mut pic, sky, at),
         .Eclipse => eclipse(mut pic, sky, at),
-        .Colossus => colossus(mut pic, sky, at),
         .Aurora => aurora(mut pic, sky),
         .Lanterns => lanterns(mut pic, sky, at),
     }
+    let side = if sky.sign is .None | .Aurora | .Lanterns { at.x } else { w.to_f32() - at.x }
+    if size == CARD_SIZE && side != at.x { return pic }
+    visit(mut pic, sky, Spot { x: side, y: h.to_f32(), size })
     pic
 }
 
@@ -157,18 +190,79 @@ priv fn lanterns(mut pic: Pic, sky: Sky, at: Spot) {
     }
 }
 
-priv fn colossus(mut pic: Pic, sky: Sky, at: Spot) {
-    let haze = sky.low.mix(sky.accent, 0.16)
-    let stone = sky.low.mix(sky.top, 0.5).mix(Colour.of(0x05070d), 0.42)
-    for x in 0..pic.w {
-        let step = std.f32.floor(billow(sky.seed + 60, x, 7, (34.0 * at.size).to_i32() + 2) * 6.0) / 6.0
-        let ragged = std.f32.floor(billow(sky.seed + 61, x, 3, 5) * 3.0)
-        let top = pic.h.to_f32() * (0.9 - 0.3 * step * at.size) + ragged
-        pic.rect(x, top.to_i32(), 1, pic.h, haze.mix(sky.low, 0.35))
-        if step > 0.3 { pic.rect(x, top.to_i32(), 1, 2, haze.mix(sky.accent, 0.2)) }
+priv const STAG: [(f32, f32, f32, f32, f32, f32); 17] = [
+    (-20.0, 52.0, 12.5, 20.0, 54.0, 11.5), (-26.0, 57.0, 9.5, -38.0, 84.0, 5.5), (-38.0, 87.0, 5.6, -51.0, 80.0, 3.2), (-33.0, 91.0, 2.2, -25.0, 95.0, 1.0),
+    (-27.0, 46.0, 4.6, -29.0, 26.0, 2.6), (-29.0, 26.0, 2.6, -28.0, 0.0, 2.0), (-17.0, 44.0, 4.6, -15.0, 25.0, 2.5), (-15.0, 25.0, 2.5, -18.0, 0.0, 2.0),
+    (18.0, 47.0, 7.0, 25.0, 27.0, 3.0), (25.0, 27.0, 3.0, 20.0, 0.0, 2.0), (25.0, 49.0, 6.5, 33.0, 28.0, 2.8), (33.0, 28.0, 2.8, 30.0, 0.0, 2.0),
+    (30.0, 58.0, 3.2, 35.0, 50.0, 1.8), (-22.0, 60.0, 9.0, -30.0, 66.0, 7.0), (18.0, 54.0, 12.5, 22.0, 50.0, 10.5), (-24.0, 48.0, 10.0, -20.0, 44.0, 8.0), (-31.0, 0.0, 1.8, -27.0, 0.0, 1.8),
+]
+priv const ANTLERS: [(f32, f32, f32, f32, f32, f32); 13] = [
+    (-39.0, 92.0, 1.6, -46.0, 108.0, 1.4), (-46.0, 108.0, 1.4, -43.0, 126.0, 1.2), (-43.0, 126.0, 1.2, -34.0, 140.0, 0.8), (-45.0, 106.0, 1.2, -58.0, 116.0, 0.7),
+    (-46.0, 117.0, 1.1, -57.0, 131.0, 0.7), (-41.0, 130.0, 1.0, -47.0, 144.0, 0.7), (-34.0, 92.0, 1.6, -23.0, 105.0, 1.4), (-23.0, 105.0, 1.4, -16.0, 122.0, 1.2),
+    (-16.0, 122.0, 1.2, -19.0, 138.0, 0.8), (-24.0, 104.0, 1.1, -10.0, 109.0, 0.7), (-18.0, 116.0, 1.1, -4.0, 124.0, 0.7), (-16.0, 127.0, 1.0, -7.0, 138.0, 0.7), (-44.0, 85.5, 1.1, -43.0, 85.5, 1.1),
+]
+priv const OWL: [(f32, f32, f32, f32, f32, f32); 12] = [
+    (0.0, 34.0, 17.0, 0.0, 58.0, 16.0), (0.0, 80.0, 16.5, 0.0, 76.0, 17.0), (-10.0, 92.0, 4.0, -15.0, 104.0, 1.0), (10.0, 92.0, 4.0, 15.0, 104.0, 1.0),
+    (-15.0, 60.0, 7.0, -18.0, 34.0, 6.0), (-18.0, 34.0, 6.0, -11.0, 14.0, 2.0), (15.0, 60.0, 7.0, 18.0, 34.0, 6.0), (18.0, 34.0, 6.0, 11.0, 14.0, 2.0),
+    (0.0, 22.0, 9.0, 0.0, 2.0, 5.0), (-52.0, 9.0, 2.2, -10.0, 13.0, 3.4), (-10.0, 13.0, 3.4, 50.0, 17.0, 2.4), (28.0, 15.0, 2.0, 40.0, 26.0, 1.0),
+]
+priv const OWL_EYES: [(f32, f32, f32, f32, f32, f32); 2] = [(-7.0, 81.0, 5.6, -7.0, 81.0, 5.6), (7.0, 81.0, 5.6, 7.0, 81.0, 5.6)]
+priv const WOLF: [(f32, f32, f32, f32, f32, f32); 13] = [
+    (15.0, 16.0, 15.5, 11.0, 24.0, 14.0), (10.0, 28.0, 13.0, -6.0, 52.0, 11.0), (-6.0, 56.0, 10.0, -11.0, 76.0, 7.4), (-11.0, 80.0, 7.4, -14.0, 86.0, 6.0),
+    (-14.0, 86.0, 5.2, -23.0, 103.0, 2.4), (-7.0, 85.0, 3.4, 3.0, 93.0, 0.9), (-9.0, 44.0, 6.4, -15.0, 20.0, 3.4), (-15.0, 20.0, 3.4, -16.0, 0.0, 2.8),
+    (-1.0, 40.0, 6.0, -5.0, 18.0, 3.2), (-5.0, 18.0, 3.2, -5.0, 0.0, 2.8), (14.0, 4.0, 5.0, -1.0, 1.0, 2.6), (26.0, 6.0, 5.0, 40.0, 10.0, 4.4), (40.0, 10.0, 4.4, 47.0, 22.0, 1.4),
+]
+priv const WOLF_LIGHTS: [(f32, f32, f32, f32, f32, f32); 1] = [(-15.0, 88.0, 1.3, -14.0, 87.0, 1.3)]
+
+priv fn visit(mut pic: Pic, sky: Sky, at: Spot) {
+    match sky.guest {
+        .None => {}
+        .Giant => giant(mut pic, sky, at),
+        .Stag => creature(mut pic, sky, at, 1.08, STAG[..], ANTLERS[..], 0.0),
+        .Owl => creature(mut pic, sky, Spot { x: at.x, y: at.y - 46.0 * at.size, size: at.size }, 0.86, OWL[..], OWL_EYES[..], 2.4),
+        .Wolf => creature(mut pic, sky, at, 1.3, WOLF[..], WOLF_LIGHTS[..], 0.0),
     }
-    let s = at.size * (if at.size < 0.6 { 0.86 } else { 1.42 })
-    let (cx, foot) = (at.x, pic.h.to_f32())
+}
+
+priv fn covers(l: (f32, f32, f32, f32, f32, f32), x: f32, y: f32) -> bool {
+    let (dx, dy) = (l.3 - l.0, l.4 - l.1)
+    let long = dx * dx + dy * dy
+    let t = if long < 0.01 { 0.0 } else { std.num.clamp(((x - l.0) * dx + (y - l.1) * dy) / long, 0.0, 1.0) }
+    let (ex, ey) = (x - l.0 - dx * t, y - l.1 - dy * t)
+    let r = l.2 + (l.5 - l.2) * t
+    ex * ex + ey * ey <= r * r
+}
+
+priv fn inside(limbs: [(f32, f32, f32, f32, f32, f32)], x: f32, y: f32) -> bool {
+    for l in limbs { if covers(l, x, y) { return true } }
+    false
+}
+
+priv fn creature(mut pic: Pic, sky: Sky, at: Spot, tall: f32, body: [(f32, f32, f32, f32, f32, f32)], lights: [(f32, f32, f32, f32, f32, f32)], pupil: f32) {
+    let s = at.size * tall
+    let fur = sky.low.mix(sky.top, 0.5).mix(Colour.of(0x05070d), 0.42)
+    let bright = sky.accent.mix(Colour.of(0xffffff), 0.4)
+    let base = at.y - 6.0 * at.size
+    halo(mut pic, Spot { x: at.x, y: base - 60.0 * s, size: 1.0 }, 62.0 * s, 54.0, sky.accent)
+    for py in (base - 150.0 * s).to_i32()..(at.y).to_i32() {
+        for px in (at.x - 66.0 * s).to_i32()..(at.x + 62.0 * s).to_i32() {
+            let (x, y) = ((px.to_f32() + 0.5 - at.x) / s, (base - py.to_f32() - 0.5) / s)
+            if inside(lights, x, y) {
+                let dark = pupil > 0.0 && std.f32.abs(std.f32.abs(x) - 7.0) < pupil && std.f32.abs(y - 81.0) < pupil
+                pic.dot(px, py, if dark { fur } else { bright })
+            } else if inside(body, x, y) {
+                let edge = !inside(body, x - 1.3 / s, y) || !inside(body, x, y + 1.3 / s)
+                let worn = billow(sky.seed + 70, px, py, 6)
+                pic.dot(px, py, fur.mix(sky.accent, if edge { 0.5 } else if worn > 0.72 { 0.1 } else { 0.0 }))
+            }
+        }
+    }
+}
+
+priv fn giant(mut pic: Pic, sky: Sky, at: Spot) {
+    let stone = sky.low.mix(sky.top, 0.5).mix(Colour.of(0x05070d), 0.42)
+    let s = at.size * 1.3
+    let (cx, foot) = (at.x, at.y)
     let blocks: [(f32, f32, f32, f32); 12] = [
         (-10.0, 138.0, 20.0, 17.0), (-13.0, 133.0, 26.0, 9.0), (-29.0, 124.0, 58.0, 24.0), (-24.0, 101.0, 48.0, 20.0), (-19.0, 82.0, 38.0, 18.0),
         (-43.0, 121.0, 17.0, 26.0), (26.0, 121.0, 17.0, 26.0), (-46.0, 96.0, 16.0, 40.0), (30.0, 96.0, 16.0, 40.0), (-48.0, 58.0, 20.0, 15.0), (28.0, 58.0, 20.0, 15.0), (-21.0, 66.0, 42.0, 66.0),
@@ -192,48 +286,4 @@ priv fn colossus(mut pic: Pic, sky: Sky, at: Spot) {
     }
     let crack: [(f32, f32); 9] = [(-2.0, 118.0), (0.0, 114.0), (-3.0, 110.0), (1.0, 106.0), (4.0, 102.0), (2.0, 97.0), (-2.0, 93.0), (0.0, 88.0), (3.0, 84.0)]
     for (left, high) in crack { pic.rect((cx + left * s).to_i32(), (foot - high * s).to_i32(), std.num.max(1, (2.0 * s).to_i32()), std.num.max(1, (4.0 * s).to_i32()), sky.accent) }
-}
-
-priv fn parasite(mut pic: Pic, sky: Sky, at: Spot) {
-    let flesh = Colour.of(0x1a0f2c)
-    let rim = Colour.of(0x6b3aa8)
-    let foot = pic.h.to_f32()
-    let s = at.size
-    halo(mut pic, Spot { x: at.x, y: foot - 40.0 * s, size: 1.0 }, 64.0 * s, 74.0, Colour.of(0x7c3fc4))
-    let arms: [(f32, f32, f32, f32, f32); 7] = [
-        (-46.0, 92.0, -26.0, 5.5, 0.4), (-28.0, 126.0, -14.0, 7.0, 1.9), (-8.0, 156.0, 10.0, 8.5, 3.1), (14.0, 138.0, 30.0, 7.5, 0.9), (33.0, 108.0, 40.0, 6.0, 2.6), (50.0, 74.0, 22.0, 5.0, 4.0), (-62.0, 60.0, -18.0, 4.5, 5.2),
-    ]
-    for (left, tall, lean, thick, phase) in arms {
-        let steps = (tall * s * 2.0).to_i32()
-        for i in 0..steps {
-            let t = i.to_f32() / steps.to_f32()
-            let curl = std.f32.sin(t * 5.4 + phase) * 11.0 * t + lean * t * t
-            let cx = at.x + (left + curl) * s
-            let cy = foot - tall * s * std.f32.sin(t * 1.75) * 1.02
-            let half = thick * s * (1.0 - t * 0.82)
-            for y in (cy - half).to_i32()..(cy + half).to_i32() + 1 {
-                for x in (cx - half).to_i32()..(cx + half).to_i32() + 1 {
-                    let d = far(x, y, Spot { x: cx, y: cy, size: 1.0 })
-                    if d > half + 0.4 { continue }
-                    let edge = x.to_f32() < cx - half * 0.45 && d > half - 1.3
-                    if edge && pic.alpha(x, y) < 200 { pic.dot(x, y, rim) } else if !edge { pic.dot(x, y, flesh) }
-                }
-            }
-        }
-    }
-    let eyes: [(f32, f32, f32); 6] = [(-6.0, 84.0, 5.0), (18.0, 62.0, 3.6), (-25.0, 58.0, 3.2), (36.0, 48.0, 2.4), (4.0, 118.0, 2.6), (-42.0, 40.0, 2.2)]
-    for (left, high, big) in eyes {
-        let eye = Spot { x: at.x + left * s, y: foot - high * s, size: 1.0 }
-        let wide = std.num.max(1.2, big * s)
-        for y in (eye.y - wide).to_i32() - 1..(eye.y + wide).to_i32() + 1 {
-            for x in (eye.x - wide * 1.6).to_i32() - 1..(eye.x + wide * 1.6).to_i32() + 1 {
-                let dx = (x.to_f32() + 0.5 - eye.x) / (wide * 1.5)
-                let dy = (y.to_f32() + 0.5 - eye.y) / wide
-                let d = dx * dx + dy * dy
-                if d > 1.0 { continue }
-                let slit = std.f32.abs(dx) < 0.17
-                pic.dot(x, y, if slit { flesh } else if d < 0.42 { Colour.of(0xf3d6ff) } else { Colour.of(0xb866f2) })
-            }
-        }
-    }
 }

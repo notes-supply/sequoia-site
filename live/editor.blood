@@ -1,0 +1,271 @@
+namespace live
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Desk {
+    pub plan: look.Plan = look.Plan {}
+    pub stamp: str = ""
+    pub rows: Vec<Row> = []
+    pub shown: look.Plan = look.Plan {}
+    pub wet: bool = false
+    pub swaps: u32 = 0
+    pub real: Vec<str> = []
+}
+
+@derive(Copy)
+pub enum Slot { Name, About, Counts, Starts, Ends, Top, Low, Accent, Second, Star, Sign, Guest }
+
+@derive(Copy)
+pub struct Spot { pub mine: bool, pub tier: u64, pub gift: u64 }
+
+pub enum Edit {
+    Text(Slot, str)
+    Palette(u64)
+    Shuffle
+    Paint
+    Real(web.IntlResult)
+    More(bool)
+    Less(Spot)
+    At(Spot, str)
+    Give(Spot)
+    Take(Spot)
+    Item(Spot, str)
+    What(Spot, str)
+    Count(Spot, str)
+}
+
+priv struct Palette { name: str, tones: [str; 5] }
+priv const PALETTES: [Palette; 8] = [
+    Palette { name: "Gold", tones: ["#0a0c1c", "#1d1b45", "#f5c542", "#ffe9a8", "#fde7a0"] },
+    Palette { name: "Ember", tones: ["#0d0508", "#431c1c", "#ff696f", "#ffb27a", "#ffd9a0"] },
+    Palette { name: "Autumn", tones: ["#1c0f0c", "#3a2616", "#f09d3c", "#ff6f61", "#ffc58a"] },
+    Palette { name: "Grove", tones: ["#08120f", "#17303a", "#7fc25c", "#d9ff9e", "#e8ffe0"] },
+    Palette { name: "Canyon", tones: ["#0b1626", "#10304c", "#1fb9ca", "#7ff0ff", "#b5e6ff"] },
+    Palette { name: "Frost", tones: ["#0a1122", "#22365c", "#8fc4ff", "#eaf6ff", "#ffffff"] },
+    Palette { name: "Void", tones: ["#120b1c", "#2a1b42", "#a78bfa", "#8ec5ff", "#d3c6ff"] },
+    Palette { name: "Blossom", tones: ["#160b18", "#40203c", "#ff8fbf", "#ffd3e6", "#ffe3f0"] },
+]
+
+pub fn editor_app() -> web.App<Desk, Edit, Desk> { web.App.from("editor", open, draw_editor, edit).on_mount(date_all).listen(wait) }
+
+priv fn open(move d: Desk) -> Desk { d.shown = d.plan.clone(); d }
+priv fn date_all(mut s: Desk, _env: web.Env, mut c: web.Cmds<Edit>) { s.ask(mut c) }
+
+priv fn Desk.ask(s: Desk, mut c: web.Cmds<Edit>) {
+    if s.plan.starts > 0 && s.plan.ends > 0 { c.format_intl("real", [local_time(s.plan.starts), local_time(s.plan.ends)]) }
+}
+
+priv fn wait(s: Desk, mut sub: web.Subs<Edit>) {
+    if s.wet { sub.after("paint", std.time.millis(260), .Paint) }
+    sub.intl("real") { move r => .Real(move r) }
+}
+
+priv fn number_in(text: str) -> u32 { std.num.parse_u32(text.trim()) ?? 0 }
+
+priv fn edit(mut s: Desk, move e: Edit, mut c: web.Cmds<Edit>) {
+    s.wet = true
+    match e {
+        .Paint => { s.shown = s.plan.clone(); s.wet = false }
+        .Real(r) => { s.real = r.values.clone(); s.wet = false }
+        .Shuffle => s.plan.seed = s.plan.seed % 9973 * 31 % 9973 + 1
+        .Palette(i) => {
+            let tones = PALETTES[i].tones
+            s.plan.top = tones[0].clone()
+            s.plan.low = tones[1].clone()
+            s.plan.accent = tones[2].clone()
+            s.plan.second = tones[3].clone()
+            s.plan.star = tones[4].clone()
+            s.swaps += 1
+        }
+        .Text(slot, text) => {
+            match slot {
+                .Name => s.plan.name = text
+                .About => s.plan.about = text
+                .Counts => s.plan.counts = text
+                .Starts => { s.plan.starts = look.read_typed(text); s.ask(mut c) }
+                .Ends => { s.plan.ends = look.read_typed(text); s.ask(mut c) }
+                .Top => s.plan.top = text
+                .Low => s.plan.low = text
+                .Accent => s.plan.accent = text
+                .Second => s.plan.second = text
+                .Star => s.plan.star = text
+                .Sign => s.plan.sign = text
+                .Guest => s.plan.guest = text
+            }
+        }
+        .More(mine) => {
+            let tiers = s.plan.side(mine)
+            let last: u32 = if tiers.is_empty() { 0 } else { tiers[tiers.len() - 1].at }
+            tiers.push(look.Tier { at: if last == 0 { if mine { 25 } else { 500 } } else { last * 2 }, rewards: [look.Reward { what: "LE", art: "le.svg", count: 16 }] })
+            s.put(mine, tiers)
+        }
+        .Less(at) => {
+            let all = s.plan.side(at.mine)
+            let tiers = [all[i].clone() for i in 0..all.len() if i != at.tier]
+            s.swaps += 1
+            s.put(at.mine, tiers)
+        }
+        .At(at, text) => s.change(at) { mut t => t.at = number_in(text) }
+        .Give(at) => s.change(at) { mut t => t.rewards.push(look.Reward { what: "", art: "rank.svg", count: 1 }) }
+        .Take(at) => {
+            s.swaps += 1
+            s.change(at) { mut t => t.rewards = [t.rewards[i].clone() for i in 0..t.rewards.len() if i != at.gift] }
+        }
+        .Item(at, name) => {
+            s.swaps += 1
+            for item in look.ITEMS { if item.name == name { s.change(at) { mut t => t.rewards[at.gift].what = item.name.clone(); t.rewards[at.gift].art = item.art.clone() } } }
+        }
+        .What(at, text) => s.change(at) { mut t => t.rewards[at.gift].what = text.clone() }
+        .Count(at, text) => s.change(at) { mut t => t.rewards[at.gift].count = std.num.max(1, number_in(text)) }
+    }
+}
+
+priv fn look.Plan.side(p: look.Plan, mine: bool) -> Vec<look.Tier> { if mine { p.tiers.clone() } else { p.goals.clone() } }
+priv fn Desk.put(mut s: Desk, mine: bool, move tiers: Vec<look.Tier>) { if mine { s.plan.tiers = tiers } else { s.plan.goals = tiers } }
+
+priv fn Desk.change(mut s: Desk, at: Spot, f: (mut look.Tier) -> ()) {
+    let tiers = s.plan.side(at.mine)
+    if at.tier < tiers.len() { f(mut tiers[at.tier]) }
+    s.put(at.mine, tiers)
+}
+
+priv fn sample(p: look.Plan) -> Count {
+    let goal = p.goal()
+    let raids: u32 = if goal > 0 { goal / 2 } else { 1200 }
+    Count { before: raids, tally: Tally { raids, goal, unit: p.unit(), icon: p.icon(), tiers: p.goals.clone() } }
+}
+
+priv fn draw_editor(s: Desk, mut v: web.View<Edit>) {
+    let p = s.plan
+    look.scene(s.shown.sky(), art.Colour.parse(s.shown.second), s.stamp, "tall", "", { v =>
+        v.h1(class: "lit-name") { v => v.text(if p.name.is_empty() { "Your event" } else { p.name.clone() }) }
+        v.p(class: "when") { v => v.text(if p.ends > p.starts { look.span(p.starts, p.ends) } else { "No dates yet" }) }
+        if !p.about.is_empty() { v.p(class: "prose") { v => v.text(p.about) } }
+        v.div(class: "tally") { v => tally(sample(p), mut v) }
+        v.div(class: "leaders") { v => leaders(Standings { rows: s.rows.clone() }, mut v) }
+    }, mut v)
+    v.el("form", class: "page sheet") { v =>
+        v.attr("method", "post")
+        v.attr("action", "/events/save")
+        v.el("input") { v => v.attr("type", "hidden"); v.attr("name", "plan"); v.attr("value", std.json.encode(p)) }
+        words(s, mut v)
+        colours(s, mut v)
+        rewards(s, false, mut v)
+        rewards(s, true, mut v)
+        let faults = p.faults()
+        v.div(class: "save") { v =>
+            v.p(class: "soft") { v => v.text(if faults.is_empty() { "" } else { faults[0].clone() }) }
+            v.el("button", class: "key quiet", disabled: !faults.is_empty()) { v => v.attr("name", "publish"); v.attr("value", "no"); v.text("Save as draft") }
+            v.el("button", class: "key", disabled: !faults.is_empty()) { v => v.attr("name", "publish"); v.attr("value", "yes"); v.text(if p.published { "Save" } else { "Publish" }) }
+        }
+    }
+}
+
+priv fn box(label: str, mut v: web.View<Edit>, body: (mut web.View<Edit>) -> ()) {
+    v.el("label", class: "box") { v =>
+        v.span { v => v.text(label) }
+        body(mut v)
+    }
+}
+
+priv fn words(s: Desk, mut v: web.View<Edit>) {
+    let p = s.plan
+    v.section { v =>
+        v.h2 { v => v.text("Event") }
+        box("Name", mut v) { v => v.field("name", "Name", p.name, web.FieldOptions { placeholder: "Play the Saviour" }) { move t => .Text(.Name, move t) } }
+        box("Text", mut v) { v => v.field("about", "Text", p.about, web.FieldOptions { kind: .Area }) { move t => .Text(.About, move t) } }
+        box("Counts", mut v) { v => v.select(label: "Counts") { v =>
+            v.on_change { move t => .Text(.Counts, move t) }
+            v.option("raids", "All raids", p.counts == "raids")
+            for raid in look.RAIDS { v.option(raid.key, raid.name, p.counts == raid.key) }
+            v.option("wars", "War points", p.counts == "wars")
+        } }
+        v.div(class: "pairs") { v => for (label, slot, at, i) in [("Starts, UTC", Slot.Starts, p.starts, 0u64), ("Ends, UTC", Slot.Ends, p.ends, 1)] {
+            box(label, mut v) { v =>
+                v.el("input", label: label) { v => v.attr("type", "datetime-local"); v.attr("value", look.typed(at)); v.on_change { move t => .Text(slot, move t) } }
+                if s.real.len() == 2 && at > 0 { v.cls_text("span", "soft", "${s.real[i]} for you") }
+            }
+        } }
+    }
+}
+
+priv fn colours(s: Desk, mut v: web.View<Edit>) {
+    let p = s.plan
+    v.section { v =>
+        v.h2 { v => v.text("Look") }
+        v.div(class: "palettes") { v => for i in 0..PALETTES.len() {
+            let one = PALETTES[i]
+            v.el("button", key: one.name, class: if one.tones[2] == p.accent { "palette chosen" } else { "palette" }, title: one.name) { v =>
+                v.attr("type", "button")
+                v.attr("style", "--top:${one.tones[0]};--low:${one.tones[1]};--one:${one.tones[2]};--two:${one.tones[3]}")
+                v.on_click(.Palette(i))
+                v.text(one.name)
+            }
+        } }
+        v.div(class: "tints") { v => for (label, slot, value) in [("Sky", Slot.Top, p.top.clone()), ("Horizon", Slot.Low, p.low.clone()), ("Colour", Slot.Accent, p.accent.clone()), ("Second", Slot.Second, p.second.clone()), ("Stars", Slot.Star, p.star.clone())] {
+            let key = "$label-${s.swaps}"
+            v.el("label", key: key, class: "tint") { v =>
+                v.el("input", label: label) { v => v.attr("type", "color"); v.attr("value", value); v.on(web.INPUT) { e => .Some(.Text(slot, e.value.clone())) } }
+                v.text(label)
+            }
+        } }
+        v.h3 { v => v.text("In the sky") }
+        v.div(class: "picks") { v => for c in art.SIGNS {
+            let sky = art.Sky { sign: c.one, guest: .None, ..s.shown.sky() }
+            pick(c.name, c.key, p.sign == c.key, sky, .Sign, s.stamp, mut v)
+        } }
+        v.h3 { v => v.text("In the forest") }
+        v.div(class: "picks") { v => for c in art.GUESTS {
+            let sky = art.Sky { sign: .None, guest: c.one, ..s.shown.sky() }
+            pick(c.name, c.key, p.guest == c.key, sky, .Guest, s.stamp, mut v)
+        } }
+        v.el("button", class: "plain") { v => v.attr("type", "button"); v.on_click(.Shuffle); v.text("Move the stars") }
+    }
+}
+
+priv fn pick(name: str, key: str, here: bool, sky: art.Sky, slot: Slot, stamp: str, mut v: web.View<Edit>) {
+    v.el("button", key: key, class: if here { "pick chosen" } else { "pick" }) { v =>
+        v.attr("type", "button")
+        v.on_click(.Text(slot, key.clone()))
+        look.image("thumb", "/sky/${sky.key()}/thumb.png?$stamp", mut v)
+        v.text(name)
+    }
+}
+
+priv fn rewards(s: Desk, mine: bool, mut v: web.View<Edit>) {
+    let tiers = s.plan.side(mine)
+    let unit = s.plan.short_unit()
+    v.section { v =>
+        v.h2 { v => v.text(if mine { "Rewards for each member" } else { "Rewards for the guild" }) }
+        for i in 0..tiers.len() {
+            let row = "tier-$mine-$i-${s.swaps}"
+            let at = Spot { mine, tier: i, gift: 0 }
+            v.div(key: row, class: "tier") { v =>
+                v.el("label", class: "goal") { v =>
+                    v.field("at", "Number", "${tiers[i].at}", web.FieldOptions { inputmode: "numeric" }) { move t => .At(at, move t) }
+                    v.text(unit)
+                }
+                v.div(class: "gifts") { v =>
+                    for j in 0..tiers[i].rewards.len() { gift(tiers[i].rewards[j], Spot { mine, tier: i, gift: j }, tiers[i].rewards.len() > 1, mut v) }
+                    v.el("button", class: "plain") { v => v.attr("type", "button"); v.on_click(.Give(at)); v.text("Add another here") }
+                }
+                v.el("button", class: "plain drop-it", label: "Remove this reward") { v => v.attr("type", "button"); v.on_click(.Less(at)); v.text("Remove") }
+            }
+        }
+        v.el("button", class: "key quiet") { v => v.attr("type", "button"); v.on_click(.More(mine)); v.text("Add a reward") }
+    }
+}
+
+priv fn gift(r: look.Reward, at: Spot, several: bool, mut v: web.View<Edit>) {
+    let key = "gift-${at.gift}"
+    v.div(key: key, class: "gift") { v =>
+        look.slot(r, mut v)
+        v.field("count", "How many", "${r.count}", web.FieldOptions { inputmode: "numeric", class: "few-digits" }) { move t => .Count(at, move t) }
+        v.select(label: "Picture") { v =>
+            v.on_change { move t => .Item(at, move t) }
+            v.option("", "Picture", false)
+            for item in look.ITEMS { v.option(item.name, item.name, item.name == r.what) }
+        }
+        v.field("what", "Name", r.what, web.FieldOptions { placeholder: "Name" }) { move t => .What(at, move t) }
+        if several { v.el("button", class: "plain", label: "Remove") { v => v.attr("type", "button"); v.on_click(.Take(at)); v.text("Remove") } }
+    }
+}

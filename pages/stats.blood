@@ -10,18 +10,18 @@ priv const WHENS: [Choice; 4] = [
 
 pub const DUSK: art.Sky = art.Sky {
     seed: 12, top: art.Colour { r: 9, g: 13, b: 24 }, low: art.Colour { r: 33, g: 38, b: 66 },
-    accent: art.Colour { r: 226, g: 142, b: 92 }, star: art.Colour { r: 255, g: 240, b: 220 }, omen: .Clear,
+    accent: art.Colour { r: 226, g: 142, b: 92 }, star: art.Colour { r: 255, g: 240, b: 220 }, sign: .None, guest: .None,
 }
 pub const GROVE: art.Sky = art.Sky {
     seed: 77, top: art.Colour { r: 9, g: 13, b: 24 }, low: art.Colour { r: 23, g: 48, b: 58 },
-    accent: art.Colour { r: 127, g: 194, b: 92 }, star: art.Colour { r: 232, g: 255, b: 224 }, omen: .Clear,
+    accent: art.Colour { r: 127, g: 194, b: 92 }, star: art.Colour { r: 232, g: 255, b: 224 }, sign: .None, guest: .None,
 }
 
 pub fn stats(b: Board, visit: Visit) -> Vec<u8> {
     web.page_bytes(head("Stats, Sequoia", "Who raided, warred and played the most.", false, visit)) { v =>
         top(visit, mut v)
         v.main { v =>
-            scene(visit, "dusk", DUSK, art.Colour.of(0xffe9a8), "podium", { v =>
+            look.scene(DUSK, art.Colour.of(0xffe9a8), visit.stamp, "podium", "", { v =>
                 find("", b.names, mut v)
                 v.ol(class: "stumps") { v =>
                     for at in [1u64, 0, 2] { if b.scores.get_view(at) is .Some(score) { on_stump(score, at + 1, b.unit, mut v) } }
@@ -30,12 +30,14 @@ pub fn stats(b: Board, visit: Visit) -> Vec<u8> {
             v.div(class: "page board") { v =>
                 v.nav(class: "whats", label: "What to count") { v => for c in WHATS { choice(c, "/stats?what=${c.key}&when=${if b.what == "professions" { "7d" } else { b.when }}", c.key == b.what, mut v) } }
                 v.nav(class: "whens", label: "When") { v => if b.what != "professions" { for c in WHENS { choice(c, "/stats?what=${b.what}&when=${c.key}&raid=${b.raid}", c.key == b.when, mut v) } } }
-                v.section { v => v.ol(class: "race") { v =>
-                    for i in 0..b.scores.len() { racer(b.scores[i], i + 1, b, mut v) }
-                } }
+                v.section { v =>
+                    v.ol(class: "race") { v => for i in 0..b.scores.len() { racer(b.scores[i], i + 1, b, mut v) } }
+                    look.more(b.scores.len(), live.SHOWN, mut v)
+                }
                 v.section(class: "beside") { v => together(b, mut v) }
             }
         }
+        foot(visit, mut v)
     }
 }
 
@@ -60,7 +62,8 @@ priv fn find(problem: str, names: Vec<str>, mut v: web.View<()>) {
 pub fn nobody(name: str, names: Vec<str>, visit: Visit) -> Vec<u8> {
     web.page_bytes(head("Stats, Sequoia", "Find a member.", false, visit)) { v =>
         top(visit, mut v)
-        v.main { v => scene(visit, "dusk", DUSK, art.Colour.of(0xffe9a8), "podium", { v => find("Nobody in Sequoia is called ${name}.", names, mut v) }, mut v) }
+        v.main { v => look.scene(DUSK, art.Colour.of(0xffe9a8), visit.stamp, "podium", "", { v => find("Nobody in Sequoia is called ${name}.", names, mut v) }, mut v) }
+        foot(visit, mut v)
     }
 }
 
@@ -79,7 +82,8 @@ priv fn on_stump(s: Score, place: u64, unit: str, mut v: web.View<()>) {
 }
 
 priv fn racer(s: Score, place: u64, b: Board, mut v: web.View<()>) {
-    v.li(class: if s.you { "you" } else { "" }) { v =>
+    let class = if place > live.SHOWN { "far" } else if s.you { "you" } else { "" }
+    v.li(class: class) { v =>
         v.cls_text("span", "place", "$place")
         v.cls("span", if s.moved > 0 { "moved up" } else if s.moved < 0 { "moved down" } else { "moved" }) { v =>
             if s.moved != 0 { v.text("${if s.moved < 0 { -s.moved } else { s.moved }}") }
@@ -102,18 +106,6 @@ priv fn spark(days: Vec<u32>, mut v: web.View<()>) {
     }
 }
 
-priv fn blocks(parts: Vec<u32>, most: u32, upright: bool, mut v: web.View<()>) {
-    v.div(class: if upright { "pile" } else { "blocks" }) { v =>
-        for i in 0..parts.len() {
-            if parts[i] == 0 { continue }
-            let class = if parts.len() == RAIDS.len() { RAIDS[i].key } else { "one" }
-            v.el("i", class: class) { v =>
-                v.attr("style", "${if upright { "height" } else { "width" }}:${parts[i].to_f32() * 100.0 / std.num.max(most, 1).to_f32()}%")
-            }
-        }
-    }
-}
-
 priv fn together(b: Board, mut v: web.View<()>) {
     if b.what == "professions" { return masters_of_craft(b, mut v) }
     let most: u32 = 0
@@ -123,18 +115,7 @@ priv fn together(b: Board, mut v: web.View<()>) {
         fact(look.Fact { name: "Members", value: "${b.players}" }, mut v)
         fact(look.Fact { name: "Best day", value: look.grouped(most) }, mut v)
     }
-    v.div(class: "days") { v =>
-        for day in b.days {
-            v.div(class: "day") { v =>
-                blocks(day.parts, most, true, mut v)
-                split(day.name, day.parts, b.unit, mut v)
-            }
-        }
-    }
-    v.div(class: "ends soft") { v =>
-        if b.days.get_view(0) is .Some(first) { v.span { v => v.text(first.name) } }
-        v.span { v => v.text("Today") }
-    }
+    chart(b.days, b.unit, mut v)
     if b.what == "raids" { kinds(b, mut v) }
 }
 
@@ -159,7 +140,7 @@ priv fn masters_of_craft(b: Board, mut v: web.View<()>) {
 priv fn kinds(b: Board, mut v: web.View<()>) {
     v.ul(class: "kinds") { v =>
         for i in 0..b.kinds.len() {
-            let raid = RAIDS[i]
+            let raid = look.RAIDS[i]
             let kind = b.kinds[i].clone()
             let class = if b.raid == raid.key { "${raid.key} chosen" } else { raid.key.clone() }
             v.li(class: class) { v =>
@@ -186,21 +167,18 @@ pub fn player(p: Profile, visit: Visit) -> Vec<u8> {
     web.page_bytes(head(name, line, false, visit)) { v =>
         top(visit, mut v)
         v.main { v =>
-            scene(visit, "grove", GROVE, art.Colour.of(0xd9ffc4), "portrait", { v =>
-                v.div(class: "page") { v =>
-                    look.standing(p.who.name, mut v)
-                    v.div(class: "words") { v =>
-                        v.h1 { v => v.text(p.who.name) }
-                        v.p(class: "titles") { v =>
-                            look.rank(p.who, mut v)
-                            v.cls_text("span", "soft", p.seen)
-                        }
-                        v.dl(class: "facts") { v =>
-                            for f in p.facts { fact(f, mut v) }
-                            if !p.joined.is_empty() { fact(look.Fact { name: "Joined Sequoia", value: p.joined.clone() }, mut v) }
-                        }
-                    }
+            look.scene(GROVE, art.Colour.of(0xd9ffc4), visit.stamp, "portrait", "", { v =>
+                v.h1 { v => v.text(p.who.name) }
+                v.p(class: "titles") { v =>
+                    look.rank(p.who, mut v)
+                    v.cls_text("span", "soft", p.seen)
                 }
+                v.dl(class: "facts") { v =>
+                    for f in p.facts { fact(f, mut v) }
+                    if p.facts.is_empty() { fact(look.Fact { name: "Stats", value: p.hidden.clone() }, mut v) }
+                    if !p.joined.is_empty() { fact(look.Fact { name: "Joined Sequoia", value: p.joined.clone() }, mut v) }
+                }
+                v.div(class: "feet") { v => look.standing(p.who.name, mut v) }
             }, mut v)
             v.div(class: "page") { v =>
                 v.section(class: "pair") { v =>
@@ -228,12 +206,13 @@ pub fn player(p: Profile, visit: Visit) -> Vec<u8> {
                         v.h2 { v => v.text("Badges") }
                         v.div(class: "bag") { v => for badge in p.badges { v.div { v =>
                             look.slot(look.Reward { what: "", art: "${badge}.png" }, mut v)
-                            v.div(class: "tip") { v => v.text(badge_name(badge)) }
+                            look.tip(badge_name(badge), { _ => }, mut v)
                         } } }
                     }
                 }
             }
         }
+        foot(visit, mut v)
     }
 }
 
@@ -270,9 +249,9 @@ priv fn by_kind(raids: Vec<u32>, mut v: web.View<()>) {
     for n in raids { most = std.num.max(most, n) }
     v.ul(class: "by-kind") { v =>
         for i in 0..raids.len() {
-            v.li(class: RAIDS[i].key) { v =>
-                look.thing("raid_${RAIDS[i].key}.png", mut v)
-                v.span { v => v.text(RAIDS[i].name) }
+            v.li(class: look.RAIDS[i].key) { v =>
+                look.thing("raid_${look.RAIDS[i].key}.png", mut v)
+                v.span { v => v.text(look.RAIDS[i].name) }
                 v.cls_text("b", "value", look.grouped(raids[i]))
                 v.el("i") { v => v.attr("style", "width:${raids[i].to_f32() * 100.0 / most.to_f32()}%") }
             }
@@ -303,7 +282,7 @@ priv fn year(days: Vec<u32>, mut v: web.View<()>) {
             let class = "heat-${if n == 0 { 0 } else { 1 + n * 3 / std.num.max(best, 1) }}"
             v.el("i", class: class) { v =>
                 v.attr("style", "grid-column:${(i - SINCE) / 7 + 1};grid-row:${(i - SINCE) % 7 + 2}")
-                v.attr("data-tip", "${day_name(i)}: ${if n == 1 { "1 raid" } else { "$n raids" }}")
+                look.tip(day_name(i), { v => v.p { v => v.text(if n == 1 { "1 raid" } else { "$n raids" }) } }, mut v)
             }
         }
     }

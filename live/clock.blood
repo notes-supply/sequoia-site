@@ -1,0 +1,51 @@
+namespace live
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Clock { pub starts: i64 = 0, pub ends: i64 = 0, pub now: i64 = 0, pub real: str = "" }
+
+pub enum Beat {
+    Tick
+    Now(web.ClockEvent)
+    Real(web.IntlResult)
+}
+
+pub fn clock_app() -> web.App<Clock, Beat, Clock> { web.App.from("clock", wind, draw_clock, beat).on_mount(ask).listen(ticks) }
+
+priv fn wind(move c: Clock) -> Clock { c }
+pub fn Clock.moment(c: Clock) -> i64 { if c.now < c.starts { c.starts } else { c.ends } }
+
+pub fn local_time(epoch: i64) -> web.IntlItem {
+    web.IntlItem.DateTime { epoch_ms: epoch * 1000, options: web.DateTimeOptions { locale: "en-GB", date_style: .Full, time_style: .Short } }
+}
+
+priv fn ask(mut s: Clock, _env: web.Env, mut c: web.Cmds<Beat>) {
+    c.clock("now")
+    c.format_intl("real", [local_time(s.moment())])
+}
+
+priv fn ticks(_s: Clock, mut sub: web.Subs<Beat>) {
+    sub.every("tick", std.time.seconds(1), .Tick)
+    sub.clock("now") { e => .Now(e) }
+    sub.intl("real") { move r => .Real(move r) }
+}
+
+priv fn beat(mut s: Clock, move b: Beat, mut c: web.Cmds<Beat>) {
+    match b {
+        .Tick => { c.clock("now"); c.skip_draw() }
+        .Now(e) => {
+            let before = s.moment()
+            s.now = e.epoch_ms / 1000
+            if s.moment() != before { c.format_intl("real", [local_time(s.moment())]) }
+        }
+        .Real(r) => if r.values.get_view(0) is .Some(text) { s.real = text.to_owned() }
+    }
+}
+
+priv fn draw_clock(s: Clock, mut v: web.View<Beat>) { clock(s, mut v) }
+
+pub fn clock<M: Storable>(s: Clock, mut v: web.View<M>) {
+    v.span(tab: .Yes) { v =>
+        v.text(if s.now < s.starts { "Starts in ${look.left(s.starts - s.now)}" } else if s.now < s.ends { "Ends in ${look.left(s.ends - s.now)}" } else { look.span(s.starts, s.ends) })
+        if !s.real.is_empty() && s.now < s.ends { look.tip(s.real, { v => v.p { v => v.text("Your time") } }, mut v) }
+    }
+}

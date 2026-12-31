@@ -3,7 +3,7 @@ namespace server
 @derive(std.Json)
 pub struct Member {
     pub who: look.Person, pub member: bool, pub online: bool, pub lead: str, pub joined: str, pub seen: str,
-    pub facts: Vec<look.Fact>, pub raids: Vec<u32>, pub badges: Vec<str>, pub professions: Vec<u32>, pub year: Vec<u32>,
+    pub facts: Vec<look.Fact>, pub raids: Vec<u32>, pub badges: Vec<str>, pub professions: Vec<u32>, pub year: Vec<u32>, pub hidden: str,
 }
 
 @derive(std.Json)
@@ -16,24 +16,23 @@ pub struct Table { pub what: str, pub when: str, pub rows: Vec<Line>, pub player
 pub struct Mark { pub name: str, pub value: u32 }
 
 @derive(std.Json)
-pub struct Record {
-    pub slug: str, pub name: str, pub about: str, pub when: str, pub live: bool, pub seed: u32,
-    pub top: str, pub low: str, pub accent: str, pub second: str, pub star: str, pub omen: str,
-    pub tally: live.Tally, pub tiers: Vec<look.Tier>, pub standings: Vec<Mark>, pub nights: Vec<pages.Day>,
-}
+pub struct Party { pub names: Vec<str>, pub raids: u32 }
 
 @derive(std.Json)
-pub struct Snapshot { pub you: str, pub members: u32, pub people: Vec<Member>, pub boards: Vec<Table>, pub events: Vec<Record> }
+pub struct Result { pub slug: str, pub raids: u32, pub standings: Vec<Mark>, pub nights: Vec<pages.Day>, pub teams: Vec<Party> }
+
+@derive(std.Json)
+pub struct Snapshot { pub you: str, pub members: u32, pub people: Vec<Member>, pub boards: Vec<Table>, pub results: Vec<Result> }
 
 pub service Guild {
     fn person(name: str) -> look.Person
     fn names() -> Vec<str>
-    fn events() -> Vec<pages.Event>
+    fn event(plan: look.Plan) -> pages.Event
     fn board(what: str, when: str, raid: str) -> pages.Board
     fn profile(name: str) -> Option<pages.Profile>
     fn leaders(lead: str) -> Vec<look.Leader>
     fn online() -> Vec<look.Person>
-    fn party(turn: u64) -> str
+    fn party(slug: str, turn: u64) -> str
     fn you() -> str
 }
 
@@ -41,24 +40,26 @@ pub layer Guild.File(move s: Snapshot): Guild {
     fn you() -> str { s.you.clone() }
     fn person(name: str) -> look.Person { person_of(s, name) }
     fn names() -> Vec<str> { [m.who.name.clone() for m in s.people if m.member] }
-    fn events() -> Vec<pages.Event> { [event_of(s, r) for r in s.events] }
+    fn event(plan: look.Plan) -> pages.Event { event_of(s, plan) }
     fn board(what: str, when: str, raid: str) -> pages.Board { board_of(s, what, when, raid) }
     fn leaders(lead: str) -> Vec<look.Leader> {
-        [look.Leader { who: m.who.clone(), online: m.online, facts: m.facts.slice(0, std.num.min(3, m.facts.len())) } for m in s.people if m.lead == lead]
+        [look.Leader { who: m.who.clone(), online: m.online, facts: m.facts.slice(0, std.num.min(3, m.facts.len())), hidden: m.hidden.clone() } for m in s.people if m.lead == lead]
     }
     fn online() -> Vec<look.Person> { [m.who.clone() for m in s.people if m.online && m.member] }
-    fn party(turn: u64) -> str {
-        let rows = s.events[0].standings.len()
-        let names: Vec<str> = []
-        for i in 0u64..4 { names.push(s.events[0].standings[(turn * 7 + i * (1 + turn % 3)) % std.num.min(rows, 18)].name.clone()) }
-        std.text.join(names, ",")
+    fn party(slug: str, turn: u64) -> str {
+        for r in s.results {
+            if r.slug != slug || r.standings.len() < 12 { continue }
+            let pool = std.num.min(r.standings.len(), 18)
+            return std.text.join([r.standings[(turn * 7 + i * (1 + turn % 3)) % pool].name.clone() for i in 0u64..4], ",")
+        }
+        ""
     }
     fn profile(name: str) -> Option<pages.Profile> {
         for m in s.people {
             if !std.text.eq_ignore_ascii_case(m.who.name, name) { continue }
             return .Some(pages.Profile {
                 who: m.who.clone(), joined: m.joined.clone(), seen: m.seen.clone(), facts: m.facts.clone(), places: places_of(s, m.who.name),
-                raids: m.raids.clone(), badges: ranked(m.badges), professions: m.professions.clone(), craft: place_in(s, "professions", "all", m.who.name), year: m.year.clone(),
+                raids: m.raids.clone(), badges: ranked(m.badges), professions: m.professions.clone(), craft: place_in(s, "professions", "all", m.who.name), hidden: m.hidden.clone(), year: m.year.clone(),
             })
         }
         .None
@@ -70,20 +71,24 @@ priv fn person_of(s: Snapshot, name: str) -> look.Person {
     look.Person { name: name.clone() }
 }
 
-priv fn event_of(s: Snapshot, r: Record) -> pages.Event {
-    let mine: u32 = 0
-    let rows: Vec<live.Row> = []
-    for mark in r.standings {
-        if mark.name == s.you { mine = mark.value }
-        rows.push(live.Row { who: person_of(s, mark.name), value: mark.value, before: mark.value, you: mark.name == s.you })
+priv fn event_of(s: Snapshot, plan: look.Plan) -> pages.Event {
+    let e = pages.Event {
+        plan: plan.clone(), mine: 0, nights: [], teams: [],
+        tally: live.Tally { goal: plan.goal(), unit: plan.unit(), icon: plan.icon(), feed: "/events/${plan.slug}/live", tiers: plan.goals.clone() },
+        standings: live.Standings { tiers: plan.tiers.clone(), icon: plan.icon(), unit: plan.short_unit() },
     }
-    let sky = art.Sky { seed: r.seed, top: art.Colour.parse(r.top), low: art.Colour.parse(r.low), accent: art.Colour.parse(r.accent), star: art.Colour.parse(r.star), omen: art.Omen.named(r.omen) }
-    let tally = r.tally.clone()
-    if r.live { tally.feed = "/events/${r.slug}/live" }
-    pages.Event {
-        slug: r.slug.clone(), name: r.name.clone(), about: r.about.clone(), when: r.when.clone(), live: r.live, sky, second: art.Colour.parse(r.second),
-        tally, tiers: r.tiers.clone(), standings: live.Standings { rows, tiers: r.tiers.clone(), icon: r.tally.icon.clone() }, mine, nights: r.nights.clone(),
+    for r in s.results {
+        if r.slug != plan.slug { continue }
+        for mark in r.standings {
+            if mark.name == s.you { e.mine = mark.value }
+            e.standings.rows.push(live.Row { who: person_of(s, mark.name), value: mark.value, before: mark.value, you: mark.name == s.you })
+        }
+        e.tally.raids = r.raids
+        e.standings.total = r.raids
+        e.nights = r.nights.clone()
+        e.teams = [pages.Team { names: p.names.clone(), raids: p.raids } for p in r.teams]
     }
+    e
 }
 
 priv fn board_of(s: Snapshot, what: str, when: str, raid: str) -> pages.Board {

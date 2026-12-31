@@ -28,6 +28,14 @@ pub fn Colour.parse(text: str) -> Colour {
     Colour.of(hex)
 }
 
+priv const HEX: str = "0123456789abcdef"
+
+pub fn Colour.hex(c: Colour) -> str {
+    let out = ""
+    for part in [c.r, c.g, c.b] { for digit in [part >> 4, part & 15] { out.push(HEX[digit.to_u64()..digit.to_u64() + 1]) } }
+    out
+}
+
 pub fn Colour.ink(c: Colour) -> Colour {
     let lit = c
     for _ in 0u32..12 {
@@ -93,11 +101,11 @@ pub fn Pic.stamp(mut p: Pic, top: Pic, x: i32, y: i32, flip: bool = false) {
     }
 }
 
-pub fn Pic.fade(mut p: Pic, rows: i32) {
-    for row in 0..rows {
-        for x in 0..p.w {
-            let i = p.at(x, p.h - 1 - row) + 3
-            p.px[i] = (p.px[i].to_f32() * ease(row.to_f32() / rows.to_f32())).to_u8()
+pub fn Pic.over(mut p: Pic, top: Pic) {
+    for y in 0..std.num.min(p.h, top.h) {
+        for x in 0..std.num.min(p.w, top.w) {
+            let alpha = top.alpha(x, y)
+            if alpha > 0 { p.dot(x, y, p.colour(x, y).mix(top.colour(x, y), alpha.to_f32() / 255.0)) }
         }
     }
 }

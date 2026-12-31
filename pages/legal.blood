@@ -1,0 +1,18 @@
+namespace pages
+
+pub fn legal(text: str, visit: Visit) -> Vec<u8> {
+    web.page_bytes(head("Privacy, Sequoia", "What we store about you, why, and how to have it removed.", false, visit)) { v =>
+        top(visit, mut v)
+        v.main { v => v.el("article", class: "page first letter") { v =>
+            let points: Vec<str> = []
+            for line in text.split("\n") {
+                if line.starts_with("- ") { points.push(line[2..].clone()); continue }
+                if !points.is_empty() { v.ul { v => for point in points { v.li { v => v.text(point) } } }; points = [] }
+                if line.starts_with("## ") { v.h3 { v => v.text(line[3..]) } }
+                else if line.starts_with("# ") { v.h2 { v => v.text(line[2..]) } }
+                else if !line.trim().is_empty() { v.p { v => v.text(line) } }
+            }
+        } }
+        foot(visit, mut v)
+    }
+}

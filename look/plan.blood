@@ -1,0 +1,116 @@
+namespace look
+
+pub struct Raid { pub name: str, pub key: str, pub colour: str }
+pub const RAIDS: [Raid; 5] = [
+    Raid { name: "Nexus of Light", key: "nol", colour: "#e0b23a" },
+    Raid { name: "The Wartorn Palace", key: "twp", colour: "#dd5f55" },
+    Raid { name: "The Nameless Anomaly", key: "tna", colour: "#a276f0" },
+    Raid { name: "The Canyon Colossus", key: "tcc", colour: "#35b3af" },
+    Raid { name: "Nest of the Grootslangs", key: "notg", colour: "#52b56d" },
+]
+
+pub struct Item { pub name: str, pub art: str }
+pub const ITEMS: [Item; 14] = [
+    Item { name: "LE", art: "le.svg" }, Item { name: "Extra payout", art: "le.svg" }, Item { name: "Bronze NoL badge", art: "nol_bronze.png" },
+    Item { name: "Silver NoL badge", art: "nol_silver.png" }, Item { name: "Gold NoL badge", art: "nol_gold.png" }, Item { name: "TCC badge", art: "tcc.png" },
+    Item { name: "Bronze WTP badge", art: "wtp_bronze.png" }, Item { name: "Silver WTP badge", art: "wtp_silver.png" }, Item { name: "Gold WTP badge", art: "wtp_gold.png" },
+    Item { name: "Discord role", art: "rank.svg" }, Item { name: "Custom role colour", art: "spark.svg" }, Item { name: "Raffle ticket", art: "key.svg" },
+    Item { name: "Blizzard Crates", art: "crate.svg" }, Item { name: "Silverbull Share", art: "credit.svg" },
+]
+
+@derive(Eq, Show, Default, web.Wire, std.Json)
+pub struct Plan {
+    pub slug: str = ""
+    pub name: str = ""
+    pub about: str = ""
+    pub counts: str = "raids"
+    pub starts: i64 = 0
+    pub ends: i64 = 0
+    pub published: bool = false
+    pub seed: u32 = 41
+    pub top: str = "#0a0c1c"
+    pub low: str = "#1d1b45"
+    pub accent: str = "#f5c542"
+    pub second: str = "#ffe9a8"
+    pub star: str = "#fde7a0"
+    pub sign: str = "none"
+    pub guest: str = "none"
+    pub goals: Vec<Tier> = []
+    pub tiers: Vec<Tier> = []
+}
+
+@derive(Copy, Eq)
+pub enum Stage { Soon, Live, Over }
+
+pub fn Plan.stage(p: Plan, now: i64) -> Stage { if now < p.starts { .Soon } else if now < p.ends { .Live } else { .Over } }
+
+pub fn Plan.sky(p: Plan) -> art.Sky {
+    art.Sky {
+        seed: p.seed, top: art.Colour.parse(p.top), low: art.Colour.parse(p.low), accent: art.Colour.parse(p.accent), star: art.Colour.parse(p.star),
+        sign: art.Sign.named(p.sign), guest: art.Guest.named(p.guest),
+    }
+}
+
+pub fn Plan.unit(p: Plan) -> str {
+    if p.counts == "wars" { return "war points" }
+    for raid in RAIDS { if raid.key == p.counts { return "${raid.name.replace("The ", "")} raids" } }
+    "raids"
+}
+
+pub fn Plan.short_unit(p: Plan) -> str { if p.counts == "wars" { "war points" } else { "raids" } }
+
+pub fn Plan.icon(p: Plan) -> str {
+    for raid in RAIDS { if raid.key == p.counts { return "raid_${raid.key}.png" } }
+    if p.counts == "wars" { "tower.svg" } else { "raid_nol.png" }
+}
+
+pub fn Plan.goal(p: Plan) -> u32 { if p.goals.is_empty() { 0 } else { p.goals[p.goals.len() - 1].at } }
+
+pub fn Plan.faults(p: Plan) -> Vec<str> {
+    let out: Vec<str> = []
+    if p.name.trim().is_empty() { out.push("Give the event a name.") }
+    if p.name.len() > 60 { out.push("The name is too long.") }
+    if p.about.len() > 1200 { out.push("The text is too long.") }
+    if p.starts == 0 || p.ends == 0 { out.push("Choose when it starts and ends.") } else if p.ends <= p.starts { out.push("It has to end after it starts.") }
+    for (tiers, whose) in [(p.goals.clone(), "guild"), (p.tiers.clone(), "member")] {
+        let last: u32 = 0
+        for tier in tiers {
+            if tier.at <= last { out.push("Each $whose reward needs a higher number than the one before."); break }
+            last = tier.at
+        }
+        for tier in tiers {
+            let empty = tier.rewards.is_empty()
+            for reward in tier.rewards { if reward.what.trim().is_empty() || reward.what.len() > 60 { empty = true } }
+            if empty { out.push("The $whose reward at ${grouped(tier.at)} needs a name."); break }
+        }
+    }
+    out
+}
+
+pub fn moment(epoch: i64) -> std.time.DateTime { std.time.utc(std.time.Timestamp { ns: epoch * 1_000_000_000 }) }
+
+priv fn two(n: i64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+pub fn typed(epoch: i64) -> str {
+    if epoch == 0 { return "" }
+    let at = moment(epoch)
+    "${std.time.format_date(at.date)}T${two(at.time.hour.to_i64())}:${two(at.time.minute.to_i64())}"
+}
+
+pub fn read_typed(text: str) -> i64 {
+    match try { std.time.parse_rfc3339("$text:00Z")? } {
+        .Ok(at) => at.ns / 1_000_000_000,
+        .Err(_) => 0,
+    }
+}
+
+pub fn span(from: i64, to: i64) -> str {
+    let (a, b) = (moment(from).date, moment(to).date)
+    let last = "${b.day.to_i64()} ${std.time.month_long(b.month)}"
+    if a.month == b.month { "${a.day.to_i64()} to $last" } else { "${a.day.to_i64()} ${std.time.month_long(a.month)} to $last" }
+}
+
+pub fn left(seconds: i64) -> str {
+    let (d, h, m, s) = (seconds / 86400, seconds / 3600 % 24, seconds / 60 % 60, seconds % 60)
+    if d > 0 { "${d}d ${h}h ${m}m" } else if h > 0 { "${h}h ${m}m ${s}s" } else { "${m}m ${s}s" }
+}

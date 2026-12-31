@@ -66,7 +66,7 @@ pub fn tally<M: Storable>(s: Count, mut v: web.View<M>) {
         if !s.party.is_empty() { arrival(s, mut v) }
         if s.hits > 0 { strike(s.hits, mut v) }
     }
-    if t.tiers.len() == 1 { v.p(class: "prize") { v => for reward in t.tiers[0].rewards { v.span { v => v.text(reward.what) } } } }
+    if t.tiers.len() == 1 { v.p(class: "prize") { v => for reward in t.tiers[0].rewards { v.span { v => v.text(reward.said()) } } } }
 }
 
 priv fn along(t: Tally) -> f32 {
