@@ -25,6 +25,12 @@ pub fn layer<M: Storable>(class: str, sky: art.Sky, file: str, small: bool, stam
                 v.attr("srcset", "$at-$w.png?$stamp")
             }
         }
-        image("layer $class", "$at-1280.png?$stamp", mut v)
+        let all = "layer $class"
+        v.el("img", class: all) { v =>
+            v.attr("src", "$at-1280.png?$stamp")
+            v.attr("alt", "")
+            v.attr("decoding", "sync")
+            if class != "stars twinkling" { v.attr("fetchpriority", "high") }
+        }
     }
 }

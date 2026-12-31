@@ -1,6 +1,0 @@
-namespace live
-
-@export("bw_call")
-pub fn bw_call(op: u32, h: u64, arg: u32, input: [u8], mut out: [u8]) -> u64 {
-    web.host.dispatch_all({ m => m.mount(tally_app()); m.mount(lane_app()); m.mount(standings_app()); m.mount(leaders_app()); m.mount(clock_app()); m.mount(editor_app()) }, op, h, arg, input, mut out)
-}

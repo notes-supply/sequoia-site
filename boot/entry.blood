@@ -1,0 +1,6 @@
+namespace boot
+
+@export("bw_call")
+pub fn bw_call(op: u32, h: u64, arg: u32, input: [u8], mut out: [u8]) -> u64 {
+    web.host.dispatch_all({ m => m.mount(live.tally_app()); m.mount(live.lane_app()); m.mount(live.standings_app()); m.mount(live.leaders_app()); m.mount(live.clock_app()) }, op, h, arg, input, mut out)
+}

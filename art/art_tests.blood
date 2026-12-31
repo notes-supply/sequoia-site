@@ -23,10 +23,11 @@ test "the forest reaches the whole width and covers the bottom" {
     assert !trees.solid(5, 0)
 }
 
-test "a person has an edge all around and stands still between blinks" {
-    let sheet = person(made_up("Fernhollow"))
-    assert sheet.w == 24 && sheet.h == 24
-    for y in 17i32..22 { assert sheet.solid(4, y) == sheet.solid(16, y) }
+test "everybody gets a cell with a figure and a face" {
+    let all = crowd([made_up("Fernhollow"), made_up("Tidewalker")])
+    assert all.w == 384 && all.h == 34
+    for y in 17i32..22 { assert all.solid(4, y) && all.solid(16, y) }
+    for x in 1i32..9 { assert all.colour(x, 25) == all.colour(x, 24) }
 }
 
 test "the same name always looks the same" {

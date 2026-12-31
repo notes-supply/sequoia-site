@@ -1,0 +1,92 @@
+namespace server
+
+pub service Crowd {
+    fn key() -> str
+    fn sheet() -> Vec<u8>
+    fn places() -> str
+}
+
+pub layer Crowd.Drawn(move key: str, move sheet: Vec<u8>, move places: str): Crowd {
+    fn key() -> str { key.clone() }
+    fn sheet() -> Vec<u8> { sheet.clone() }
+    fn places() -> str { places.clone() }
+}
+
+pub struct Drawing { pub key: str, pub sheet: Vec<u8>, pub places: str }
+
+pub fn gather(names: Vec<str>, skins: str) -> Drawing needs { std.sys.Fs } {
+    let seen: std.Set<str> = std.Set.new()
+    let pics: Vec<art.Pic> = []
+    let rules = ""
+    for name in names {
+        if seen.contains(name) || !plain(name) { continue }
+        seen.insert(name.clone())
+        let at = pics.len().to_i32()
+        rules.push(".w-$name{--c:${at % art.ACROSS};--r:${at / art.ACROSS}}")
+        pics.push(skin(name, skins))
+    }
+    let pic = art.crowd(pics)
+    let sheet = pic.png()
+    let key = "${hash(sheet, hash(std.bytes.of_str(rules), 14_695_981_039_346_656_037))}"
+    let places = ".face,.person{background-image:url(/people/$key.png);--sheet-w:${pic.w};--sheet-h:${pic.h}}$rules"
+    Drawing { key, sheet, places }
+}
+
+@overflow(wrap)
+priv fn hash(bytes: [u8], from: u64) -> u64 {
+    let h = from
+    for b in bytes { h = (h ^ b.to_u64()) * 1_099_511_628_211 }
+    h
+}
+
+priv fn plain(name: str) -> bool {
+    for c in std.bytes.of_str(name) { if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') { return false } }
+    !name.is_empty()
+}
+
+priv fn skin(name: str, from: str) -> art.Pic needs { std.sys.Fs } {
+    try {
+        let sheet = image.decode(std.sys.Fs.read("$from/$name.png")?, image.Caps.default())?
+        art.Pic { w: sheet.w.to_i32(), h: sheet.h.to_i32(), px: move sheet.pixels }
+    } catch { std.sys.IoError { .. } => art.made_up(name), image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => art.made_up(name) }
+}
+
+pub service Skies { fn picture(key: str, name: str) -> Option<Vec<u8>> }
+
+priv const KEPT: u64 = 160
+
+pub layer Skies.Kept: Skies {
+    let kept: std.sync.Mutex<std.Map<str, Vec<u8>>> = std.sync.Mutex.new(std.Map.new())
+    fn picture(key: str, name: str) -> Option<Vec<u8>> {
+        let id = "$key/$name"
+        let found: Option<Vec<u8>> = kept.with { m => m.get_cloned(id) }
+        if found.is_some() { return found }
+        let .Some(pic) = drawn(key, name) else { return .None }
+        let png = pic.png()
+        kept.with { mut m =>
+            if m.len() >= KEPT { m = std.Map.new() }
+            m.insert(id.clone(), png.clone())
+        }
+        .Some(png)
+    }
+}
+
+priv fn drawn(key: str, name: str) -> Option<art.Pic> {
+    let .Some(night) = art.Sky.read(key) else { return .None }
+    let ground = art.Colour.of(0x0c0e17)
+    let (small, low) = art.CARD
+    if name == "thumb.png" { return .Some(night.thumb(ground)) }
+    if name == "stars-$small.png" { return .Some(night.stars(small, low, 520, true)) }
+    if name == "twinkling-$small.png" { return .Some(night.twinkling(small, low, true)) }
+    if name == "forest-$small.png" { return .Some(night.forest(small, low, ground, 0.66)) }
+    if name == "sights-$small.png" { return .Some(night.sights(small, low, small / 2 + 46, low * 40 / 100, art.CARD_SIZE)) }
+    for (_, w, h) in art.SIZES {
+        let narrow = w == 420
+        if name == "stars-$w.png" { return .Some(night.stars(w, h + 50, (w * h / 80).to_u32())) }
+        if name == "twinkling-$w.png" { return .Some(night.twinkling(w, h + 50)) }
+        if name == "woods-$w.png" { return .Some(night.woods(w, ground, if narrow { 74 } else { 212 })) }
+        if name == "hedge-$w.png" { return .Some(night.forest(w, 84, ground, 1.0)) }
+        if name == "sights-$w.png" { return .Some(if narrow { night.sights(w, h, w / 2 + 118, h * 75 / 100, 0.5) } else { night.sights(w, h, w / 2 + 226, h * 42 / 100, 1.0) }) }
+    }
+    .None
+}

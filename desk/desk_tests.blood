@@ -1,0 +1,13 @@
+namespace desk
+
+test "a reward can be added, renamed and removed in the editor" {
+    let s = open(Desk { plan: look.Plan { name: "Owl", starts: 10, ends: 20 } })
+    let c = web.Cmds.new<Edit>()
+    edit(mut s, .More(true), mut c)
+    edit(mut s, .More(true), mut c)
+    assert s.plan.tiers.len() == 2 && s.plan.tiers[1].at == 50 && s.plan.faults().is_empty()
+    edit(mut s, .What(Spot { mine: true, tier: 1, gift: 0 }, ""), mut c)
+    assert s.plan.faults().len() == 1
+    edit(mut s, .Less(Spot { mine: true, tier: 1, gift: 0 }), mut c)
+    assert s.plan.tiers.len() == 1 && s.plan.goals.is_empty() && s.plan.faults().is_empty()
+}

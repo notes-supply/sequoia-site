@@ -10,12 +10,14 @@ priv const DOORS: [Door; 3] = [
 pub fn head(title: view str, line: view str, moving: bool, visit: Visit) -> web.Head {
     web.Head {
         title, description: line, color_scheme: "dark", theme_color: "#0c0e17",
-        styles: ["/assets/site.css?${visit.stamp}"],
-        preload_fonts: ["/assets/minecraft.woff2"],
+        styles: ["/assets/site.css?${visit.stamp}", "/people/${visit.people}.css"],
+        preload_fonts: ["/assets/minecraft.woff2", "/assets/minecraft-bold.woff2", "/assets/inter.woff2"],
         icons: web.Icons { png32: "/things/logo.png" },
-        more: if moving { [web.Head.Tag.script("/assets/blood-boot-prod.min.js", true)] } else { [] },
+        more: if moving { [crowd(visit), web.Head.Tag.script("/assets/blood-boot-prod.min.js?${visit.stamp}", true)] } else { [crowd(visit)] },
     }
 }
+
+priv fn crowd(visit: Visit) -> web.Head.Tag { web.Head.Tag.link("preload", "/people/${visit.people}.png").attr("as", "image") }
 
 pub fn top(visit: Visit, mut v: web.View<()>) {
     v.header(class: "top") { v =>

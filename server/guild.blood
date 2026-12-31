@@ -156,3 +156,12 @@ priv fn ranked(badges: Vec<str>) -> Vec<str> {
     out.sort_by { a, b => worth(b).cmp(worth(a)) }
     out
 }
+
+pub fn everybody(s: Snapshot) -> Vec<str> {
+    let names = [m.who.name.clone() for m in s.people]
+    for r in s.results {
+        for mark in r.standings { names.push(mark.name.clone()) }
+        for team in r.teams { for name in team.names { names.push(name.clone()) } }
+    }
+    names
+}

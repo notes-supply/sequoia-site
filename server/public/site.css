@@ -1,6 +1,6 @@
 @font-face { font-family: Minecraft; src: url(/assets/minecraft.woff2) format("woff2"); font-display: block; }
 @font-face { font-family: Minecraft; font-weight: 700; src: url(/assets/minecraft-bold.woff2) format("woff2"); font-display: block; }
-@font-face { font-family: Inter; font-weight: 100 900; src: url(/assets/inter-variable.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: Inter; src: url(/assets/inter.woff2) format("woff2"); font-display: swap; }
 
 :root {
   --text: 20px;
@@ -45,9 +45,9 @@ main > section.page { gap: 32px; }
 .page h2 { margin-bottom: 26px; }
 main > section.page > h2 { margin: 0; }
 .face, .person, .layer, .stump, .thing, .insignia { image-rendering: pixelated; }
-.face { width: 24px; height: 24px; }
+.face { --face: 24px; display: block; flex: none; width: var(--face); height: var(--face); background-repeat: no-repeat; background-size: calc(var(--sheet-w) / 8 * var(--face)) auto; background-position: calc((var(--c) * 12 + 1) / -8 * var(--face)) calc((var(--r) * 34 + 25) / -8 * var(--face)); }
 .thing, .insignia { width: 26px; height: 26px; object-fit: contain; }
-.person { display: block; width: calc(12px * var(--size, 4)); height: calc(24px * var(--size, 4)); background-size: 200% 100%; }
+.person { display: block; flex: none; width: calc(12px * var(--size, 4)); height: calc(24px * var(--size, 4)); background-repeat: no-repeat; background-size: calc(1px * var(--sheet-w) * var(--size, 4)) auto; background-position: calc(var(--c) * -12px * var(--size, 4)) calc(var(--r) * -34px * var(--size, 4)); }
 .race .who, .standings .who { overflow: hidden; }
 .who { display: inline-flex; align-items: center; gap: 10px; min-width: 0; white-space: nowrap; }
 .call { transition: color 0.15s; }
@@ -67,7 +67,7 @@ a:hover > .call { color: #fff; }
 .top a:hover .thing { opacity: 1; }
 .top .leaf { color: #93b87d; }
 .top .leaf:hover { color: #b9e39e; }
-.top .face { width: 18px; height: 18px; }
+.top .face { --face: 18px; }
 
 :has(> .tip) { anchor-name: --here; anchor-scope: --here; }
 .tip { display: none; position: fixed; z-index: 40; position-anchor: --here; position-area: top; position-try-fallbacks: flip-block, right, left; width: max-content; max-width: min(340px, 100vw - 24px); margin: 10px; padding: 10px 14px 12px; pointer-events: none; text-align: left; font-size: var(--text); line-height: 1.35; color: var(--soft); background: #110c1c; box-shadow: 0 0 0 2px #110c1c, inset 0 0 0 2px color-mix(in srgb, var(--one) 45%, #2c2740); }
@@ -88,6 +88,7 @@ a:hover > .call { color: #fff; }
 @media (max-width: 1920px) { .scene { --wide: 960px; } }
 @media (max-width: 1440px) { .scene { --wide: 720px; } }
 @media (max-width: 600px) { .scene { --wide: 420px; } }
+.scene::after { content: ""; position: absolute; z-index: 0; inset: auto 0 0; height: calc(var(--floor) - 40px); background: linear-gradient(color-mix(in srgb, color-mix(in srgb, var(--low), var(--one) 10%), var(--ground) 58%), var(--ground) 86%); }
 .scene::before { content: ""; position: absolute; inset: 0 0 calc(var(--floor) - 60px); background: var(--air); background-size: 100% calc(100% + var(--floor) - 60px); }
 .scene > * { position: relative; z-index: 4; }
 .scene > picture { position: static; }
@@ -139,7 +140,7 @@ a:hover > .call { color: #fff; }
 .got .slot { background: color-mix(in srgb, var(--one) 22%, #1b1f2e); box-shadow: inset 2px 2px 0 #0a0c14, inset -2px -2px 0 var(--one); }
 
 .arrival { position: absolute; left: var(--at); bottom: 16px; display: flex; gap: 6px; pointer-events: none; }
-.arrival .face { position: absolute; bottom: calc(78px + var(--lift, 0px)); left: -14px; width: 28px; height: 28px; animation: gather 1.5s both; }
+.arrival .face { position: absolute; bottom: calc(78px + var(--lift, 0px)); left: -14px; --face: 28px; animation: gather 1.5s both; }
 .arrival .face:nth-child(1) { --x: -96px; }
 .arrival .face:nth-child(2) { --x: -48px; animation-delay: 0.05s; }
 .arrival .face:nth-child(3) { --x: 48px; animation-delay: 0.1s; }
@@ -206,7 +207,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .climb > li:last-child > .rail { bottom: 0; }
 .fill { position: absolute; inset: 0 0 auto; height: var(--part); background: repeating-linear-gradient(transparent 0 18px, #0003 18px 20px), linear-gradient(90deg, #fff8 0 2px, #fff3 2px 5px, transparent 5px 11px, #0004 11px), var(--one); }
 .climber { position: absolute; z-index: 1; left: -48px; top: calc(var(--part) - 8px); }
-.climber .face { width: 28px; height: 28px; box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--one); }
+.climber .face { --face: 28px; box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--one); }
 .climb ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 12px; }
 .climb ul li { display: grid; gap: 7px; align-content: start; font-size: 17px; line-height: 1.15; }
 .climb ul li:only-child { grid-column: 1 / -1; grid-template-columns: 52px 1fr; gap: 14px; align-items: center; }
@@ -214,7 +215,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .climb .slot .thing { width: 38px; height: 38px; }
 .holders { display: grid; justify-items: end; gap: 7px; font-size: 16px; line-height: 1; color: var(--soft); }
 .holders div { display: flex; gap: 3px; }
-.holders .face { width: 18px; height: 18px; }
+.holders .face { --face: 18px; }
 
 .standings { --row: 54px; }
 .ladder { position: relative; height: calc(var(--shown) * var(--row)); }
@@ -222,7 +223,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .ladder li { position: absolute; left: -12px; right: -12px; top: calc(var(--place) * var(--row)); display: grid; grid-template: "place face who score" 26px "place face run run" 8px / 30px 30px minmax(0, 1fr) auto; gap: 4px 14px; align-content: center; align-items: center; height: var(--row); padding-inline: 12px; transition: top 0.7s 0.75s cubic-bezier(0.5, 0, 0.2, 1); }
 .ladder li:hover { background-color: rgb(255 255 255 / 0.045); }
 .ladder .place { grid-area: place; }
-.ladder .face { grid-area: face; width: 30px; height: 30px; }
+.ladder .face { grid-area: face; --face: 30px; }
 .ladder .who { grid-area: who; }
 .ladder .score { grid-area: score; }
 .pace { grid-area: run; display: block; height: 8px; background: linear-gradient(#fff6 0 2px, transparent 2px 6px, #0005 6px) 0 / var(--share) no-repeat, linear-gradient(var(--one) 0 0) 0 / var(--share) no-repeat, #141724; transition: background-size 0.5s 0.5s var(--ease); }
@@ -266,7 +267,9 @@ button:disabled { opacity: 0.4; cursor: default; }
 .stumps li > a { display: grid; justify-items: center; z-index: 1; }
 .stumps .person { margin: 12px 0 -16px; transition: transform 0.3s var(--ease); }
 .stumps li:hover .person { transform: translateY(-6px); }
-.stump { width: 88px; }
+.stump { width: 88px; height: 88px; }
+.place-2 .stump { height: 60px; }
+.place-3 .stump { height: 40px; }
 .place-1 .number { color: var(--gold); }
 
 .board { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 36px 72px !important; align-items: start; }
@@ -279,7 +282,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .race li { position: relative; display: grid; grid-template: "place moved face who spark value" 30px "place moved face blocks blocks blocks" 10px / 32px 34px 32px minmax(0, 1fr) 118px 70px; gap: 5px 14px; align-content: center; height: 66px; transition: background 0.15s; }
 .race li:hover { background: rgb(255 255 255 / 0.045); }
 .race .place { grid-area: place; align-self: center; }
-.race .face { grid-area: face; width: 32px; height: 32px; align-self: center; }
+.race .face { grid-area: face; --face: 32px; align-self: center; }
 .race .who { grid-area: who; }
 .race .value { grid-area: value; }
 .moved { grid-area: moved; align-self: center; display: flex; align-items: center; gap: 5px; color: #6fcf72; }
@@ -313,7 +316,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .kinds a > .value { color: var(--c); }
 .kinds a:hover, .kinds .chosen a { background: color-mix(in srgb, var(--c) 14%, transparent); }
 .champion { grid-column: 2 / 4; display: flex; align-items: center; gap: 9px; color: var(--soft); }
-.champion .face { width: 20px; height: 20px; }
+.champion .face { --face: 20px; }
 .champion .value { margin-left: auto; }
 .board:has(.kinds .nol:hover) :is(.blocks, .pile) i:not(.nol),
 .board:has(.kinds .twp:hover) :is(.blocks, .pile) i:not(.twp),
@@ -402,7 +405,7 @@ dd { font-size: var(--title); line-height: 1.15; }
 .rule:has(.grove) { align-items: end; gap: 0; }
 .run { overflow: clip; mask-image: linear-gradient(90deg, transparent, #000 13% 87%, transparent); }
 .parade { display: flex; width: max-content; animation: parade 280s linear infinite; will-change: transform; }
-.strip { width: auto; height: 240px; }
+.strip { flex: none; width: 2315px; height: 240px; }
 @keyframes parade { to { transform: translateX(-50%); } }
 
 .branchmasters { position: relative; padding: 24px 0 72px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; text-align: center; }
@@ -433,33 +436,9 @@ dd { font-size: var(--title); line-height: 1.15; }
 
 @media (prefers-reduced-motion: no-preference) {
   @view-transition { navigation: auto; }
-  .stars:not(.twinkling) { animation: appear 0.6s ease-out backwards; }
-  .sights { animation: loom 0.8s var(--ease) backwards; }
-  .forest, .woods { animation: grow-up 0.55s var(--ease) backwards; }
-  .scene > :is(.when, .prose, .tally, .key, .find) { animation: step-in 0.34s 0.05s var(--ease) backwards; }
-  .scene > .tally { animation-delay: 0.1s; }
-  .scene > .key { animation-delay: 0.16s; }
-  .lit { animation: pour 0.85s 0.14s var(--ease) backwards; }
-  .stumps .person { animation: land 0.5s 0.18s backwards; }
-  .stumps .place-1 .person { animation-delay: 0.3s; }
-  .stumps .place-3 .person { animation-delay: 0.24s; }
-  .ladder li > :is(.place, .face, .who, .pace), .race li > :not(.tip), .climb > li, .cards > * { animation: slide-in 0.3s calc(min(var(--place, 0), 14) * 0.02s + 0.08s) var(--ease) backwards; }
-  .climb > li:nth-child(n + 2), .cards > :nth-child(n + 3), .race li:nth-child(n + 3) > :not(.tip) { animation-delay: 0.12s; }
-  .climb > li:nth-child(n + 4), .cards > :nth-child(n + 5), .race li:nth-child(n + 6) > :not(.tip) { animation-delay: 0.17s; }
-  .race li:nth-child(n + 10) > :not(.tip) { animation-delay: 0.22s; }
-  .fill { animation: pour-down 0.7s 0.2s var(--ease) backwards; }
-  .pile i, .spark i { animation: grow-tall 0.5s 0.12s var(--ease) backwards; transform-origin: bottom; }
-  .trades li > i::before, .by-kind li > i { animation: pour 0.7s 0.1s var(--ease) backwards; }
+  .lit { animation: pour 0.7s var(--ease) backwards; }
 }
-@keyframes appear { from { opacity: 0; } }
-@keyframes loom { from { opacity: 0; translate: 0 26px; } }
-@keyframes grow-up { from { translate: 0 22px; } }
-@keyframes step-in { from { opacity: 0; translate: 0 10px; } }
-@keyframes slide-in { from { opacity: 0; translate: 14px 0; } }
 @keyframes pour { from { clip-path: inset(0 100% 0 0); } }
-@keyframes pour-down { from { clip-path: inset(0 0 100% 0); } }
-@keyframes grow-tall { from { scale: 1 0; } }
-@keyframes land { 0% { opacity: 0; translate: 0 -46px; animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5); } 55% { opacity: 1; translate: 0 0; scale: 1.08 0.92; } 78% { translate: 0 -5px; scale: 0.98 1.03; } }
 .top { view-transition-name: top; }
 :is(.small, .tall) { view-transition-class: sky; }
 ::view-transition-group(*) { animation-duration: 0.3s; animation-timing-function: var(--ease); }
@@ -581,7 +560,9 @@ dd { font-size: var(--title); line-height: 1.15; }
   .podium { padding-inline: 16px; }
   .stumps { gap: 6px; width: 100%; justify-content: space-around; }
   .stumps .person { --size: 3; margin-bottom: -12px; }
-  .stump { width: 66px; }
+  .stump { width: 66px; height: 66px; }
+  .place-2 .stump { height: 45px; }
+  .place-3 .stump { height: 30px; }
   .stumps .rank, .race .rank, .spark,  .ladder .rank { display: none; }
   .race li { grid-template: "place face who moved value" 30px "place face blocks blocks blocks" 10px / 28px 32px minmax(0, 1fr) 34px 62px; gap: 5px 10px; }
   .portrait .stars { mask-image: linear-gradient(#000 20%, rgb(0 0 0 / 0.15) 40% 75%, #000); }
@@ -594,7 +575,7 @@ dd { font-size: var(--title); line-height: 1.15; }
   .woods { width: 840px; }
   .podium { min-height: 760px; }
   .rule { gap: 14px; }
-  .strip { height: 180px; }
+  .strip { width: 1736px; height: 180px; }
   .hedge { width: 840px; }
   .teams li { grid-template-columns: minmax(0, 1fr) auto; }
   .brow { min-height: 600px; }

@@ -1,6 +1,6 @@
 namespace pages
 
-pub struct Visit { pub path: str, pub who: look.Person, pub staff: bool, pub stamp: str, pub now: i64 }
+pub struct Visit { pub path: str, pub who: look.Person, pub staff: bool, pub stamp: str, pub people: str, pub now: i64 }
 
 pub const PROFESSIONS: [str; 12] = [
     "Woodcutting", "Mining", "Fishing", "Farming", "Alchemism", "Armouring", "Cooking", "Jeweling", "Scribing", "Tailoring", "Weaponsmithing", "Woodworking",

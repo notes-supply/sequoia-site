@@ -1,3 +1,6 @@
 /build/
 /guild
-/server/public/live.wasm
+/server/public/*.wasm
+/server/public/*.br
+/server/public/*.gz
+/server/public/license.txt

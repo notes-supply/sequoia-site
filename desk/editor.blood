@@ -1,10 +1,10 @@
-namespace live
+namespace desk
 
 @derive(Eq, Show, Default, web.Wire)
 pub struct Desk {
     pub plan: look.Plan = look.Plan {}
     pub stamp: str = ""
-    pub rows: Vec<Row> = []
+    pub rows: Vec<live.Row> = []
     pub shown: look.Plan = look.Plan {}
     pub wet: bool = false
     pub swaps: u32 = 0
@@ -51,7 +51,7 @@ priv fn open(move d: Desk) -> Desk { d.shown = d.plan.clone(); d }
 priv fn date_all(mut s: Desk, _env: web.Env, mut c: web.Cmds<Edit>) { s.ask(mut c) }
 
 priv fn Desk.ask(s: Desk, mut c: web.Cmds<Edit>) {
-    if s.plan.starts > 0 && s.plan.ends > 0 { c.format_intl("real", [local_time(s.plan.starts), local_time(s.plan.ends)]) }
+    if s.plan.starts > 0 && s.plan.ends > 0 { c.format_intl("real", [live.local_time(s.plan.starts), live.local_time(s.plan.ends)]) }
 }
 
 priv fn wait(s: Desk, mut sub: web.Subs<Edit>) {
@@ -128,10 +128,10 @@ priv fn Desk.change(mut s: Desk, at: Spot, f: (mut look.Tier) -> ()) {
     s.put(at.mine, tiers)
 }
 
-priv fn sample(p: look.Plan) -> Count {
+priv fn sample(p: look.Plan) -> live.Count {
     let goal = p.goal()
     let raids: u32 = if goal > 0 { goal / 2 } else { 1200 }
-    Count { before: raids, tally: Tally { raids, goal, unit: p.unit(), icon: p.icon(), tiers: p.goals.clone() } }
+    live.Count { before: raids, tally: live.Tally { raids, goal, unit: p.unit(), icon: p.icon(), tiers: p.goals.clone() } }
 }
 
 priv fn draw_editor(s: Desk, mut v: web.View<Edit>) {
@@ -140,8 +140,8 @@ priv fn draw_editor(s: Desk, mut v: web.View<Edit>) {
         v.h1(class: "lit-name") { v => v.text(if p.name.is_empty() { "Your event" } else { p.name.clone() }) }
         v.p(class: "when") { v => v.text(if p.ends > p.starts { look.span(p.starts, p.ends) } else { "No dates yet" }) }
         if !p.about.is_empty() { v.p(class: "prose") { v => v.text(p.about) } }
-        v.div(class: "tally") { v => tally(sample(p), mut v) }
-        v.div(class: "leaders") { v => leaders(Standings { rows: s.rows.clone() }, mut v) }
+        v.div(class: "tally") { v => live.tally(sample(p), mut v) }
+        v.div(class: "leaders") { v => live.leaders(live.Standings { rows: s.rows.clone() }, mut v) }
     }, mut v)
     v.el("form", class: "page sheet") { v =>
         v.attr("method", "post")

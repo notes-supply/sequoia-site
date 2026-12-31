@@ -31,10 +31,14 @@ pub fn image<M: Storable>(class: str, src: str, mut v: web.View<M>) {
 }
 
 pub fn thing<M: Storable>(file: str, mut v: web.View<M>) { image("thing", "/things/$file", mut v) }
-pub fn face<M: Storable>(name: str, mut v: web.View<M>) { image("face", "/faces/${name}.png", mut v) }
+pub fn face<M: Storable>(name: str, mut v: web.View<M>) {
+    let class = "face w-$name"
+    v.el("i", class: class) { _ => }
+}
 
 pub fn standing<M: Storable>(name: str, mut v: web.View<M>) {
-    v.el("i", class: "person", role: "img", label: name) { v => v.attr("style", "background-image:url(/people/${name}.png)") }
+    let class = "person w-$name"
+    v.el("i", class: class, role: "img", label: name) { _ => }
 }
 
 pub fn insignia<M: Storable>(kind: str, mut v: web.View<M>) {

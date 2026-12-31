@@ -13,16 +13,32 @@ priv struct Parts {
     leg: Pic
 }
 
+pub const CELL_W: i32 = PERSON_W
+pub const CELL_H: i32 = PERSON_H + 10
+pub const ACROSS: i32 = 32
+
 pub fn person(skin: Pic) -> Pic {
     let parts = cut(skin)
-    let shut = Parts { head: blink(parts.head), body: parts.body.clone(), arm: parts.arm.clone(), leg: parts.leg.clone() }
-    let sheet = Pic.new(PERSON_W * 2, PERSON_H)
-    sheet.stamp(stand(parts), 0, 0)
-    sheet.stamp(stand(shut), PERSON_W, 0)
-    sheet
+    let pic = Pic.new(CELL_W, CELL_H)
+    pic.stamp(stand(parts), 0, 0)
+    for y in 0i32..10 {
+        for x in 0i32..10 {
+            let (from_x, from_y) = (std.num.clamp(x - 1, 0, 7), std.num.clamp(y - 1, 0, 7))
+            if parts.head.solid(from_x, from_y) { pic.dot(x, PERSON_H + y, parts.head.colour(from_x, from_y)) }
+        }
+    }
+    pic
 }
 
-pub fn face(skin: Pic) -> Pic { cut(skin).head }
+pub fn crowd(skins: Vec<Pic>) -> Pic {
+    let rows = (skins.len().to_i32() + ACROSS - 1) / ACROSS
+    let pic = Pic.new(CELL_W * ACROSS, CELL_H * std.num.max(rows, 1))
+    for i in 0..skins.len() {
+        let at = i.to_i32()
+        pic.stamp(person(skins[i]), at % ACROSS * CELL_W, at / ACROSS * CELL_H)
+    }
+    pic
+}
 
 priv fn stand(p: Parts) -> Pic {
     let pic = Pic.new(PERSON_W, PERSON_H)
@@ -96,16 +112,6 @@ priv fn shrink(from: Pic, x: i32, y: i32, w: i32, h: i32, to_w: i32, to_h: i32) 
                 out.dot(column, row, Colour { r: (r / seen).to_u8(), g: (g / seen).to_u8(), b: (b / seen).to_u8() })
             }
         }
-    }
-    out
-}
-
-priv fn blink(head: Pic) -> Pic {
-    let out = head.clone()
-    for x in 1i32..7 {
-        let eye = head.colour(x, 4)
-        let cheek = head.colour(x, 5)
-        if apart(eye, cheek) >= 48 { out.dot(x, 4, cheek.mix(INK, if bright(eye) > bright(cheek) { 0.0 } else { 0.28 })) }
     }
     out
 }
