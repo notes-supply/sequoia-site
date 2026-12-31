@@ -1,18 +1,159 @@
 namespace pages
 
-pub fn legal(text: str, visit: Visit) -> Vec<u8> {
+priv const MAIL: str = "contact@notes.supply"
+
+priv struct Part { id: str, name: str, lines: Vec<str> }
+
+priv fn parts_of(text: str) -> Vec<Part> {
+    let parts: Vec<Part> = [Part { id: "", name: "", lines: [] }]
+    for raw in text.split("\n") {
+        let line = raw.trim()
+        if line.is_empty() { continue }
+        if line.starts_with("# ") {
+            let name = line[2..].clone()
+            parts.push(Part { id: name.lower().replace(" ", "-").replace("'", ""), name, lines: [] })
+        } else { parts[parts.len() - 1].lines.push(line) }
+    }
+    parts
+}
+
+pub fn privacy(text: str, visit: Visit) -> Vec<u8> {
+    let parts = parts_of(text)
+    let since = if parts[0].lines.is_empty() { "" } else { parts[0].lines[0].clone() }
     web.page_bytes(head("Privacy, Sequoia", "What we store about you, why, and how to have it removed.", false, visit)) { v =>
         top(visit, mut v)
-        v.main { v => v.el("article", class: "page first letter") { v =>
-            let points: Vec<str> = []
-            for line in text.split("\n") {
-                if line.starts_with("- ") { points.push(line[2..].clone()); continue }
-                if !points.is_empty() { v.ul { v => for point in points { v.li { v => v.text(point) } } }; points = [] }
-                if line.starts_with("## ") { v.h3 { v => v.text(line[3..]) } }
-                else if line.starts_with("# ") { v.h2 { v => v.text(line[2..]) } }
-                else if !line.trim().is_empty() { v.p { v => v.text(line) } }
+        v.main { v =>
+            brow("Privacy", since, DUSK, visit, mut v)
+            v.div(class: "page paper") { v =>
+                contents([p.name.clone() for p in parts if !p.name.is_empty()], [p.id.clone() for p in parts if !p.name.is_empty()], mut v)
+                v.el("article") { v =>
+                    v.section { v => write(parts[0].lines.slice(1, parts[0].lines.len()), mut v) }
+                    for i in 1..parts.len() { v.section(id: parts[i].id) { v =>
+                        v.h2 { v => v.text(parts[i].name) }
+                        write(parts[i].lines, mut v)
+                    } }
+                }
             }
-        } }
+        }
         foot(visit, mut v)
+    }
+}
+
+priv fn brow(name: str, line: str, sky: art.Sky, visit: Visit, mut v: web.View<()>) {
+    look.scene(sky, art.Colour.of(0xffe9a8), visit.stamp, "brow", "", { v =>
+        v.h1 { v => v.text(name) }
+        if !line.is_empty() { v.p(class: "when") { v => v.text(line) } }
+    }, mut v)
+}
+
+priv fn contents(names: Vec<str>, ids: Vec<str>, mut v: web.View<()>) {
+    v.nav(class: "contents", label: "On this page") { v => for i in 0..names.len() {
+        let to = "#${ids[i]}"
+        v.link(to) { v => v.text(names[i]) }
+    } }
+}
+
+priv fn write(lines: Vec<str>, mut v: web.View<()>) {
+    let points: Vec<str> = []
+    for line in lines {
+        if line.starts_with("- ") { points.push(line[2..].clone()); continue }
+        list(points, mut v)
+        points = []
+        if line.starts_with("## ") { v.h3 { v => v.text(line[3..]) } } else { said(line, mut v) }
+    }
+    list(points, mut v)
+}
+
+priv fn said(line: str, mut v: web.View<()>) {
+    let bits = line.split(MAIL)
+    v.p { v => for i in 0..bits.len() {
+        if i > 0 { mail(mut v) }
+        v.text(bits[i])
+    } }
+}
+
+priv fn mail(mut v: web.View<()>) {
+    let to = "mailto:$MAIL"
+    v.link(to) { v => v.text(MAIL) }
+}
+
+priv fn list(points: Vec<str>, mut v: web.View<()>) {
+    if points.is_empty() { return }
+    if !points[0].contains(": ") { return v.ul { v => for point in points { v.li { v => v.text(point) } } } }
+    v.dl(class: "terms") { v => for point in points {
+        let name = point.split(": ")[0].clone()
+        v.div { v =>
+            v.dt { v => v.text(name) }
+            v.dd { v => v.text(point[name.len() + 2..]) }
+        }
+    } }
+}
+
+priv struct Maker { what: str, who: str, terms: str, href: str }
+priv const MAKERS: [Maker; 5] = [
+    Maker { what: "Blood", who: "Anomaly", terms: "MIT", href: "https://github.com/anomalyco/blood" },
+    Maker { what: "blood-web", who: "Anomaly", terms: "MIT", href: "https://github.com/anomalyco/blood-web" },
+    Maker { what: "Inter", who: "The Inter Project Authors", terms: "SIL Open Font License", href: "/assets/OFL-Inter.txt" },
+    Maker { what: "Minecraft font", who: "Jacob Debono", terms: "free for commercial use", href: "" },
+    Maker { what: "Raid icons and names", who: "Wynncraft", terms: "", href: "" },
+]
+
+pub fn licenses(artist: look.Person, deed: str, visit: Visit) -> Vec<u8> {
+    web.page_bytes(head("Licenses, Sequoia", "Who made what on this site.", false, visit)) { v =>
+        top(visit, mut v)
+        v.main { v =>
+            brow("Licenses", "", GROVE, visit, mut v)
+            v.div(class: "page paper") { v =>
+                contents(["Art", "Code", "Made by others"], ["art", "code", "others"], mut v)
+                v.el("article") { v =>
+                    v.section(id: "art") { v =>
+                        v.h2 { v => v.text("Art") }
+                        v.div(class: "artist") { v =>
+                            look.standing(artist.name, mut v)
+                            v.div { v =>
+                                look.named(artist, mut v)
+                                v.p(class: "soft") { v => v.text("daydreamwokeup") }
+                            }
+                        }
+                        v.div(class: "gallery") { v =>
+                            shown("hero", "/assets/hero.avif", "The hero painting", mut v)
+                            shown("logo", "/things/logo.png", "The logo", mut v)
+                            shown("tree-art", "/assets/tree.avif", "The Sequoian Tree", mut v)
+                        }
+                        v.p { v => v.text("Used courtesy of the artist. The license of the code does not cover these pictures.") }
+                    }
+                    v.section(id: "code") { v =>
+                        v.h2 { v => v.text("Code") }
+                        v.p { v => v.text("Everything else we made is by Notes Supply AB / SequoiaWynncraft, under the MIT License.") }
+                        v.div(class: "deed") { v => for block in deed.split("\n\n") {
+                            if block.starts_with("This license covers") { break }
+                            v.p { v => v.text(block.replace("\n", " ")) }
+                        } }
+                        v.p { v => v.link("https://github.com/SequoiaWynncraft") { v => v.text("SequoiaWynncraft on GitHub") } }
+                    }
+                    v.section(id: "others") { v =>
+                        v.h2 { v => v.text("Made by others") }
+                        v.dl(class: "terms") { v => for m in MAKERS { v.div { v =>
+                            v.dt { v => v.text(m.what) }
+                            v.dd { v =>
+                                v.text(m.who)
+                                if !m.terms.is_empty() { v.text(", ") }
+                                if m.href.is_empty() { v.text(m.terms) } else { v.link(m.href) { v => v.text(m.terms) } }
+                            }
+                        } } }
+                        v.p { v => v.text("Sequoia is not affiliated with Wynncraft, Mojang or Microsoft.") }
+                        v.p { v => v.text("Questions: "); mail(mut v) }
+                    }
+                }
+            }
+        }
+        foot(visit, mut v)
+    }
+}
+
+priv fn shown(class: str, src: str, name: str, mut v: web.View<()>) {
+    v.el("figure", class: class) { v =>
+        v.el("img") { v => v.attr("src", src); v.attr("alt", name); v.attr("loading", "lazy") }
+        v.el("figcaption") { v => v.text(name) }
     }
 }

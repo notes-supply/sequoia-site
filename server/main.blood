@@ -56,6 +56,7 @@ priv const NEW: u32 = 14
 priv const EDIT: u32 = 15
 priv const SAVE: u32 = 16
 priv const LEGAL: u32 = 17
+priv const LICENSES: u32 = 18
 
 pub layer Site: http.Exchange needs { Place, Guild, Plans, http.SseHub, std.sys.Fs, std.sys.Clock } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
@@ -88,7 +89,8 @@ pub layer Site: http.Exchange needs { Place, Guild, Plans, http.SseHub, std.sys.
                 _ => http.Response.status(404),
             },
             SAVE => if visit.staff && web.http.check_csrf(req) { save(std.text.from_utf8_lossy(req.body_bytes())) } else { http.Response.status(403) },
-            LEGAL => page(req, pages.legal(std.sys.Fs.read_text("${Place.files()}/legal.txt") ?? "", visit)),
+            LEGAL => page(req, pages.privacy(std.sys.Fs.read_text("${Place.files()}/legal.txt") ?? "", visit)),
+            LICENSES => page(req, pages.licenses(Guild.person("Fire_Burns_Cold"), std.sys.Fs.read_text("${Place.files()}/license.txt") ?? "", visit)),
             STATS => page(req, pages.stats(Guild.board(web.query(query, "what") ?? "raids", web.query(query, "when") ?? "7d", web.query(query, "raid") ?? ""), visit)),
             PLAYER => player_page(req, first, visit),
             FIND => web.http.see_other("/stats/player/${web.query(query, "name") ?? ""}"),
@@ -108,8 +110,8 @@ pub layer Site: http.Exchange needs { Place, Guild, Plans, http.SseHub, std.sys.
     fn on_close(meta: http.RequestMeta, _reason: http.StreamCloseReason) { http.SseHub.unsubscribe_all(meta.conn_id) }
 }
 
-priv const PATHS: [(str, u32); 15] = [
-    ("/", HOME), ("/events", EVENTS), ("/events/new", NEW), ("/events/{slug}", EVENT), ("/events/{slug}/edit", EDIT), ("/legal", LEGAL), ("/stats", STATS), ("/stats/find", FIND), ("/stats/player/{name}", PLAYER),
+priv const PATHS: [(str, u32); 16] = [
+    ("/", HOME), ("/events", EVENTS), ("/events/new", NEW), ("/events/{slug}", EVENT), ("/events/{slug}/edit", EDIT), ("/legal", LEGAL), ("/licenses", LICENSES), ("/stats", STATS), ("/stats/find", FIND), ("/stats/player/{name}", PLAYER),
     ("/sky/{slug}/{file}", SKY), ("/people/{file}", PEOPLE), ("/faces/{file}", FACES), ("/things/{file}", THINGS), ("/assets/{file}", ASSETS), ("/health", HEALTH),
 ]
 

@@ -1,7 +1,6 @@
-# Privacy
 Effective date: 25 June 2026
 This Privacy Policy explains how Sequoia [SEQ] ("we", "us", or "our") collects, uses, stores, and protects personal data when you use our Discord server, Discord bot, Minecraft guild chat bridge, website, and related services.
-Controller/contact: Sequoia [SEQ] community administrators. Privacy and data requests can be sent to sequoia.branchmasters@gmail.com or to the Sequoia [SEQ] Discord moderation or administration team through the official Sequoia [SEQ] Discord server.
+Controller/contact: Sequoia [SEQ] community administrators. Privacy and data requests can be sent to contact@notes.supply or to the Sequoia [SEQ] Discord moderation or administration team through the official Sequoia [SEQ] Discord server.
 This policy is intended to describe our actual moderation and service operations. It does not replace Discord's own privacy policy or Mojang/Microsoft's policies for Minecraft accounts.
 # What We Collect
 We collect only the data needed to operate the community, provide bot features, support account linking, and keep the server safe.
@@ -103,7 +102,7 @@ Depending on where you live, you may have rights to:
 - Object to or restrict certain processing.
 - Receive a copy of your data in a portable format.
 - Lodge a complaint with a data protection authority.
-To make a request, contact sequoia.branchmasters@gmail.com or the Sequoia [SEQ] Discord moderation or administration team through the official Sequoia [SEQ] Discord server.
+To make a request, contact contact@notes.supply or the Sequoia [SEQ] Discord moderation or administration team through the official Sequoia [SEQ] Discord server.
 We may need to verify that you control the Discord or Minecraft account related to the request. Some requests may be limited where data is needed for active moderation, security, legal compliance, or protection of other users.
 Deleting or anonymizing data may limit or disable features that rely on that data, such as account linking, party finder, applications, rewards, badges, historical player statistics, guild activity history, or moderation records.
 # Children's Privacy
@@ -115,4 +114,4 @@ No online service can guarantee perfect security. If we discover a security inci
 We may update this policy when our services, data practices, or legal obligations change. If we make material changes, we will provide notice in an appropriate place, such as Discord announcements, the website, or repository documentation.
 # Contact
 Questions or privacy requests can be sent to:
-sequoia.branchmasters@gmail.com or the Sequoia [SEQ] Discord moderation or administration team through the official Sequoia [SEQ] Discord server.
+contact@notes.supply or the Sequoia [SEQ] Discord moderation or administration team through the official Sequoia [SEQ] Discord server.

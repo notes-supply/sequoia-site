@@ -12,7 +12,7 @@ pub fn head(title: view str, line: view str, moving: bool, visit: Visit) -> web.
         title, description: line, color_scheme: "dark", theme_color: "#0c0e17",
         styles: ["/assets/site.css?${visit.stamp}"],
         preload_fonts: ["/assets/minecraft.woff2"],
-        icons: web.Icons { png32: "/things/leaf.svg" },
+        icons: web.Icons { png32: "/things/logo.png" },
         more: if moving { [web.Head.Tag.script("/assets/blood-boot-prod.min.js", true)] } else { [] },
     }
 }
@@ -21,7 +21,10 @@ pub fn top(visit: Visit, mut v: web.View<()>) {
     v.header(class: "top") { v =>
         v.div { v =>
             v.nav(label: "Pages") { v =>
-                v.link("/", class: "brand") { v => v.text("Sequoia") }
+                v.link("/", class: "brand", label: "Sequoia") { v =>
+                    look.image("logo", "/things/logo.png", mut v)
+                    v.cls_text("span", "name", "Sequoia")
+                }
                 for room in ROOMS {
                     v.link(room.href) { v =>
                         if visit.path.starts_with(room.href) { v.attr("aria-current", "page") }
@@ -60,12 +63,13 @@ pub fn foot(visit: Visit, mut v: web.View<()>) {
                 v.link("https://map.seqwawa.com") { v => v.text("Map") }
                 v.link("https://leaf.seqwawa.com") { v => v.text("Leaf") }
                 v.link("/legal") { v => v.text("Privacy") }
+                v.link("/licenses") { v => v.text("Licenses") }
             }
             v.p { v =>
                 v.text("Written in ")
                 v.link("https://blood-lang.org") { v => v.text("Blood") }
             }
-            v.p { v => v.text("© ${look.moment(visit.now).date.year} Sequoia. Not affiliated with Wynncraft, Mojang or Microsoft.") }
+            v.p { v => v.text("© ${look.moment(visit.now).date.year} Notes Supply AB / SequoiaWynncraft. Not affiliated with Wynncraft, Mojang or Microsoft.") }
         }
     }
 }
