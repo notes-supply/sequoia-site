@@ -1,0 +1,34 @@
+namespace pages
+
+pub fn home(now: Option<Event>, leaders: Vec<Person>, numbers: Vec<(str, str)>, visit: Visit) -> Vec<u8> {
+    web.page_bytes(head("Sequoia", "Sequoia, a Wynncraft guild.", visit)) { v =>
+        top(visit, mut v)
+        v.main { v =>
+            v.section(class: "painting") { v =>
+                image("canvas", "/assets/hero.avif", mut v)
+                v.h1 { v => v.text("Sequoia") }
+            }
+            v.dl(class: "page numbers") { v => for (name, value) in numbers { fact(name, value, mut v) } }
+            if now is .Some(e) {
+                v.link("/events/${e.slug}", class: "page banner") { v =>
+                    scene(e.slug, e.sky, e.second, "small wide", e.tally.raids, { v =>
+                        v.h3 { v => v.text(e.name) }
+                        v.p { v => v.text(e.when) }
+                        v.p(class: "result") { v => v.text("${sky.grouped(e.tally.raids)} of ${sky.grouped(e.tally.goal)} raids") }
+                    }, mut v)
+                }
+            }
+            scene("dusk", DUSK, art.Colour.of(0xffe9a8), "gathering", 0, { v =>
+                v.h2 { v => v.text("The Branchmasters") }
+                v.ul(class: "crowd") { v =>
+                    for i in 0..leaders.len() {
+                        v.li { v =>
+                            named(leaders[i], mut v)
+                            standing(leaders[i].name, i, mut v)
+                        }
+                    }
+                }
+            }, mut v)
+        }
+    }
+}

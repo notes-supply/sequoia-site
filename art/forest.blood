@@ -1,0 +1,76 @@
+namespace art
+
+@derive(Copy)
+priv struct Row {
+    lift: f32
+    least: f32
+    more: f32
+    gap: f32
+    near: f32
+}
+
+priv const ROWS: [Row; 3] = [
+    Row { lift: 9.0, least: 18.0, more: 12.0, gap: 10.0, near: 0.3 },
+    Row { lift: 5.0, least: 27.0, more: 18.0, gap: 19.0, near: 0.64 },
+    Row { lift: 0.0, least: 38.0, more: 26.0, gap: 40.0, near: 1.0 },
+]
+
+pub fn Sky.forest(sky: Sky, w: i32, h: i32, ground: Colour, scale: f32, giants: Vec<i32>) -> Pic {
+    let pic = Pic.new(w, h)
+    let r = Random.new(sky.seed ^ 0x5e90)
+    let haze = sky.low.mix(sky.accent, 0.1)
+    for number in 0..ROWS.len() {
+        let row = ROWS[number]
+        let colour = haze.mix(ground, row.near)
+        let wave = number.to_f32()
+        for x in 0..w {
+            let y = land(x, h, row, wave, sky.seed, scale)
+            pic.rect(x, y, 1, h - y, colour)
+        }
+        let x: f32 = -4.0
+        while x < w.to_f32() + 6.0 {
+            let close = r.next() < 0.22
+            let height = (row.least + r.next() * row.more) * scale
+            let at = x.to_i32()
+            sequoia(mut pic, mut r, at, land(at, h, row, wave, sky.seed, scale) + 1, height, colour)
+            x += (if close { 4.0 } else { 7.0 + r.next() * row.gap }) * scale
+        }
+        if number == 2 {
+            for offset in giants {
+                let at = w / 2 + offset
+                let height = h.to_f32() * (0.5 + r.next() * 0.12)
+                sequoia(mut pic, mut r, at, land(at, h, row, wave, sky.seed, scale) + 1, height, colour)
+            }
+        }
+    }
+    pic
+}
+
+priv fn land(x: i32, h: i32, row: Row, wave: f32, seed: u32, scale: f32) -> i32 {
+    let long = std.f32.sin(x.to_f32() / (46.0 - wave * 9.0) + wave * 2.1 + (seed % 7).to_f32()) * 2.6
+    let short = std.f32.sin(x.to_f32() / 17.0 + wave)
+    h - std.f32.round((row.lift + 5.0 + long + short) * scale).to_i32()
+}
+
+priv fn sequoia(mut pic: Pic, mut r: Random, x: i32, base: i32, height: f32, colour: Colour) {
+    let crown = std.f32.round(height * (0.56 + r.next() * 0.12)).to_i32()
+    let wide = std.num.max(2.0, height * (0.075 + r.next() * 0.03))
+    let top = base - height.to_i32()
+    let ragged: f32 = 0.0
+    for row in 0..crown {
+        let t = row.to_f32() / crown.to_f32()
+        if row % 3 == 0 { ragged = (r.next() - 0.35) * wide * 0.55 }
+        let tail = if t > 0.86 { 1.0 - (t - 0.86) * 4.0 } else { 1.0 }
+        let dome = std.f32.sqrt(std.num.min(1.0, t * 4.5 + 0.05)) * (0.62 + t * 0.38) * tail
+        let step: f32 = if row % 3 == 2 { -1.0 } else { 0.0 }
+        let left = std.num.max(0, std.f32.round(wide * dome + ragged * t + step).to_i32())
+        let right = std.num.max(0, std.f32.round(wide * dome - ragged * 0.6 * t + step).to_i32())
+        pic.rect(x - left, top + row, left + right + 1, 1, colour)
+    }
+    let trunk = std.num.max(0.5, height * 0.02)
+    for y in top + crown - 3..base + 1 {
+        let foot = std.num.max(0.0, 1.0 - (base - y).to_f32() / (height * 0.12)) * trunk * 1.1
+        let half = std.f32.round(trunk + foot).to_i32()
+        pic.rect(x - half, y, half * 2 + 1, 1, colour)
+    }
+}

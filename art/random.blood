@@ -1,0 +1,18 @@
+namespace art
+
+pub struct Random { priv state: u32 }
+
+pub fn Random.new(seed: u32) -> Random { Random { state: seed } }
+
+@overflow(wrap)
+pub fn Random.next(mut r: Random) -> f32 {
+    r.state += 0x6d2b_79f5
+    let t: u32 = (r.state ^ (r.state >> 15)) * (r.state | 1)
+    t = (t + (t ^ (t >> 7)) * (t | 61)) ^ t
+    (t ^ (t >> 14)).to_f32() / 4_294_967_296.0
+}
+
+@overflow(wrap)
+pub fn Random.of(seed: u32, index: u32) -> Random {
+    Random { state: (seed * 0x9e37_79b1) ^ (index * 0x85eb_ca6b) }
+}

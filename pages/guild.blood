@@ -1,0 +1,85 @@
+namespace pages
+
+@derive(Copy, Eq)
+pub enum Quality { Bronze, Silver, Gold, Diamond }
+
+pub fn Quality.worth(q: Quality) -> u32 { match q { .Bronze => 1, .Silver => 2, .Gold => 3, .Diamond => 4 } }
+pub fn Quality.word(q: Quality) -> str { match q { .Bronze => "bronze", .Silver => "silver", .Gold => "gold", .Diamond => "diamond" } }
+pub fn Quality.title(q: Quality) -> str { match q { .Bronze => "Bronze", .Silver => "Silver", .Gold => "Gold", .Diamond => "Diamond" } }
+
+pub struct Person {
+    pub name: str
+    pub rank: str
+    pub colour: art.Colour
+    pub insignia: Option<Quality>
+}
+
+pub struct Badge { pub what: str, pub art: str, pub quality: Quality }
+
+pub struct Reward { pub what: str, pub art: str, pub count: u32 = 1 }
+pub struct Tier { pub at: u32, pub rewards: Vec<Reward> }
+
+pub struct Score {
+    pub place: u32
+    pub who: Person
+    pub value: u32
+    pub parts: Vec<u32> = []
+    pub you: bool = false
+}
+
+pub struct Event {
+    pub slug: str
+    pub name: str
+    pub about: str
+    pub when: str
+    pub live: bool
+    pub sky: art.Sky
+    pub second: art.Colour
+    pub tally: sky.Tally
+    pub tiers: Vec<Tier>
+    pub standings: Vec<Score>
+}
+
+pub struct Raid { pub name: str, pub key: str, pub colour: str }
+pub const RAIDS: [Raid; 5] = [
+    Raid { name: "Nexus of Light", key: "nol", colour: "#d9a92e" },
+    Raid { name: "The Wartorn Palace", key: "twp", colour: "#d9584f" },
+    Raid { name: "The Nameless Anomaly", key: "tna", colour: "#9b6bea" },
+    Raid { name: "The Canyon Colossus", key: "tcc", colour: "#2fa9a6" },
+    Raid { name: "Nest of the Grootslangs", key: "notg", colour: "#4aa863" },
+]
+
+pub struct Day { pub name: str, pub parts: Vec<u32> }
+
+pub struct Board {
+    pub what: str
+    pub who: str
+    pub when: str
+    pub scores: Vec<Score>
+    pub days: Vec<Day>
+    pub total: u32
+    pub before: u32
+}
+
+pub struct Profile {
+    pub who: Person
+    pub guild: str
+    pub joined: str
+    pub seen: str
+    pub facts: Vec<(str, str)>
+    pub year: Vec<u32>
+    pub months: Vec<(u64, str)>
+    pub badges: Vec<Badge>
+    pub raids: Vec<u32>
+}
+
+pub fn total(parts: Vec<u32>) -> u32 {
+    let sum: u32 = 0
+    for n in parts { sum += n }
+    sum
+}
+
+pub fn by_quality(move badges: Vec<Badge>) -> Vec<Badge> {
+    badges.sort_by { a, b => b.quality.worth().cmp(a.quality.worth()) }
+    badges
+}

@@ -1,0 +1,153 @@
+namespace art
+
+pub const PERSON_W: i32 = 12
+pub const PERSON_H: i32 = 24
+
+priv const INK: Colour = Colour { r: 0x1a, g: 0x0f, b: 0x1e }
+priv const CREAM: Colour = Colour { r: 0xff, g: 0xf3, b: 0xcf }
+
+priv struct Parts {
+    head: Pic
+    body: Pic
+    arm: Pic
+    leg: Pic
+}
+
+pub fn person(skin: Pic) -> Pic {
+    let parts = cut(skin)
+    let shut = Parts { head: blink(parts.head), body: parts.body.clone(), arm: parts.arm.clone(), leg: parts.leg.clone() }
+    let sheet = Pic.new(PERSON_W * 3, PERSON_H)
+    sheet.stamp(stand(parts, 0), 0, 0)
+    sheet.stamp(stand(parts, 1), PERSON_W, 0)
+    sheet.stamp(stand(shut, 0), PERSON_W * 2, 0)
+    sheet
+}
+
+pub fn face(skin: Pic) -> Pic { cut(skin).head }
+
+priv fn stand(p: Parts, sink: i32) -> Pic {
+    let pic = Pic.new(PERSON_W, PERSON_H)
+    let top = 3 + sink
+    pic.stamp(p.leg, 4, 17)
+    pic.stamp(p.leg, 6, 17, true)
+    pic.stamp(p.arm, 2, top + 8)
+    pic.stamp(p.arm, 8, top + 8, true)
+    pic.stamp(p.body, 4, top + 8)
+    pic.stamp(p.head, 2, top)
+    pic.outline(INK)
+    pic
+}
+
+priv fn cut(skin: Pic) -> Parts {
+    let flat = Pic.new(64, 32)
+    flat.stamp(piece(skin, 0, 0, 64, 32), 0, 0)
+    if has_glass(skin) { flat.stamp(piece(skin, 32, 0, 32, 16), 0, 0) }
+    if skin.h >= 64 { flat.stamp(piece(skin, 0, 32, 56, 16), 0, 16) }
+    Parts {
+        head: piece(flat, 8, 8, 8, 8),
+        body: shrink(flat, 20, 20, 8, 12, 4, 6),
+        arm: shrink(flat, 44, 20, 4, 12, 2, 6),
+        leg: shrink(flat, 4, 20, 4, 12, 2, 5),
+    }
+}
+
+priv fn has_glass(skin: Pic) -> bool {
+    for y in 0i32..16 {
+        for x in 32i32..64 {
+            if !skin.solid(x, y) { return true }
+        }
+    }
+    false
+}
+
+priv fn piece(from: Pic, x: i32, y: i32, w: i32, h: i32) -> Pic {
+    let out = Pic.new(w, h)
+    for row in 0..h {
+        for column in 0..w {
+            if from.solid(x + column, y + row) { out.dot(column, row, from.colour(x + column, y + row)) }
+        }
+    }
+    out
+}
+
+priv fn shrink(from: Pic, x: i32, y: i32, w: i32, h: i32, to_w: i32, to_h: i32) -> Pic {
+    let out = Pic.new(to_w, to_h)
+    for row in 0..to_h {
+        for column in 0..to_w {
+            let left = (column * w).to_f32() / to_w.to_f32()
+            let right = ((column + 1) * w).to_f32() / to_w.to_f32()
+            let upper = (row * h).to_f32() / to_h.to_f32()
+            let lower = ((row + 1) * h).to_f32() / to_h.to_f32()
+            let (r, g, b, seen, all) = (0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32)
+            for yy in std.f32.floor(upper).to_i32()..std.f32.ceil(lower).to_i32() {
+                for xx in std.f32.floor(left).to_i32()..std.f32.ceil(right).to_i32() {
+                    let part = (std.num.min(right, xx.to_f32() + 1.0) - std.num.max(left, xx.to_f32()))
+                        * (std.num.min(lower, yy.to_f32() + 1.0) - std.num.max(upper, yy.to_f32()))
+                    all += part
+                    if from.solid(x + xx, y + yy) {
+                        let c = from.colour(x + xx, y + yy)
+                        r += c.r.to_f32() * part
+                        g += c.g.to_f32() * part
+                        b += c.b.to_f32() * part
+                        seen += part
+                    }
+                }
+            }
+            if seen >= all * 0.5 {
+                out.dot(column, row, Colour { r: (r / seen).to_u8(), g: (g / seen).to_u8(), b: (b / seen).to_u8() })
+            }
+        }
+    }
+    out
+}
+
+priv fn blink(head: Pic) -> Pic {
+    let out = head.clone()
+    for x in 1i32..7 {
+        let eye = head.colour(x, 4)
+        let cheek = head.colour(x, 5)
+        if apart(eye, cheek) >= 48 { out.dot(x, 4, cheek.mix(INK, if bright(eye) > bright(cheek) { 0.0 } else { 0.28 })) }
+    }
+    out
+}
+
+priv fn apart(a: Colour, b: Colour) -> i32 { gap(a.r, b.r) + gap(a.g, b.g) + gap(a.b, b.b) }
+priv fn gap(a: u8, b: u8) -> i32 { std.num.max(a, b).to_i32() - std.num.min(a, b).to_i32() }
+priv fn bright(c: Colour) -> i32 { c.r.to_i32() * 3 + c.g.to_i32() * 6 + c.b.to_i32() }
+
+priv const EYES: [(i32, Colour); 4] = [(9, CREAM), (10, INK), (13, INK), (14, CREAM)]
+priv const SKINS: [u32; 6] = [0xf6dcc2, 0xeec39a, 0xd9a57c, 0xa8714e, 0x7a4a30, 0x5a3420]
+priv const HAIR: [u32; 8] = [0x2b2530, 0x6f3826, 0xc2382e, 0xe0823a, 0xf1e2a6, 0x3f6fb0, 0x4b8c4a, 0xe8e4f0]
+priv const TOPS: [u32; 8] = [0xb84d84, 0x2f8a8a, 0x5a296e, 0x4b8c4a, 0x6f3826, 0x3a3340, 0xefe2c0, 0x243a66]
+priv const LEGS: [u32; 5] = [0x3d2050, 0x2f5c34, 0x593d29, 0x2e2e36, 0x243a66]
+
+priv fn pick(list: [u32], roll: f32) -> Colour { Colour.of(list[(roll * list.len().to_f32()).to_u64()]) }
+
+pub fn made_up(name: str) -> Pic {
+    let r = Random.new(std.hash.crc32(std.bytes.of_str(name)))
+    let skin = pick(SKINS, r.next())
+    let hair = pick(HAIR, r.next())
+    while apart(hair, skin) < 120 { hair = pick(HAIR, r.next()) }
+    let shirt = pick(TOPS, r.next())
+    while apart(shirt, skin) < 120 { shirt = pick(TOPS, r.next()) }
+    let legs = pick(LEGS, r.next())
+    let long = r.next() < 0.4
+    let sleeves = r.next() < 0.5
+    let pic = Pic.new(64, 64)
+    pic.rect(8, 8, 8, 8, skin)
+    pic.rect(8, 8, 8, 2, hair)
+    pic.rect(8, 10, 3, 1, hair)
+    pic.rect(13, 10, 3, 1, hair)
+    pic.rect(8, 11, 1, if long { 5 } else { 1 }, hair)
+    pic.rect(15, 11, 1, if long { 5 } else { 1 }, hair)
+    for (x, c) in EYES { pic.rect(x, 12, 1, 1, c) }
+    pic.rect(11, 14, 2, 1, skin.mix(INK, 0.35))
+    pic.rect(20, 20, 8, 12, shirt)
+    pic.rect(20, 30, 8, 2, shirt.mix(INK, 0.28))
+    pic.rect(44, 20, 4, 12, if sleeves { shirt } else { skin })
+    pic.rect(44, 20, 4, 4, shirt)
+    pic.rect(44, 30, 4, 2, skin)
+    pic.rect(4, 20, 4, 12, legs)
+    pic.rect(4, 29, 4, 3, Colour.of(0x3b1f19))
+    pic
+}

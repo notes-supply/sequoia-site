@@ -1,0 +1,9 @@
+Workspace {
+    toolchain: "0.0.28"
+    members: ["art", "pages", "sky", "server"]
+    grants: [
+        Grant { via: ["http", "tls"], source: .Blood, caps: [.Fs] }
+        Grant { via: ["http", "tls.io"], source: .Blood, caps: [.Fs, .Net] }
+        Grant { via: ["http", "schedule"], source: .Blood, caps: [.Clock] }
+    ]
+}

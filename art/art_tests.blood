@@ -1,0 +1,39 @@
+namespace art
+
+priv const NIGHT: Sky = Sky {
+    seed: 41, top: Colour { r: 8, g: 10, b: 26 }, low: Colour { r: 29, g: 27, b: 69 },
+    accent: Colour { r: 245, g: 197, b: 66 }, star: Colour { r: 255, g: 243, b: 207 },
+}
+
+test "a star keeps its place when more raids come" {
+    let few = NIGHT.stars(200, 100, 40)
+    let many = NIGHT.stars(200, 100, 400)
+    for i in 0..few.px.len() / 4 {
+        assert few.px[i * 4 + 3] == 0 || many.px[i * 4 + 3] > 0
+    }
+}
+
+test "every star hangs inside the sky and above the ground" {
+    for index in 0u32..3000 {
+        let star = Star.of(7, index, 640, 320)
+        assert star.x >= 0 && star.x < 640
+        assert star.y >= 0 && star.y <= 256
+    }
+}
+
+test "the forest reaches the whole width and covers the bottom" {
+    let trees = NIGHT.forest(300, 160, Colour.of(0x0c0e17), 1.0, [0])
+    for x in 0i32..300 { assert trees.solid(x, 159) }
+    assert !trees.solid(5, 0)
+}
+
+test "a person has an edge all around and stands still between blinks" {
+    let sheet = person(made_up("Fernhollow"))
+    assert sheet.w == 36 && sheet.h == 24
+    for y in 17i32..22 { assert sheet.solid(4, y) == sheet.solid(28, y) }
+}
+
+test "the same name always looks the same" {
+    assert made_up("Tidewalker").px == made_up("Tidewalker").px
+    assert made_up("Tidewalker").px != made_up("Qwilfern").px
+}

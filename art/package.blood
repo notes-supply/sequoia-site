@@ -1,0 +1,6 @@
+Package {
+    name: "art"
+    caps: []
+    test_caps: []
+    deps: [Dep { name: "image", source: .Blood }]
+}

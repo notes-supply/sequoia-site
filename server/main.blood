@@ -1,0 +1,142 @@
+namespace server
+
+@derive(cli.Command)
+pub struct Args {
+    @cli.Command(long: "port", help: "Port to listen on", default: "4100")
+    pub port: u16
+    @cli.Command(long: "files", help: "Folder with the files the site serves", default: "public")
+    pub files: str
+    @cli.Command(long: "stamp", help: "Name of this version, so browsers fetch new files", default: "dev")
+    pub stamp: str
+}
+
+pub service Place {
+    fn files() -> str
+    fn stamp() -> str
+}
+pub layer Place.At(move files: str, move stamp: str): Place {
+    fn files() -> str { files.clone() }
+    fn stamp() -> str { stamp.clone() }
+}
+
+priv const HOME: u32 = 1
+priv const EVENTS: u32 = 2
+priv const EVENT: u32 = 3
+priv const STATS: u32 = 4
+priv const PLAYER: u32 = 5
+priv const SKY: u32 = 6
+priv const PEOPLE: u32 = 7
+priv const FACES: u32 = 8
+priv const THINGS: u32 = 9
+priv const ASSETS: u32 = 10
+priv const HEALTH: u32 = 11
+priv const FIND: u32 = 12
+
+pub layer Site: http.Exchange needs { Place, std.sys.Fs } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/", HOME)?
+        b.add(.Get, "/events", EVENTS)?
+        b.add(.Get, "/events/{slug}", EVENT)?
+        b.add(.Get, "/stats", STATS)?
+        b.add(.Get, "/stats/find", FIND)?
+        b.add(.Get, "/stats/player/{name}", PLAYER)?
+        b.add(.Get, "/sky/{slug}/{file}", SKY)?
+        b.add(.Get, "/people/{file}", PEOPLE)?
+        b.add(.Get, "/faces/{file}", FACES)?
+        b.add(.Get, "/things/{file}", THINGS)?
+        b.add(.Get, "/assets/{file}", ASSETS)?
+        b.add(.Get, "/health", HEALTH)?
+    }
+
+    fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
+        if http.unmatched_response(req) is .Some(answer) { return .Reply(move answer) }
+        let first = req.param(0) ?? ""
+        let visit = pages.Visit { path: std.text.from_utf8_lossy(req.path()), who: .Some(sample.you()), stamp: Place.stamp() }
+        let query = std.text.from_utf8_lossy(req.query())
+        let answer = match meta.route_id {
+            HOME => page(req, pages.home(sample.now(), sample.leaders(), sample.numbers(), visit)),
+            EVENTS => page(req, pages.events(sample.now(), sample.past(), visit)),
+            EVENT => match sample.event(first) {
+                .Some(e) => page(req, pages.event(e, visit)),
+                .None => http.Response.status(404),
+            },
+            STATS => page(req, pages.stats(sample.board(web.query(query, "what") ?? "raids", web.query(query, "who") ?? "members", web.query(query, "when") ?? "7d"), visit)),
+            PLAYER => page(req, pages.player(sample.profile(first), visit)),
+            FIND => web.http.see_other("/stats/player/${web.query(query, "name") ?? ""}"),
+            SKY => sky_file(first, req.param(1) ?? ""),
+            PEOPLE => picture(art.person(skin(name_of(first)))),
+            FACES => picture(art.face(skin(name_of(first)))),
+            THINGS => thing(req, first),
+            ASSETS => match web.http.serve_runtime(req, first) {
+                .Some(script) => script,
+                .None => file(req, "${Place.files()}/$first"),
+            },
+            _ => http.Response.ok("ok"),
+        }
+        .Reply(move answer)
+    }
+}
+
+priv fn page(req: http.Request, move markup: Vec<u8>) -> http.Response {
+    web.http.html_bytes_response(200, move markup, .Island, web.http.accepts_gzip(req))
+}
+
+priv fn picture(pic: art.Pic) -> http.Response {
+    http.Response.bytes(200, pic.png()).with_content_type("image/png").with_header("Cache-Control", "public, max-age=60")
+}
+
+priv fn file(req: http.Request, path: str) -> http.Response needs { std.sys.Fs } { web.http.serve_file_request(req, path, false) }
+
+priv fn thing(req: http.Request, name: str) -> http.Response needs { Place, std.sys.Fs } {
+    match name {
+        "stump-1.png" => picture(art.stump(22)),
+        "stump-2.png" => picture(art.stump(15)),
+        "stump-3.png" => picture(art.stump(10)),
+        _ if web.http.is_safe_asset_name(name) => file(req, "${Place.files()}/things/$name"),
+        _ => http.Response.status(404),
+    }
+}
+
+priv fn sky_file(slug: str, name: str) -> http.Response {
+    let ground = art.Colour.of(0x0c0e17)
+    let (night, raids) = sample.sky_of(slug)
+    for (_, size) in sky.SIZES {
+        let narrow = size.w == 420
+        if name == "stars-${size.w}.png" { return picture(night.stars(size.w, size.h, raids)) }
+        if name == "forest-${size.w}.png" {
+            let giants: Vec<i32> = if narrow { [-178, 172] } else { [-276, 284, -520, 505] }
+            return picture(night.forest(size.w, size.h, ground, if narrow { 1.3 } else { 1.0 }, giants))
+        }
+    }
+    http.Response.status(404)
+}
+
+priv fn name_of(name: str) -> str { name.replace(".png", "") }
+
+priv fn skin(name: str) -> art.Pic needs { Place, std.sys.Fs } {
+    if !web.http.is_safe_asset_name(name) { return art.made_up(name) }
+    try {
+        let sheet = image.decode(std.sys.Fs.read("${Place.files()}/../sample/skins/$name.png")?, image.Caps.default())?
+        art.Pic { w: sheet.w.to_i32(), h: sheet.h.to_i32(), px: move sheet.pixels }
+    } catch { std.sys.IoError { .. } => art.made_up(name), image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => art.made_up(name) }
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, http.RouteConflict } {
+    provide { std.sys.Host } {
+        std.sys.Process.ignore_sigpipe()
+        let args = cli.parse_self<Args>() catch { wrong => return cli.report(move wrong) }
+        let files = args.files.clone()
+        let stamp = args.stamp.clone()
+        let port = args.port
+        provide {
+            Place.At(move files, move stamp), Site, http.SseHub.Memory(.{}),
+            http.Ticker.None, http.WorkerLane.None, http.PipeLane.None,
+        } {
+            let (srv, handle) = http.BoundServer.bind(.{ addr: http.LOOPBACK, port })?
+            defer handle.release()
+            std.sys.Stdio.eprintln("http://127.0.0.1:${srv.port()}")
+            srv.run()?
+        }
+        0
+    }
+}

@@ -1,0 +1,54 @@
+namespace art
+
+@derive(Copy)
+pub struct Sky {
+    pub seed: u32
+    pub top: Colour
+    pub low: Colour
+    pub accent: Colour
+    pub star: Colour
+}
+
+@derive(Copy)
+pub struct Star {
+    pub x: i32
+    pub y: i32
+    pub light: f32
+}
+
+priv const HORIZON: f32 = 0.8
+
+pub fn Star.of(seed: u32, index: u32, w: i32, h: i32) -> Star {
+    let r = Random.of(seed, index)
+    let across = r.next()
+    let banded = r.next() < 0.7
+    let height = if banded {
+        let bell = (r.next() + r.next() + r.next()) / 1.5 - 1.0
+        let thickness = 0.13 + 0.07 * std.f32.sin(across * 11.0 + seed.to_f32())
+        band(across) + bell * thickness
+    } else {
+        std.f32.pow(r.next(), 1.25) * HORIZON
+    }
+    Star {
+        x: (across * w.to_f32()).to_i32(),
+        y: (std.num.clamp(height, 0.0, HORIZON) * h.to_f32()).to_i32(),
+        light: r.next(),
+    }
+}
+
+pub fn band(across: f32) -> f32 { 0.6 - across * 0.5 + 0.05 * std.f32.sin(across * 6.0) }
+
+pub fn Sky.stars(sky: Sky, w: i32, h: i32, raids: u32) -> Pic {
+    let pic = Pic.new(w, h)
+    for index in 0..raids {
+        let star = Star.of(sky.seed, index, w, h)
+        if star.light > 0.992 {
+            for (dx, dy) in AROUND { pic.dot(star.x + dx, star.y + dy, sky.star, 110) }
+            pic.dot(star.x, star.y, sky.star)
+        } else {
+            let glow = 34.0 + std.f32.pow(star.light, 6.0) * 215.0
+            if pic.alpha(star.x, star.y) < glow.to_u8() { pic.dot(star.x, star.y, sky.star, glow.to_u8()) }
+        }
+    }
+    pic
+}

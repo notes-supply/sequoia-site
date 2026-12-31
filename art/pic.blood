@@ -1,0 +1,87 @@
+namespace art
+
+@derive(Copy, Eq)
+pub struct Colour {
+    pub r: u8
+    pub g: u8
+    pub b: u8
+}
+
+pub fn Colour.of(hex: u32) -> Colour {
+    Colour { r: (hex >> 16).to_u8(), g: ((hex >> 8) & 255).to_u8(), b: (hex & 255).to_u8() }
+}
+
+pub fn Colour.mix(from: Colour, to: Colour, amount: f32) -> Colour {
+    Colour { r: between(from.r, to.r, amount), g: between(from.g, to.g, amount), b: between(from.b, to.b, amount) }
+}
+
+priv fn between(a: u8, b: u8, amount: f32) -> u8 {
+    std.f32.round(a.to_f32() + (b.to_f32() - a.to_f32()) * amount).to_u8()
+}
+
+pub fn Colour.css(c: Colour) -> str { "rgb(${c.r} ${c.g} ${c.b})" }
+
+pub struct Pic {
+    pub w: i32
+    pub h: i32
+    pub px: Vec<u8>
+}
+
+pub fn Pic.new(w: i32, h: i32) -> Pic {
+    Pic { w, h, px: Vec.filled((w * h * 4).to_u64(), 0) }
+}
+
+priv fn Pic.at(p: Pic, x: i32, y: i32) -> u64 { ((y * p.w + x) * 4).to_u64() }
+
+pub fn Pic.holds(p: Pic, x: i32, y: i32) -> bool { x >= 0 && y >= 0 && x < p.w && y < p.h }
+
+pub const AROUND: [(i32, i32); 4] = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+
+pub fn Pic.alpha(p: Pic, x: i32, y: i32) -> u8 { if p.holds(x, y) { p.px[p.at(x, y) + 3] } else { 0 } }
+
+pub fn Pic.solid(p: Pic, x: i32, y: i32) -> bool { p.alpha(x, y) > 40 }
+
+pub fn Pic.colour(p: Pic, x: i32, y: i32) -> Colour {
+    let i = p.at(x, y)
+    Colour { r: p.px[i], g: p.px[i + 1], b: p.px[i + 2] }
+}
+
+pub fn Pic.dot(mut p: Pic, x: i32, y: i32, c: Colour, alpha: u8 = 255) {
+    if !p.holds(x, y) { return }
+    let i = p.at(x, y)
+    p.px[i] = c.r
+    p.px[i + 1] = c.g
+    p.px[i + 2] = c.b
+    p.px[i + 3] = alpha
+}
+
+pub fn Pic.rect(mut p: Pic, x: i32, y: i32, w: i32, h: i32, c: Colour) {
+    for row in y..y + h {
+        for column in x..x + w { p.dot(column, row, c) }
+    }
+}
+
+pub fn Pic.stamp(mut p: Pic, top: Pic, x: i32, y: i32, flip: bool = false) {
+    for row in 0..top.h {
+        for column in 0..top.w {
+            if top.solid(column, row) {
+                let to = if flip { top.w - 1 - column } else { column }
+                p.dot(x + to, y + row, top.colour(column, row))
+            }
+        }
+    }
+}
+
+pub fn Pic.outline(mut p: Pic, c: Colour) {
+    let before = p.clone()
+    for y in 0..p.h {
+        for x in 0..p.w {
+            let beside = before.solid(x - 1, y) || before.solid(x + 1, y) || before.solid(x, y - 1) || before.solid(x, y + 1)
+            if beside && !before.solid(x, y) { p.dot(x, y, c) }
+        }
+    }
+}
+
+pub fn Pic.png(p: Pic) -> Vec<u8> {
+    image.png_encode(image.Image { w: p.w.to_u32(), h: p.h.to_u32(), pixels: p.px.clone() }) ?? []
+}

@@ -1,0 +1,29 @@
+namespace art
+
+priv const BARK: [u32; 5] = [0x3b1f19, 0x542a1f, 0x6f3826, 0x8a4a30, 0xa35d3b]
+priv const WOOD: [u32; 3] = [0xc9aa72, 0xb08a58, 0xe6cf9c]
+
+pub fn stump(tall: i32) -> Pic {
+    let w: i32 = 22
+    let pic = Pic.new(w, tall)
+    let r = Random.new(tall.to_u32() * 77)
+    for x in 1..w - 1 {
+        let edge = std.num.min(x, w - 1 - x)
+        let shade: u64 = if edge < 2 { 0 } else if edge < 5 { 1 } else { 2 }
+        let split = r.next()
+        let bark = Colour.of(BARK[if split < 0.16 { 0 } else if split > 0.82 { shade + 1 } else { shade }])
+        pic.rect(x, 3, 1, tall - 3, bark)
+    }
+    for foot in 0i32..3 { pic.rect(0, tall - 1 - foot, 1, 1, Colour.of(BARK[1])); pic.rect(w - 1, tall - 1 - foot, 1, 1, Colour.of(BARK[1])) }
+    for y in 0i32..6 {
+        for x in 0..w {
+            let dx = (x.to_f32() - 10.5) / 10.8
+            let dy = (y.to_f32() - 2.5) / 3.0
+            let far = std.f32.sqrt(dx * dx + dy * dy)
+            if far > 1.0 { continue }
+            let ring = (far * 5.0).to_i32()
+            pic.dot(x, y, Colour.of(if far > 0.86 { BARK[4] } else if ring % 2 == 0 { WOOD[0] } else if ring == 1 { WOOD[2] } else { WOOD[1] }))
+        }
+    }
+    pic
+}

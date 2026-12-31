@@ -1,0 +1,158 @@
+namespace sky
+
+@derive(Copy, Eq)
+pub struct Size { pub w: i32, pub h: i32 }
+
+pub const SIZES: [(f32, Size); 4] = [
+    (600.0, Size { w: 420, h: 560 }),
+    (1440.0, Size { w: 720, h: 320 }),
+    (1920.0, Size { w: 960, h: 320 }),
+    (99_999.0, Size { w: 1280, h: 320 }),
+]
+
+pub fn fitting(window: f32) -> Size {
+    for (most, size) in SIZES { if window <= most { return size } }
+    SIZES[3].1
+}
+
+const TWINKLING: u64 = 48
+const FRAME_MS: f32 = 40.0
+const RISE_MS: f32 = 1150.0
+const FLASH_MS: f32 = 1700.0
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Tally {
+    pub seed: u32 = 0
+    pub raids: u32 = 0
+    pub goal: u32 = 0
+    pub mine: u32 = 0
+    pub unit: str = ""
+    pub every_ms: u32 = 0
+}
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct State {
+    pub tally: Tally = Tally {}
+    pub since: f64 = 0.0
+    pub now: f32 = 0.0
+    pub shown: f32 = 0.0
+    pub arrived: u32 = 0
+    pub rising: Vec<Raid> = []
+    pub window: f32 = 1280.0
+    pub still: bool = false
+}
+
+@derive(Copy, Eq, Show, Default, web.Wire)
+pub struct Raid { pub index: u32 = 0, pub born: f32 = 0.0, pub landed: bool = false, pub mine: bool = false }
+
+@derive(Copy)
+pub enum Msg {
+    Raid
+    Frame(web.FrameEvent)
+}
+
+pub fn app() -> web.App<State, Msg, Tally> {
+    web.App.from("sky", open, draw, on).on_mount(begin).listen(listen)
+}
+
+@export("bw_call")
+pub fn bw_call(op: u32, h: u64, arg: u32, input: [u8], mut out: [u8]) -> u64 {
+    web.host.dispatch(app(), op, h, arg, input, mut out)
+}
+
+priv fn open(move tally: Tally) -> State { State { tally: move tally } }
+
+priv fn begin(mut s: State, env: web.Env, mut _c: web.Cmds<Msg>) { s.still = !(env.motion is .Full) }
+
+priv fn listen(s: State, mut sub: web.Subs<Msg>) {
+    if s.tally.every_ms > 0 { sub.every("raid", std.time.millis(s.tally.every_ms.to_i64()), .Raid) }
+    if !s.still { sub.animation_frame { e => .Frame(e) } }
+}
+
+priv fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
+    match msg {
+        .Raid => {
+            let index = s.tally.raids + waiting(s)
+            if s.still { land(mut s, index % 3 == 0) } else { s.rising.push(Raid { index, born: s.now, mine: index % 3 == 0 }) }
+        }
+        .Frame(e) => {
+            if s.since == 0.0 { s.since = e.now_ms }
+            s.now = (e.now_ms - s.since).to_f32()
+            let resized = fitting(e.vw) != fitting(s.window)
+            s.window = e.vw
+            if !arrivals(mut s) && !resized { c.skip_draw() }
+            if s.now - s.shown >= FRAME_MS {
+                s.shown = s.now
+                c.canvas2d("canvas.live", paint(s))
+            }
+        }
+    }
+}
+
+priv fn waiting(s: State) -> u32 {
+    let n: u32 = 0
+    for raid in s.rising { if !raid.landed { n += 1 } }
+    n
+}
+
+priv fn land(mut s: State, mine: bool) {
+    s.tally.raids += 1
+    s.arrived += 1
+    if mine { s.tally.mine += 1 }
+}
+
+priv fn arrivals(mut s: State) -> bool {
+    let any = false
+    for i in 0..s.rising.len() {
+        let raid = s.rising[i]
+        if !raid.landed && s.now - raid.born >= RISE_MS {
+            s.rising[i] = Raid { landed: true, ..raid }
+            land(mut s, raid.mine)
+            any = true
+        }
+    }
+    any
+}
+
+priv fn draw(s: State, mut v: web.View<Msg>) {
+    v.el("canvas", class: "live", decorative: true) { v =>
+        v.attr("width", "${size(s).w}")
+        v.attr("height", "${size(s).h}")
+    }
+    v.div(class: "tally") { v => count(s.tally, s.arrived > 0, mut v) }
+}
+
+priv fn size(s: State) -> Size { fitting(s.window) }
+
+pub fn count<M: Storable>(t: Tally, fresh: bool, mut v: web.View<M>) {
+    let key = "${t.raids}"
+    let class = if fresh { "number fresh" } else { "number" }
+    let plus = "plus-$key"
+    let rest = if t.goal > 0 { " of ${grouped(t.goal)} ${t.unit}" } else { " ${t.unit}" }
+    v.p { v =>
+        v.span(key: key, class: class) { v => v.text(grouped(t.raids)) }
+        if fresh { v.span(key: plus, class: "plus") { v => v.text("+1") } }
+        v.text(rest)
+    }
+    if t.goal > 0 { bar(t.raids, t.goal, mut v) }
+    v.p { v =>
+        v.text("Every star is a raid.")
+        if t.mine > 0 { v.cls_text("span", "mine", " ${grouped(t.mine)} are yours.") }
+    }
+}
+
+priv fn bar<M: Storable>(raids: u32, goal: u32, mut v: web.View<M>) {
+    let part = std.num.min(1.0, raids.to_f32() / goal.to_f32()) * 100.0
+    v.div(class: "bar", role: "meter", label: "Raids together") { v =>
+        v.attr("aria-valuenow", "$raids")
+        v.attr("aria-valuemax", "$goal")
+        v.el("i") { v => v.attr("style", "width:${part}%") }
+    }
+}
+
+pub fn grouped(n: u32) -> str {
+    if n < 1000 { return "${n}" }
+    let rest = n % 1000
+    let zeros = if rest < 10 { "00" } else if rest < 100 { "0" } else { "" }
+    "${grouped(n / 1000)},${zeros}${rest}"
+}
