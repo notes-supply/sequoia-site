@@ -6,8 +6,8 @@ priv const NIGHT: Sky = Sky {
 }
 
 test "a sky keeps its stars when more come" {
-    let few = NIGHT.stars(200, 100, 20, false)
-    let many = NIGHT.stars(200, 100, 200, false)
+    let few = NIGHT.stars(200, 100, 20)
+    let many = NIGHT.stars(200, 100, 200)
     for i in 0..few.px.len() / 4 { assert many.px[i * 4 + 3] >= few.px[i * 4 + 3] }
 }
 

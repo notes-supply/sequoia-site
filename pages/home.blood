@@ -10,9 +10,9 @@ pub fn home(front: Front, visit: Visit) -> Vec<u8> {
                 v.h1 { v => v.text("Sequoia") }
             }
             v.section(class: "tree") { v =>
-                v.h2 { v => v.text("The Sequoian Tree") }
-                v.div(class: "parade") { v => for _ in 0u32..4 { look.image("strip", "/assets/tree.avif", mut v) } }
-                v.el("i", class: "shade") { _ => }
+                v.div(class: "rule") { v => v.h2 { v => v.text("The Sequoian Tree") } }
+                v.div(class: "run") { v => v.div(class: "parade") { v => for _ in 0u32..4 { look.image("strip", "/assets/tree.avif", mut v) } } }
+                v.div(class: "rule") { v => look.image("grove", "/things/grove.png", mut v) }
             }
             match front.now {
                 .Some(e) => night(visit, e.slug, e.sky, e.second, front.online, { v =>
@@ -35,8 +35,7 @@ priv fn night(visit: Visit, slug: str, sky: art.Sky, second: art.Colour, online:
     scene(visit, slug, sky, second, "open", { v =>
         body(mut v)
         v.div(class: "camp") { v =>
-            layer("forest", "/sky/$slug/glade", visit.stamp, mut v)
-            layer("clearing", "/sky/$slug/clearing", visit.stamp, mut v)
+            layer("woods", "/sky/$slug/woods", false, visit.stamp, mut v)
             let r = art.Random.new(online.len().to_u32() + 3)
             v.ul { v => for one in online { v.li { v =>
                 v.attr("style", "--down:${(r.next() * 34.0).to_u32()}px;--aside:${(r.next() * 14.0).to_u32()}px")

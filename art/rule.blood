@@ -1,0 +1,29 @@
+namespace art
+
+priv const GOLD: Colour = Colour { r: 245, g: 197, b: 66 }
+priv const DASHES: [(i32, i32); 14] = [(46, 2), (18, 2), (12, 3), (8, 3), (6, 3), (4, 3), (3, 3), (2, 4), (2, 4), (1, 4), (1, 5), (1, 6), (1, 7), (1, 8)]
+priv const TALL: [str; 13] = ["...#...", "...#...", "..###..", "..###..", ".####..", "..####.", ".#####.", ".#####.", "######.", ".######", "..###..", "...#...", "...#..."]
+priv const LOW: [str; 9] = ["..#..", "..#..", ".###.", ".###.", "####.", ".####", ".###.", "..#..", "..#.."]
+
+pub fn rule() -> Pic {
+    let pic = Pic.new(160, 1)
+    let x: i32 = 0
+    for (on, off) in DASHES {
+        for i in x..x + on { pic.dot(i, 0, GOLD, 105) }
+        x += on + off
+    }
+    pic
+}
+
+pub fn grove() -> Pic {
+    let pic = Pic.new(23, 14)
+    for (shape, x) in [(LOW[..], 0i32), (TALL[..], 8), (LOW[..], 18)] {
+        for row in 0..shape.len() {
+            for column in 0..shape[row].len() {
+                if shape[row].byte(column) == '#' { pic.dot(x + column.to_i32(), 13 - shape.len().to_i32() + row.to_i32(), GOLD, 135) }
+            }
+        }
+    }
+    for i in 0i32..23 { pic.dot(i, 13, GOLD, 105) }
+    pic
+}

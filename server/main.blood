@@ -120,6 +120,8 @@ priv fn file(req: http.Request, path: str) -> http.Response needs { std.sys.Fs }
 
 priv fn thing(req: http.Request, name: str) -> http.Response needs { Place, std.sys.Fs } {
     match name {
+        "rule.png" => picture(art.rule()),
+        "grove.png" => picture(art.grove()),
         "stump-1.png" => picture(art.stump(22)),
         "stump-2.png" => picture(art.stump(15)),
         "stump-3.png" => picture(art.stump(10)),
@@ -130,23 +132,19 @@ priv fn thing(req: http.Request, name: str) -> http.Response needs { Place, std.
 
 priv fn sky_file(slug: str, name: str) -> http.Response needs { Guild } {
     let night = if slug == "grove" { pages.GROVE } else { pages.DUSK }
-    let count: u32 = 210
-    for e in Guild.events() {
-        if e.slug == slug {
-            night = e.sky
-            count = if e.tally.goal > 0 { 170 + 130 * std.num.min(e.tally.raids, e.tally.goal) / e.tally.goal } else { 240 }
-        }
-    }
+    for e in Guild.events() { if e.slug == slug { night = e.sky } }
     let ground = art.Colour.of(0x0c0e17)
+    let (small, low) = art.CARD
+    if name == "stars-$small.png" { return picture(night.stars(small, low, 520, true)) }
+    if name == "twinkling-$small.png" { return picture(night.twinkling(small, low, true)) }
+    if name == "forest-$small.png" { return picture(night.forest(small, low, ground, 0.66, [])) }
     for (_, w, h) in art.SIZES {
         let narrow = w == 420
-        let scale: f32 = if narrow { 1.3 } else { 1.0 }
         let giants: Vec<i32> = if narrow { [-178, 172] } else { [-276, 284, -520, 505] }
-        if name == "stars-$w.png" { return picture(night.stars(w, h, count, false)) }
-        if name == "twinkling-$w.png" { return picture(night.stars(w, h, count, true)) }
-        if name == "forest-$w.png" { return picture(night.forest(w, h, ground, scale, giants)) }
-        if name == "clearing-$w.png" { return picture(night.clearing(w, ground)) }
-        if name == "glade-$w.png" { return picture(night.forest(w, h, ground, 1.0, [])) }
+        if name == "stars-$w.png" { return picture(night.stars(w, h + 50, (w * h / 80).to_u32())) }
+        if name == "twinkling-$w.png" { return picture(night.twinkling(w, h + 50)) }
+        if name == "forest-$w.png" { return picture(night.forest(w, h, ground, if narrow { 1.3 } else { 1.0 }, giants)) }
+        if name == "woods-$w.png" { return picture(night.woods(w, ground, if narrow { 74 } else { 212 })) }
     }
     http.Response.status(404)
 }

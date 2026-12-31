@@ -9,36 +9,89 @@ pub struct Sky {
     pub star: Colour
 }
 
-@derive(Copy)
-priv struct Star { x: f32, y: f32, light: f32, tone: f32 }
-
 priv const HORIZON: f32 = 0.8
+priv const BLUE: Colour = Colour { r: 169, g: 196, b: 255 }
 
-priv fn star(seed: u32, index: u32, w: f32, h: f32) -> Star {
-    let r = Random.of(seed, index)
-    let across = r.next()
-    let height = if r.next() < 0.55 {
-        let bell = (r.next() + r.next() + r.next()) / 1.5 - 1.0
-        0.6 - across * 0.5 + 0.05 * std.f32.sin(across * 6.0) + bell * 0.17
-    } else {
-        std.f32.pow(r.next(), 1.2) * HORIZON
-    }
-    Star { x: across * w, y: std.num.clamp(height, 0.0, HORIZON) * h, light: r.next(), tone: r.next() }
+@derive(Copy)
+priv struct Way { slope: f32, back: bool, seed: u32 }
+
+priv fn Way.of(sky: Sky, steep: bool) -> Way { Way { slope: if steep { 0.78 } else { 0.5 }, back: sky.seed % 2 == 0, seed: sky.seed } }
+
+priv fn Way.middle(way: Way, across: f32) -> f32 {
+    let a = if way.back { 1.0 - across } else { across }
+    0.35 + way.slope / 2.0 - a * way.slope + 0.05 * std.f32.sin(a * 6.0)
 }
 
-pub fn Sky.stars(sky: Sky, w: i32, h: i32, count: u32, twinkling: bool) -> Pic {
+priv fn Way.width(way: Way, across: f32) -> f32 { 0.13 + 0.07 * std.f32.sin(across * 11.0 + way.seed.to_f32()) }
+
+pub fn Sky.stars(sky: Sky, w: i32, h: i32, dust: u32, steep: bool = false) -> Pic {
     let pic = Pic.new(w, h)
-    for index in 0..count {
-        let s = star(sky.seed, index, w.to_f32(), h.to_f32())
-        if (s.light > 0.62 && index % 3 == 0) != twinkling { continue }
-        let colour = if s.tone < 0.22 { sky.star.mix(sky.accent, 0.55) } else if s.tone < 0.44 { sky.star.mix(Colour.of(0xa9c4ff), 0.65) } else { sky.star }
-        let shape: [str] = if s.light < 0.3 { DUST } else if s.light < 0.68 { SMALL } else if s.light < 0.93 { CROSS } else { GREAT }
-        pic.stitch(shape, s.x.to_i32(), s.y.to_i32(), colour)
+    let way = Way.of(sky, steep)
+    cloud(mut pic, sky, way)
+    for index in 0..dust {
+        let r = Random.of(sky.seed, index)
+        let across = r.next()
+        let height = if r.next() < 0.7 {
+            way.middle(across) + ((r.next() + r.next() + r.next()) / 1.5 - 1.0) * way.width(across)
+        } else {
+            std.f32.pow(r.next(), 1.25) * HORIZON
+        }
+        let light = r.next()
+        let glow = (46.0 + std.f32.pow(light, 6.0) * 205.0).to_u8()
+        let x = (across * w.to_f32()).to_i32()
+        let y = (std.num.clamp(height, 0.0, HORIZON) * h.to_f32()).to_i32()
+        if pic.alpha(x, y) < glow { pic.dot(x, y, sky.tone(r.next()), glow) }
     }
+    shapes(mut pic, sky, way, false)
     pic
 }
 
-priv const DUST: [str; 1] = ["2"]
+pub fn Sky.twinkling(sky: Sky, w: i32, h: i32, steep: bool = false) -> Pic {
+    let pic = Pic.new(w, h)
+    shapes(mut pic, sky, Way.of(sky, steep), true)
+    pic
+}
+
+priv fn Sky.tone(sky: Sky, t: f32) -> Colour {
+    if t < 0.2 { sky.star.mix(sky.accent, 0.55) } else if t < 0.44 { sky.star.mix(BLUE, 0.65) } else { sky.star }
+}
+
+priv fn cloud(mut pic: Pic, sky: Sky, way: Way) {
+    let glow = sky.star.mix(sky.accent, 0.4).mix(BLUE, 0.3)
+    for y in 0..(pic.h.to_f32() * HORIZON).to_i32() {
+        for x in 0..pic.w {
+            let across = x.to_f32() / pic.w.to_f32()
+            let off = (y.to_f32() / pic.h.to_f32() - way.middle(across)) / (way.width(across) + 0.03)
+            let thick = std.f32.exp(-off * off * 1.6) * (0.25 + 0.75 * billow(sky.seed, x, y, 26)) * (0.4 + 0.6 * billow(sky.seed + 1, x, y, 9))
+            let alpha = (std.num.min(1.0, y.to_f32() / 60.0) * thick * 52.0).to_u8()
+            if alpha > 1 { pic.dot(x, y, glow, alpha) }
+        }
+    }
+}
+
+priv fn billow(seed: u32, x: i32, y: i32, cell: i32) -> f32 {
+    let (left, top) = (x / cell, y / cell)
+    let (u, v) = (ease((x % cell).to_f32() / cell.to_f32()), ease((y % cell).to_f32() / cell.to_f32()))
+    let up = knot(seed, left, top) * (1.0 - u) + knot(seed, left + 1, top) * u
+    let down = knot(seed, left, top + 1) * (1.0 - u) + knot(seed, left + 1, top + 1) * u
+    up * (1.0 - v) + down * v
+}
+
+priv fn ease(t: f32) -> f32 { t * t * (3.0 - 2.0 * t) }
+priv fn knot(seed: u32, x: i32, y: i32) -> f32 { let r = Random.of(seed + 900, (y * 4096 + x).to_u32()); r.next() }
+
+priv fn shapes(mut pic: Pic, sky: Sky, way: Way, twinkling: bool) {
+    for index in 0..(pic.w * pic.h / 4400).to_u32() {
+        let r = Random.of(sky.seed + 77, index)
+        let across = r.next()
+        let height = if r.next() < 0.45 { way.middle(across) + (r.next() - 0.5) * 0.3 } else { r.next() * HORIZON * 0.92 }
+        let size = r.next()
+        let shape: [str] = if size < 0.6 { SMALL } else if size < 0.92 { CROSS } else { GREAT }
+        let colour = sky.tone(r.next())
+        if (index % 3 == 0) == twinkling { pic.stitch(shape, (across * pic.w.to_f32()).to_i32(), (std.num.clamp(height, 0.0, HORIZON) * pic.h.to_f32()).to_i32(), colour) }
+    }
+}
+
 priv const SMALL: [str; 3] = [".1.", "141", ".1."]
 priv const CROSS: [str; 5] = ["..1..", "..3..", "13531", "..3..", "..1.."]
 priv const GREAT: [str; 9] = ["....1....", "....2....", "....3....", "...353...", "123555321", "...353...", "....3....", "....2....", "....1...."]
@@ -58,4 +111,5 @@ priv fn Pic.stitch(mut p: Pic, shape: [str], x: i32, y: i32, colour: Colour) {
     }
 }
 
+pub const CARD: (i32, i32) = (300, 120)
 pub const SIZES: [(i32, i32, i32); 4] = [(600, 420, 560), (1440, 720, 320), (1920, 960, 320), (99_999, 1280, 320)]

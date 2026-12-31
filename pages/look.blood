@@ -47,17 +47,18 @@ pub fn top(visit: Visit, mut v: web.View<()>) {
 
 pub fn scene(visit: Visit, slug: str, sky: art.Sky, second: art.Colour, class: str, body: (mut web.View<()>) -> (), mut v: web.View<()>) {
     let all = "scene $class"
-    let trees = if class.starts_with("small") { "glade" } else { "forest" }
+    let small = class == "small"
     v.section(class: all) { v =>
         v.attr("style", "--top:${sky.top.css()};--low:${sky.low.css()};--one:${sky.accent.css()};--two:${second.css()}")
-        layer("stars", "/sky/$slug/stars", visit.stamp, mut v)
-        layer("stars twinkling", "/sky/$slug/twinkling", visit.stamp, mut v)
-        if class != "open" { layer("forest", "/sky/$slug/$trees", visit.stamp, mut v) }
+        layer("stars", "/sky/$slug/stars", small, visit.stamp, mut v)
+        layer("stars twinkling", "/sky/$slug/twinkling", small, visit.stamp, mut v)
+        if class != "open" { layer("forest", "/sky/$slug/forest", small, visit.stamp, mut v) }
         body(mut v)
     }
 }
 
-priv fn layer(class: str, file: str, stamp: str, mut v: web.View<()>) {
+priv fn layer(class: str, file: str, small: bool, stamp: str, mut v: web.View<()>) {
+    if small { return look.image("layer $class", "${file}-${art.CARD.0}.png?$stamp", mut v) }
     v.el("picture", decorative: true) { v =>
         for (most, w, _) in art.SIZES {
             v.el("source") { v =>
