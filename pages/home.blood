@@ -1,34 +1,76 @@
 namespace pages
 
-pub fn home(now: Option<Event>, leaders: Vec<Person>, numbers: Vec<(str, str)>, visit: Visit) -> Vec<u8> {
+pub fn home(now: Option<Event>, masters: Vec<Leader>, novices: Vec<Leader>, numbers: Vec<(str, str)>, visit: Visit) -> Vec<u8> {
     web.page_bytes(head("Sequoia", "Sequoia, a Wynncraft guild.", visit)) { v =>
         top(visit, mut v)
-        v.main { v =>
+        v.main(class: "front") { v =>
             v.section(class: "painting") { v =>
                 image("canvas", "/assets/hero.avif", mut v)
                 v.h1 { v => v.text("Sequoia") }
+                v.link("#guild", class: "down", label: "Scroll down") { _ => }
             }
-            v.dl(class: "page numbers") { v => for (name, value) in numbers { fact(name, value, mut v) } }
-            if now is .Some(e) {
-                v.link("/events/${e.slug}", class: "page banner") { v =>
-                    scene(e.slug, e.sky, e.second, "small wide", e.tally.raids, { v =>
-                        v.h3 { v => v.text(e.name) }
-                        v.p { v => v.text(e.when) }
-                        v.p(class: "result") { v => v.text("${sky.grouped(e.tally.raids)} of ${sky.grouped(e.tally.goal)} raids") }
-                    }, mut v)
+            v.dl(id: "guild", class: "page numbers") { v => for (name, value) in numbers { fact(name, value, mut v) } }
+            if now is .Some(e) { banner(e, mut v) }
+            v.section(class: "branchmasters") { v =>
+                v.h2(class: "page") { v => v.text("The Branchmasters") }
+                lane(masters, "Branchmasters", "", mut v)
+                lane(novices, "Branch novices", "back", mut v)
+            }
+        }
+    }
+}
+
+priv fn banner(e: Event, mut v: web.View<()>) {
+    v.link("/events/${e.slug}", class: "page banner") { v =>
+        scene(e.slug, e.sky, e.second, "small wide", e.tally.raids, { v =>
+            v.h2 { v => v.text(e.name) }
+            v.p { v => v.text(e.when) }
+            v.div(class: "tally") { v =>
+                v.p { v =>
+                    v.cls_text("span", "number", sky.grouped(e.tally.raids))
+                    v.text(" of ${sky.grouped(e.tally.goal)} raids")
+                }
+                sky.bar(e.tally.raids, e.tally.goal, mut v)
+            }
+        }, mut v)
+    }
+}
+
+priv const CARD: u64 = 266
+priv const WIDEST: u64 = 3840
+
+priv fn lane(leaders: Vec<Leader>, label: str, way: str, mut v: web.View<()>) {
+    if leaders.is_empty() { return }
+    let copies = WIDEST / (leaders.len() * CARD) + 2
+    let class = "lane $way"
+    v.div(class: class, role: "region", label: label) { v =>
+        v.div(class: "track") { v =>
+            v.attr("style", "--people:${leaders.len()};--copies:$copies")
+            for copy in 0..copies {
+                v.ul { v =>
+                    if copy > 0 { v.attr("aria-hidden", "true") }
+                    for i in 0..leaders.len() { v.li { v => leader_card(leaders[i], copy * 3 + i, copy == 0, mut v) } }
                 }
             }
-            scene("dusk", DUSK, art.Colour.of(0xffe9a8), "gathering", 0, { v =>
-                v.h2 { v => v.text("The Branchmasters") }
-                v.ul(class: "crowd") { v =>
-                    for i in 0..leaders.len() {
-                        v.li { v =>
-                            named(leaders[i], mut v)
-                            standing(leaders[i].name, i, mut v)
-                        }
-                    }
+        }
+    }
+}
+
+priv fn leader_card(l: Leader, turn: u64, first: bool, mut v: web.View<()>) {
+    v.link("/stats/player/${l.who.name}", class: "leader") { v =>
+        if !first { v.attr("tabindex", "-1") }
+        v.attr("style", "--rank:${l.who.colour.css()}")
+        v.div(class: "plate") { v =>
+            if l.online { v.el("i", class: "online", title: "Online now") { _ => } }
+            v.div(class: "lift") { v =>
+                standing(l.who.name, turn, mut v)
+                v.cls_text("b", "call", l.who.name)
+                v.cls("span", "titles") { v =>
+                    v.cls_text("span", "rank", l.who.rank)
+                    if l.who.insignia is .Some(q) { insignia(q, mut v) }
                 }
-            }, mut v)
+            }
+            v.dl { v => for (name, value) in l.facts { fact(name, value, mut v) } }
         }
     }
 }

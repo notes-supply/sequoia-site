@@ -16,18 +16,17 @@ priv struct Parts {
 pub fn person(skin: Pic) -> Pic {
     let parts = cut(skin)
     let shut = Parts { head: blink(parts.head), body: parts.body.clone(), arm: parts.arm.clone(), leg: parts.leg.clone() }
-    let sheet = Pic.new(PERSON_W * 3, PERSON_H)
-    sheet.stamp(stand(parts, 0), 0, 0)
-    sheet.stamp(stand(parts, 1), PERSON_W, 0)
-    sheet.stamp(stand(shut, 0), PERSON_W * 2, 0)
+    let sheet = Pic.new(PERSON_W * 2, PERSON_H)
+    sheet.stamp(stand(parts), 0, 0)
+    sheet.stamp(stand(shut), PERSON_W, 0)
     sheet
 }
 
 pub fn face(skin: Pic) -> Pic { cut(skin).head }
 
-priv fn stand(p: Parts, sink: i32) -> Pic {
+priv fn stand(p: Parts) -> Pic {
     let pic = Pic.new(PERSON_W, PERSON_H)
-    let top = 3 + sink
+    let top: i32 = 3
     pic.stamp(p.leg, 4, 17)
     pic.stamp(p.leg, 6, 17, true)
     pic.stamp(p.arm, 2, top + 8)

@@ -29,8 +29,8 @@ test "the forest reaches the whole width and covers the bottom" {
 
 test "a person has an edge all around and stands still between blinks" {
     let sheet = person(made_up("Fernhollow"))
-    assert sheet.w == 36 && sheet.h == 24
-    for y in 17i32..22 { assert sheet.solid(4, y) == sheet.solid(28, y) }
+    assert sheet.w == 24 && sheet.h == 24
+    for y in 17i32..22 { assert sheet.solid(4, y) == sheet.solid(16, y) }
 }
 
 test "the same name always looks the same" {

@@ -109,7 +109,7 @@ pub fn scene(slug: str, sky: art.Sky, second: art.Colour, class: str, raids: u32
     v.section(class: all) { v =>
         v.attr("style", "--top:${sky.top.css()};--low:${sky.low.css()};--one:${sky.accent.css()};--two:${second.css()}")
         layer("stars", "/sky/$slug/stars", "?n=$raids", mut v)
-        layer("forest", "/sky/$slug/forest", "", mut v)
+        layer("forest", if class.starts_with("small") { "/sky/$slug/glade" } else { "/sky/$slug/forest" }, "", mut v)
         body(mut v)
     }
 }

@@ -54,7 +54,7 @@ pub layer Site: http.Exchange needs { Place, std.sys.Fs } {
         let visit = pages.Visit { path: std.text.from_utf8_lossy(req.path()), who: .Some(sample.you()), stamp: Place.stamp() }
         let query = std.text.from_utf8_lossy(req.query())
         let answer = match meta.route_id {
-            HOME => page(req, pages.home(sample.now(), sample.leaders(), sample.numbers(), visit)),
+            HOME => page(req, pages.home(sample.now(), sample.masters(), sample.novices(), sample.numbers(), visit)),
             EVENTS => page(req, pages.events(sample.now(), sample.past(), visit)),
             EVENT => match sample.event(first) {
                 .Some(e) => page(req, pages.event(e, visit)),
@@ -107,6 +107,7 @@ priv fn sky_file(slug: str, name: str) -> http.Response {
             let giants: Vec<i32> = if narrow { [-178, 172] } else { [-276, 284, -520, 505] }
             return picture(night.forest(size.w, size.h, ground, if narrow { 1.3 } else { 1.0 }, giants))
         }
+        if name == "glade-${size.w}.png" { return picture(night.forest(size.w, size.h, ground, 1.0, [])) }
     }
     http.Response.status(404)
 }

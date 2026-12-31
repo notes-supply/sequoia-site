@@ -1,5 +1,11 @@
 namespace pages
 
+pub struct Leader {
+    pub who: Person
+    pub online: bool
+    pub facts: Vec<(str, str)>
+}
+
 @derive(Copy, Eq)
 pub enum Quality { Bronze, Silver, Gold, Diamond }
 

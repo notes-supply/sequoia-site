@@ -141,7 +141,7 @@ pub fn count<M: Storable>(t: Tally, fresh: bool, mut v: web.View<M>) {
     }
 }
 
-priv fn bar<M: Storable>(raids: u32, goal: u32, mut v: web.View<M>) {
+pub fn bar<M: Storable>(raids: u32, goal: u32, mut v: web.View<M>) {
     let part = std.num.min(1.0, raids.to_f32() / goal.to_f32()) * 100.0
     v.div(class: "bar", role: "meter", label: "Raids together") { v =>
         v.attr("aria-valuenow", "$raids")
