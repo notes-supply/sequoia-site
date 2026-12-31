@@ -18,6 +18,7 @@ pub struct Drift {
     pub moved: bool = false
     pub near: bool = false
     pub away: bool = false
+    pub pinned: bool = false
     pub from: f32 = 0.0
     pub grabbed: f32 = 0.0
 }
@@ -29,6 +30,8 @@ pub enum Hand {
     Up
     Near(bool)
     Seen(bool)
+    Focus(u64)
+    Blur
 }
 
 pub fn lane_app() -> web.App<Drift, Hand, Lane> { web.App.from("lane", place, draw_lane, handle).listen(watch).tick(glide) }
@@ -59,13 +62,15 @@ priv fn handle(mut s: Drift, move hand: Hand, mut c: web.Cmds<Hand>) {
         }
         .Up => { s.held = false; s.moved = false }
         .Near(yes) => { s.near = yes; c.skip_draw() }
+        .Focus(i) => { if !s.held { s.pinned = true; s.speed = 0.0; s.offset = (i.to_f32() - 1.0) * CARD }; c.skip_draw() }
+        .Blur => { s.pinned = false; c.skip_draw() }
         .Seen(yes) => { s.away = !yes; c.skip_draw() }
     }
 }
 
 priv fn glide(mut s: Drift, dt: f32, mut f: web.Frame) -> bool {
     if s.lane.people.is_empty() || s.away { return false }
-    if s.moved {
+    if s.pinned { s.speed = 0.0 } else if s.moved {
         s.speed += ((s.offset - s.last) / std.num.max(dt, 0.001) - s.speed) * 0.35
     } else {
         let way: f32 = if s.lane.back { -1.0 } else { 1.0 }
@@ -93,16 +98,18 @@ priv fn draw_lane(s: Drift, mut v: web.View<Hand>) {
             for copy in 0..WIDEST / std.num.max(s.lane.length().to_u64(), 1) + 2 {
                 v.ul { v =>
                     if copy > 0 { v.attr("aria-hidden", "true") }
-                    for one in s.lane.people { v.li { v => card(one, copy == 0, mut v) } }
+                    for i in 0..s.lane.people.len() { v.li { v => card(s.lane.people[i], i, copy == 0, mut v) } }
                 }
             }
         }
     }
 }
 
-priv fn card(l: look.Leader, first: bool, mut v: web.View<Hand>) {
+priv fn card(l: look.Leader, at: u64, first: bool, mut v: web.View<Hand>) {
     v.link("/stats/player/${l.who.name}", class: "leader") { v =>
         if !first { v.attr("tabindex", "-1") }
+        v.on(web.FOCUS_IN) { _ => .Some(.Focus(at)) }
+        v.on(web.FOCUS_OUT) { _ => .Some(.Blur) }
         v.attr("draggable", "false")
         v.attr("style", "--rank:${art.Colour.parse(l.who.colour).ink().css()}")
         if l.online { v.el("i", class: "online") { v => v.attr("title", "Online now") } }

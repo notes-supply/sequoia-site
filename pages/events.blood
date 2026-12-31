@@ -10,10 +10,7 @@ pub fn events(now: Option<Event>, others: Vec<Event>, visit: Visit) -> Vec<u8> {
                 stage(e, visit, "tall", { v => v.link("/events/${e.plan.slug}", class: "key") { v => v.text("Rewards and standings") } }, mut v)
             }
             v.section(class: if now.is_some() { "page" } else { "page first" }) { v =>
-                v.div(class: "ends") { v =>
-                    v.h2 { v => v.text(if now.is_some() { "Other events" } else { "Events" }) }
-                    if visit.staff { v.link("/events/new", class: "key quiet") { v => v.text("New event") } }
-                }
+                v.h2 { v => v.text(if now.is_some() { "Other events" } else { "Events" }) }
                 v.div(class: "cards") { v => for e in others { card(e, visit, mut v) } }
             }
         }
@@ -21,13 +18,13 @@ pub fn events(now: Option<Event>, others: Vec<Event>, visit: Visit) -> Vec<u8> {
     }
 }
 
-pub fn event(e: Event, visit: Visit) -> Vec<u8> {
+pub fn event(e: Event, pools: Vec<Pool>, visit: Visit) -> Vec<u8> {
     let name = "${e.plan.name}, Sequoia"
     let several = !e.plan.tiers.is_empty() || !e.nights.is_empty() || !e.teams.is_empty()
     web.page_bytes(head(name, e.plan.about, e.plan.stage(visit.now) != .Over, visit)) { v =>
         top(visit, mut v)
         v.main { v =>
-            stage(e, visit, "tall", { v => if visit.staff { v.link("/events/${e.plan.slug}/edit", class: "key quiet") { v => v.text("Edit") } } }, mut v)
+            stage(e, visit, "tall", { _ => }, mut v)
             v.div(class: if several { "page two" } else { "page lone" }) { v =>
                 v.attr("style", "--one:${e.plan.sky().accent.css()};--two:${art.Colour.parse(e.plan.second).css()}")
                 if several { v.div(class: "stack") { v =>
@@ -45,6 +42,8 @@ pub fn event(e: Event, visit: Visit) -> Vec<u8> {
                     else { v.div(class: "standings") { v => live.standings(e.standings, mut v) } }
                 }
             }
+            raffles(e, pools, visit, mut v)
+            extras(e.plan, mut v)
         }
         foot(visit, mut v)
     }
@@ -112,7 +111,7 @@ priv fn rung(e: Event, tier: look.Tier, from: u32, next: u32, visit: Visit, mut 
     v.li(class: if e.mine >= tier.at { "got" } else { "" }) { v =>
         v.attr("style", "--part:${part * 100.0}%")
         v.el("i", class: "rail") { v => v.el("i", class: "fill") { _ => } }
-        if e.mine >= from && e.mine < tier.at { v.cls("span", "climber") { v => look.face(visit.who.name, mut v) } }
+        if !visit.name().is_empty() && e.mine >= from && e.mine < tier.at { v.cls("span", "climber") { v => look.face(visit.name(), mut v) } }
         v.cls_text("b", "at", look.grouped(tier.at))
         v.ul { v => for reward in tier.rewards { v.li { v =>
             look.slot(reward, mut v)
@@ -152,6 +151,25 @@ priv fn teams(e: Event, mut v: web.View<()>) {
             for name in team.names { v.p { v => v.text(name) } }
         }, mut v)
     } } }
+}
+
+priv fn extras(p: look.Plan, mut v: web.View<()>) {
+    if p.rules.is_empty() && p.gifts.is_empty() && p.builds.is_empty() && p.note.is_empty() { return }
+    v.div(class: "page extras") { v =>
+        if !p.gifts.is_empty() || !p.note.is_empty() { v.section { v =>
+            v.h2 { v => v.text("Prizes from members") }
+            v.dl(class: "terms") { v => for g in p.gifts { v.div { v => v.dt { v => v.text(g.from) }; v.dd { v => v.text(g.what) } } } }
+            if !p.note.is_empty() { v.p(class: "soft") { v => v.text(p.note) } }
+        } }
+        if !p.builds.is_empty() { v.section { v =>
+            v.h2 { v => v.text("Suggested team") }
+            v.dl(class: "terms") { v => for b in p.builds { v.div { v => v.dt { v => v.text(b.role) }; v.dd { v => v.text(b.what) } } } }
+        } }
+        if !p.rules.is_empty() { v.section { v =>
+            v.h2 { v => v.text("Rules") }
+            v.ul(class: "said") { v => for r in p.rules { v.li { v => v.text(r) } } }
+        } }
+    }
 }
 
 pub fn edit(plan: look.Plan, rows: Vec<live.Row>, visit: Visit) -> Vec<u8> {

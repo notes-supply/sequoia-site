@@ -16,7 +16,7 @@ pub struct Drawing { pub key: str, pub sheet: Vec<u8>, pub places: str }
 
 pub fn gather(names: Vec<str>, skins: str) -> Drawing needs { std.sys.Fs } {
     let seen: std.Set<str> = std.Set.new()
-    let pics: Vec<art.Pic> = []
+    let pics: Vec<art.Pic> = [art.made_up("nobody")]
     let rules = ""
     for name in names {
         if seen.contains(name) || !plain(name) { continue }
@@ -28,7 +28,7 @@ pub fn gather(names: Vec<str>, skins: str) -> Drawing needs { std.sys.Fs } {
     let pic = art.crowd(pics)
     let sheet = pic.png()
     let key = "${hash(sheet, hash(std.bytes.of_str(rules), 14_695_981_039_346_656_037))}"
-    let places = ".face,.person{background-image:url(/people/$key.png);--sheet-w:${pic.w};--sheet-h:${pic.h}}$rules"
+    let places = ".face,.person{background-image:url(/people/$key.png);--sheet-w:${pic.w};--sheet-h:${pic.h};--c:0;--r:0}$rules"
     Drawing { key, sheet, places }
 }
 

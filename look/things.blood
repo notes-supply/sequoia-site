@@ -10,7 +10,7 @@ pub struct Fact { pub name: str = "", pub value: str = "" }
 pub struct Leader { pub who: Person = Person {}, pub online: bool = false, pub facts: Vec<Fact> = [], pub hidden: str = "", pub branches: Vec<Title> = [] }
 
 @derive(Eq, Show, Default, web.Wire, std.Json)
-pub struct Reward { pub what: str = "", pub art: str = "", pub count: u32 = 1 }
+pub struct Reward { pub item: str = "other", pub what: str = "", pub count: u32 = 1 }
 
 @derive(Eq, Show, Default, web.Wire, std.Json)
 pub struct Tier { pub at: u32 = 0, pub rewards: Vec<Reward> = [] }
@@ -92,7 +92,7 @@ pub fn Reward.said(r: Reward) -> str { if r.count > 1 { "${grouped(r.count)} ${r
 
 pub fn slot<M: Storable>(r: Reward, mut v: web.View<M>) {
     v.cls("span", "slot") { v =>
-        thing(r.art, mut v)
+        thing(item(r.item).art, mut v)
         if r.count > 1 { v.cls_text("b", "count", grouped(r.count)) }
     }
 }

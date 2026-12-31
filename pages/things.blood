@@ -1,12 +1,24 @@
 namespace pages
 
-pub struct Visit { pub path: str, pub who: look.Person, pub staff: bool, pub stamp: str, pub people: str, pub now: i64 }
+pub struct Viewer { pub who: look.Person, pub member: bool, pub titles: look.Titles, pub admin: bool }
+
+pub struct Visit { pub path: str, pub viewer: Option<Viewer>, pub stamp: str, pub people: str, pub now: i64 }
+
+pub fn Visit.name(visit: Visit) -> str { match visit.viewer { .Some(v) => v.who.name.clone(), .None => "" } }
+
+pub fn Visit.may(visit: Visit, area: str) -> bool { match visit.viewer { .Some(v) => !v.reason(area).is_empty(), .None => false } }
+
+pub fn Visit.sees(visit: Visit, plan: look.Plan) -> bool {
+    if visit.may("events") { return true }
+    match visit.viewer { .Some(v) => plan.published && (plan.public || v.member), .None => false }
+}
 
 pub const PROFESSIONS: [str; 12] = [
     "Woodcutting", "Mining", "Fishing", "Farming", "Alchemism", "Armouring", "Cooking", "Jeweling", "Scribing", "Tailoring", "Weaponsmithing", "Woodworking",
 ]
 pub const HIGHEST: u32 = 132
 
+@derive(std.Json)
 pub struct Team { pub names: Vec<str>, pub raids: u32 }
 
 pub struct Event {
@@ -25,6 +37,8 @@ pub struct Day { pub name: str, pub parts: Vec<u32> }
 
 pub struct Kind { pub sum: u32, pub full: u32, pub most: u32, pub best: Option<look.Person> }
 
+pub struct Ask { pub what: str, pub when: str, pub raid: str, pub you: str }
+
 pub struct Board { pub kinds: Vec<Kind>, pub what: str, pub when: str, pub raid: str, pub unit: str, pub scores: Vec<Score>, pub days: Vec<Day>, pub total: u32, pub players: u32, pub names: Vec<str> }
 
 pub struct Places { pub what: str, pub week: str, pub month: str, pub ever: str }
@@ -41,6 +55,7 @@ pub struct Profile {
     pub hidden: str
     pub titles: look.Titles
     pub year: Vec<u32>
+    pub since: str
 }
 
 pub struct Front { pub now: Option<Event>, pub online: Vec<look.Person>, pub masters: Vec<look.Leader>, pub novices: Vec<look.Leader> }

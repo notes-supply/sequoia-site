@@ -57,3 +57,37 @@ test "the countdown changes from start to end" {
     assert s.moment() == 200
     assert look.left(90_061) == "1d 1h 1m" && look.left(61) == "1m 1s"
 }
+
+test "a raid that arrives during another one still counts" {
+    let s = start(Tally { raids: 10, goal: 20 })
+    let c = web.Cmds.new<News>()
+    on(mut s, .Raid("Birch"), mut c)
+    on(mut s, .Raid("Rowan"), mut c)
+    on(mut s, .Hit, mut c)
+    assert s.tally.raids == 12 && s.party.is_empty()
+}
+
+test "somebody new joins the standings with their first raid" {
+    let s = Standings { rows: [Row { who: look.Person { name: "Hazel" }, value: 2 }] }
+    let c = web.Cmds.new<Word>()
+    hear(mut s, .Raid("Birch"), mut c)
+    assert s.rows.len() == 2 && s.rows[1].value == 1 && s.place(1) == 1
+}
+
+test "the light ends on the winner whatever the seed" {
+    let d = Draw { winner: "Rowan", crowd: [Entrant { name: "Hazel", tickets: 5 }, Entrant { name: "Rowan", tickets: 1 }, Entrant { name: "Birch", tickets: 9 }] }
+    for seed in 0u32..50 { d.seed = seed; assert lit(d, HOPS - 1) == 1 }
+}
+
+test "every ticket can win and nobody wins twice" {
+    let pool: Vec<look.Ticket> = [look.Ticket { name: "Hazel", tickets: 2 }, look.Ticket { name: "Rowan", tickets: 1 }]
+    let got: Vec<str> = []
+    for luck in 0u64..3 { if look.draw(pool, luck) is .Some(t) { got.push(t.name.clone()) } }
+    assert got == ["Hazel", "Hazel", "Rowan"]
+    assert look.draw([], 7).is_none()
+    let raffle = look.Raffle { key: "a", places: 2, per: 5, won: [look.Won { place: 0, name: "Hazel" }] }
+    let plan = look.Plan { raffles: [raffle.clone()] }
+    let left = plan.pool(raffle, 1, [(look.Person { name: "Hazel" }, 50), (look.Person { name: "Rowan" }, 11), (look.Person { name: "Birch" }, 4)])
+    assert left.len() == 1 && left[0].name == "Rowan" && left[0].tickets == 2
+    assert plan.pool(raffle, 0, [(look.Person { name: "Hazel" }, 50)]).len() == 1
+}

@@ -41,10 +41,7 @@ pub fn top(visit: Visit, mut v: web.View<()>) {
                         v.cls_text("span", "name", door.name)
                     }
                 }
-                v.link("/stats/player/${visit.who.name}", class: "me") { v =>
-                    look.face(visit.who.name, mut v)
-                    v.cls_text("span", "name", visit.who.name)
-                }
+                account(visit, mut v)
             }
         }
     }
@@ -76,6 +73,26 @@ pub fn foot(visit: Visit, mut v: web.View<()>) {
     }
 }
 
+priv fn account(visit: Visit, mut v: web.View<()>) {
+    let .Some(me) = visit.viewer else {
+        let to = "/sign-in?to=${visit.path}"
+        return v.link(to, class: "enter") { v => v.text("Sign in") }
+    }
+    v.el("button", class: "me", label: "Your account") { v =>
+        v.attr("type", "button")
+        v.attr("popovertarget", "account")
+        look.face(me.who.name, mut v)
+        v.cls_text("span", "name", me.who.name)
+    }
+    v.div(id: "account", class: "menu") { v =>
+        v.attr("popover", "")
+        v.link("/stats/player/${me.who.name}") { v => v.text("Your page") }
+        if visit.manages() { v.link("/manage") { v => v.text("Manage") } }
+        let to = "/sign-out?to=${visit.path}"
+        v.link(to, class: "leave") { v => v.text("Sign out") }
+    }
+}
+
 pub fn fact(f: look.Fact, mut v: web.View<()>) {
     v.div { v =>
         v.dt { v => v.text(f.name) }
@@ -96,7 +113,7 @@ pub fn split(title: str, parts: Vec<u32>, unit: str, mut v: web.View<()>) {
             for i in 0..parts.len() {
                 if parts[i] == 0 { continue }
                 v.p { v =>
-                    v.attr("style", "--c:${look.RAIDS[i].colour}")
+                    v.attr("class", look.RAIDS[i].key)
                     v.span { v => v.text(look.RAIDS[i].name) }
                     v.cls_text("b", "value", look.grouped(parts[i]))
                 }
@@ -121,7 +138,8 @@ pub fn chart(days: Vec<Day>, unit: str, mut v: web.View<()>) {
     for day in days { most = std.num.max(most, total(day.parts)) }
     v.div(class: "days") { v =>
         for day in days {
-            v.div(class: "day") { v =>
+            let said = "${day.name}: ${look.grouped(total(day.parts))} $unit"
+            v.div(class: "day", role: "img", label: said) { v =>
                 blocks(day.parts, most, true, mut v)
                 split(day.name, day.parts, unit, mut v)
             }

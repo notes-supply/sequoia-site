@@ -6,15 +6,15 @@ pub fn home(front: Front, visit: Visit) -> Vec<u8> {
         v.main(class: "front") { v =>
             v.section(class: "painting") { v =>
                 v.div(class: "art") { v => v.el("picture") { v =>
-                    v.el("source") { v => v.attr("media", "(max-width: 600px)"); v.attr("srcset", "/assets/hero-tall.avif") }
-                    v.el("img", class: "canvas") { v => v.attr("src", "/assets/hero.avif"); v.attr("alt", ""); v.attr("fetchpriority", "high") }
+                    v.el("source") { v => v.attr("media", "(max-width: 600px)"); v.attr("srcset", "/assets/hero-tall.avif?${visit.stamp}") }
+                    v.el("img", class: "canvas") { v => v.attr("src", "/assets/hero.avif?${visit.stamp}"); v.attr("alt", ""); v.attr("fetchpriority", "high") }
                 } }
                 fireflies(mut v)
                 v.h1 { v => v.text("Sequoia") }
             }
             v.section(class: "tree") { v =>
                 v.div(class: "rule") { v => v.h2 { v => v.text("The Sequoian Tree") } }
-                v.div(class: "run") { v => v.div(class: "parade") { v => for _ in 0u32..4 { v.el("img", class: "strip") { v => v.attr("src", "/assets/tree.avif"); v.attr("alt", ""); v.attr("loading", "lazy") } } } }
+                v.div(class: "run") { v => v.div(class: "parade") { v => for _ in 0u32..4 { v.el("img", class: "strip") { v => v.attr("src", "/assets/tree.avif?${visit.stamp}"); v.attr("alt", ""); v.attr("loading", "lazy") } } } }
                 v.div(class: "rule") { v => look.image("grove", "/things/grove.png", mut v) }
             }
             match front.now {

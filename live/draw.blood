@@ -1,0 +1,89 @@
+namespace live
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Entrant { pub name: str = "", pub tickets: u32 = 0 }
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Draw {
+    pub feed: str = ""
+    pub prize: str = ""
+    pub crowd: Vec<Entrant> = []
+    pub all: u32 = 0
+    pub winner: str = ""
+    pub tickets: u32 = 0
+    pub seed: u32 = 1
+    pub late: u32 = 0
+    pub hop: u32 = 0
+    pub over: bool = false
+}
+
+pub enum Sway {
+    Hop
+    Drawn(str)
+}
+
+pub const HOPS: u32 = 42
+
+pub fn hop_wait(hop: u32) -> u32 {
+    let part = hop.to_f32() / HOPS.to_f32()
+    65 + (part * part * part * 640.0).to_u32()
+}
+
+pub fn lit(d: Draw, hop: u32) -> u64 {
+    let last = d.crowd.len() - 1
+    if hop + 1 >= HOPS { for i in 0..d.crowd.len() { if d.crowd[i].name == d.winner { return i } } }
+    let r = art.Random.of(d.seed, hop)
+    std.num.min((r.next() * d.crowd.len().to_f32()).to_u64(), last)
+}
+
+pub fn draw_app() -> web.App<Draw, Sway, Draw> { web.App.from("draw", gather, draw_stage, sway).on_mount(join).listen(hear_draw) }
+
+priv fn gather(move d: Draw) -> Draw {
+    d.over = d.winner.is_empty()
+    d
+}
+
+priv fn join(mut d: Draw, env: web.Env, mut _c: web.Cmds<Sway>) {
+    if d.over { return }
+    let gone = d.late
+    while d.hop + 1 < HOPS && gone >= hop_wait(d.hop) { gone -= hop_wait(d.hop); d.hop += 1 }
+    if !(env.motion is .Full) { d.hop = HOPS - 1; d.over = true }
+}
+
+priv fn hear_draw(d: Draw, mut sub: web.Subs<Sway>) {
+    if !d.over { sub.after("hop-${d.hop}", std.time.millis(if d.hop + 1 == HOPS { 900 } else { hop_wait(d.hop).to_i64() }), .Hop) }
+    if !d.feed.is_empty() { sub.events("feed", d.feed, events: ["draw"]) { move news => if news is .Event { data, .. } { .Drawn(data.clone()) } else { .Drawn("") } } }
+}
+
+priv fn sway(mut d: Draw, move s: Sway, mut c: web.Cmds<Sway>) {
+    match s {
+        .Hop => if d.hop + 1 >= HOPS { d.over = true } else { d.hop += 1 }
+        .Drawn(raffle) => if !raffle.is_empty() { c.navigate("?raffle=$raffle") } else { c.skip_draw() }
+    }
+}
+
+priv fn draw_stage(d: Draw, mut v: web.View<Sway>) {
+    let won = d.over && !d.winner.is_empty()
+    let now = if d.winner.is_empty() || d.crowd.is_empty() { 0 } else { lit(d, d.hop) }
+    v.ul(class: if won { "gathering dark" } else if d.over { "gathering" } else { "gathering dim" }) { v => for i in 0..d.crowd.len() {
+        let one = d.crowd[i]
+        v.li(key: one.name, class: if !d.winner.is_empty() && i == now { "lit" } else { "" }) { v =>
+            look.standing(one.name, mut v)
+            look.tip(one.name, { v => v.p { v => v.text("${look.grouped(one.tickets)} tickets, ${look.share(one.tickets, d.all)}") } }, mut v)
+        }
+    } }
+    if d.crowd.is_empty() && d.winner.is_empty() { v.p(class: "soft") { v => v.text("Nobody has a ticket yet") } }
+    if won {
+        v.div(key: "crown", class: "crown", role: "status") { v =>
+            v.el("i", class: "beam-of-light") { _ => }
+            v.div(class: "burst", decorative: true) { v => for i in 0u32..28 {
+                let r = art.Random.of(d.seed, i + 500)
+                v.el("b") { v => v.attr("style", "--x:${(r.next() * 720.0 - 360.0).to_i32()}px;--y:${(r.next() * -300.0 - 40.0).to_i32()}px;--turn:${(r.next() * 720.0).to_i32()}deg;--late:${(r.next() * 260.0).to_i32()}ms") }
+            } }
+            v.p(class: "lit-name") { v => v.text(d.winner) }
+            v.p { v => v.text("${look.grouped(d.tickets)} of ${look.grouped(d.all)} tickets") }
+            look.standing(d.winner, mut v)
+            look.image("stump", "/things/stump-1.png", mut v)
+        }
+    }
+}

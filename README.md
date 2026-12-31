@@ -9,7 +9,7 @@ The website of Sequoia, a Wynncraft guild, written in [Blood](https://blood-lang
 ./build/site
 ```
 
-Then open http://127.0.0.1:4100. `--staff` lets everybody on that address edit events, so use it only on your own machine. `./build/site --help` lists the rest.
+Then open http://127.0.0.1:4100. `--as NAME` signs everybody on that address in as that member, so use it only on your own machine. `--demo` lets made-up raids arrive. `./build/site --help` lists the rest.
 
 The site reads its data from the folder `guild`, which stays out of this repository because it holds real members. Without it the server does not start.
 

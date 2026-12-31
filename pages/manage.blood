@@ -1,0 +1,109 @@
+namespace pages
+
+pub struct Area { pub key: str, pub name: str, pub about: str, pub branch: str }
+pub const AREAS: [Area; 5] = [
+    Area { key: "events", name: "Events", about: "Make and change events, and draw raffles", branch: "events" },
+    Area { key: "treasury", name: "Bag shop", about: "Stock and orders of the bag shop", branch: "treasury" },
+    Area { key: "community", name: "News", about: "Write news and announcements, and export stats", branch: "community" },
+    Area { key: "discord", name: "Discord", about: "Messages, welcomes, ceremonies and achievements", branch: "community military development" },
+    Area { key: "development", name: "Log", about: "See who changed what", branch: "development" },
+]
+
+pub fn Viewer.reason(v: Viewer, area: str) -> str { if v.admin { "Website admin" } else { reason(v.titles, area) } }
+
+pub fn reason(t: look.Titles, area: str) -> str {
+    let lead = if area == "discord" { "owner chief" } else { "owner chief strategist" }
+    if !t.guild.is_empty() && lead.split(" ").contains(t.guild) { return look.step(look.GUILD_RANKS[..], t.guild) }
+    for a in AREAS {
+        if a.key != area { continue }
+        for b in t.branches { if !b.trainee && a.branch.split(" ").contains(b.key) { return "${look.capital(b.key)} branch" } }
+    }
+    ""
+}
+
+pub fn Visit.manages(visit: Visit) -> bool {
+    for a in AREAS { if visit.may(a.key) { return true } }
+    false
+}
+
+priv fn shell(name: str, here: str, visit: Visit, body: (mut web.View<()>) -> ()) -> Vec<u8> {
+    let title = "$name, Sequoia"
+    web.page_bytes(head(title, "", false, visit)) { v =>
+        top(visit, mut v)
+        v.main { v => v.div(class: "page first manage") { v =>
+            v.nav(class: "tabs", label: "Manage") { v =>
+                if visit.may("events") { v.link("/manage/events") { v => if here == "events" { v.attr("aria-current", "page") }; v.text("Events") } }
+                v.link("/manage/access") { v => if here == "access" { v.attr("aria-current", "page") }; v.text("Who can do what") }
+            }
+            body(mut v)
+        } }
+        foot(visit, mut v)
+    }
+}
+
+pub fn manage_events(all: Vec<look.Plan>, visit: Visit) -> Vec<u8> {
+    shell("Events", "events", visit) { v =>
+        v.section { v =>
+            v.div(class: "ends") { v =>
+                v.h2 { v => v.text("Events") }
+                v.link("/manage/events/new", class: "key") { v => v.text("New event") }
+            }
+            v.ul(class: "deeds") { v => for p in all { v.li { v =>
+                v.attr("style", "--one:${art.Colour.parse(p.accent).css()}")
+                v.div { v =>
+                    v.link("/events/${p.slug}", class: "deed-name") { v => v.text(p.name) }
+                    v.p(class: "soft") { v => v.text("${look.span(p.starts, p.ends)}${drawn(p)}") }
+                }
+                v.cls_text("span", "state", if !p.published { "Draft" } else { match p.stage(visit.now) { .Soon => "Starts in ${look.left(p.starts - visit.now)}", .Live => "Live", .Over => "Over" } })
+                v.div(class: "do") { v =>
+                    if !p.raffles.is_empty() { v.link("/events/${p.slug}/raffle", class: "key quiet") { v => v.text("Raffles") } }
+                    v.link("/manage/events/${p.slug}", class: "key quiet") { v => v.text("Edit") }
+                }
+            } } }
+        }
+    }
+}
+
+priv fn drawn(p: look.Plan) -> str {
+    let (places, won) = (0u32, 0u64)
+    for r in p.raffles { places += r.places; won += r.won.len() }
+    if places == 0 { "" } else { ", $won of $places winners drawn" }
+}
+
+pub fn access(all: Vec<Holder>, visit: Visit) -> Vec<u8> {
+    shell("Who can do what", "access", visit) { v => for a in AREAS {
+        v.section { v =>
+            v.h2 { v => v.text(a.name) }
+            v.p(class: "soft") { v => v.text(a.about) }
+            v.dl(class: "terms") { v => for why in reasons(all, a.key) { v.div { v =>
+                v.dt { v => v.text(why) }
+                v.dd { v => people([h.who.clone() for h in all if reason(h.titles, a.key) == why], mut v) }
+            } } }
+        }
+    }
+    v.p(class: "soft") { v => v.text("Website admins can do everything. Their roles are set in Discord.") } }
+}
+
+priv fn reasons(all: Vec<Holder>, area: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for s in look.GUILD_RANKS { for h in all { if h.titles.guild == s.key && reason(h.titles, area) == s.name { if !out.contains(s.name) { out.push(s.name.clone()) } } } }
+    for h in all {
+        let why = reason(h.titles, area)
+        if !why.is_empty() && !out.contains(why) { out.push(why) }
+    }
+    out
+}
+
+pub fn closed(name: str, visit: Visit) -> Vec<u8> {
+    let title = "$name, Sequoia"
+    web.page_bytes(head(title, "", false, visit)) { v =>
+        top(visit, mut v)
+        v.main { v => look.scene(DUSK, art.Colour.of(0xffe9a8), visit.stamp, "brow closed", "", { v =>
+            v.h1 { v => v.text(name) }
+            v.p(class: "when") { v => v.text(if visit.viewer.is_none() { "Sign in to see this" } else { "This is not for you, or it does not exist" }) }
+            let to = "/sign-in?to=${visit.path}"
+            if visit.viewer.is_none() { v.link(to, class: "key") { v => v.text("Sign in") } } else { v.link("/", class: "key quiet") { v => v.text("Home") } }
+        }, mut v) }
+        foot(visit, mut v)
+    }
+}

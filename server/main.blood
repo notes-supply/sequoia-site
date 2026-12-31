@@ -10,34 +10,36 @@ pub struct Args {
     pub guild: str
     @cli.Command(long: "stamp", help: "Name of this version, so browsers fetch new files", default: "dev")
     pub stamp: str
-    @cli.Command(long: "staff", help: "Let everybody on this address edit events")
-    pub staff: bool
+    @cli.Command(long: "as", help: "Sign everybody on this address in as this member. For your own machine only", default: "")
+    pub acting: str
+    @cli.Command(long: "demo", help: "Let made-up raids arrive every seven seconds")
+    pub demo: bool
     @cli.Command(long: "pack", help: "Write compressed copies of the files and stop")
     pub pack: bool
 }
 
 pub service Place {
     fn files() -> str
-    fn skins() -> str
     fn stamp() -> str
-    fn staff() -> bool
+    fn demo() -> bool
 }
-pub layer Place.At(move files: str, move guild: str, move stamp: str, staff: bool): Place {
+pub layer Place.At(move files: str, move stamp: str, demo: bool): Place {
     fn files() -> str { files.clone() }
-    fn skins() -> str { "$guild/skins" }
     fn stamp() -> str { stamp.clone() }
-    fn staff() -> bool { staff }
+    fn demo() -> bool { demo }
 }
 
-pub layer Raiding: http.Ticker needs { http.SseHub, Guild, Plans, std.sys.Clock } {
+pub layer Raiding: http.Ticker needs { Place, http.SseHub, Guild, Plans, std.sys.Clock } {
     fn on_tick(now_ms: u64) -> http.TickAction {
-        for plan in Plans.all() {
+        if Place.demo() { for plan in Plans.all() {
             let party = Guild.party(plan.slug, now_ms / 7000)
-            if plan.stage(clock()) is .Live && !party.is_empty() { let _ = http.SseHub.publish("raids", .{ event: "raid", id: "", data: party }) }
-        }
+            if plan.published && plan.stage(clock()) is .Live && !party.is_empty() { tell(plan.slug, "raid", party) }
+        } }
         .Continue
     }
 }
+
+priv fn tell(slug: str, event: str, data: str) needs { http.SseHub } { let _ = http.SseHub.publish("event-$slug", .{ event: event.clone(), id: "", data: data.clone() }) }
 
 priv fn clock() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1_000_000_000 }
 
@@ -53,89 +55,190 @@ priv const ASSETS: u32 = 10
 priv const HEALTH: u32 = 11
 priv const FIND: u32 = 12
 priv const FEED: u32 = 13
-priv const NEW: u32 = 14
-priv const EDIT: u32 = 15
-priv const SAVE: u32 = 16
 priv const LEGAL: u32 = 17
 priv const LICENSES: u32 = 18
 priv const GUILD: u32 = 19
+priv const DRAW: u32 = 20
+priv const MANAGE: u32 = 21
+priv const MANAGE_EVENTS: u32 = 22
+priv const NEW: u32 = 23
+priv const EDIT: u32 = 24
+priv const ACCESS: u32 = 25
+priv const SAVE: u32 = 26
+priv const ROLL: u32 = 27
+priv const SIGN_IN: u32 = 28
+priv const SIGN_OUT: u32 = 29
+priv const HEALTHZ: u32 = 30
 
-pub layer Site: http.Exchange needs { Place, Guild, Plans, Crowd, Skies, http.SseHub, std.sys.Fs, std.sys.Clock } {
+pub layer Site: http.Exchange needs { Place, Door, Guild, Plans, Crowd, Skies, http.SseHub, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         for (path, id) in PATHS { b.add(.Get, path, id)? }
-        b.add(.Post, "/events/save", SAVE)?
+        b.add(.Post, "/manage/events/save", SAVE)?
+        b.add(.Post, "/manage/raffle", ROLL)?
         b.add_stream(.Get, "/events/{slug}/live", FEED)?
     }
 
     fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
         if http.unmatched_response(req) is .Some(answer) { return .Reply(move answer) }
-        if meta.route_id == FEED { return web.http.sse_subscribe(meta.conn_id, "raids", 15_000) }
         let first = req.param(0) ?? ""
-        let query = std.text.from_utf8_lossy(req.query())
-        let visit = pages.Visit { path: std.text.from_utf8_lossy(req.path()), who: Guild.person(Guild.you()), staff: Place.staff(), stamp: Place.stamp(), people: Crowd.key(), now: clock() }
-        let answer = match meta.route_id {
-            HOME => page(req, pages.home(front(visit.now), visit)),
-            EVENTS => {
-                let all = [e.clone() for e in events() if e.plan.published || visit.staff]
-                let now = first_live(all, visit.now)
-                let shown = if now is .Some(e) { e.plan.slug.clone() } else { "" }
-                page(req, pages.events(now, [e.clone() for e in all if e.plan.slug != shown], visit))
-            }
-            EVENT => match one(first, visit) {
-                .Some(e) => page(req, pages.event(e, visit)),
-                .None => http.Response.status(404),
-            },
-            NEW => if visit.staff { page(req, pages.edit(look.Plan {}, example(), visit)) } else { http.Response.status(404) },
-            EDIT => match one(first, visit) {
-                .Some(e) if visit.staff => page(req, pages.edit(e.plan, if e.standings.rows.len() > 2 { e.standings.rows.clone() } else { example() }, visit)),
-                _ => http.Response.status(404),
-            },
-            SAVE => if visit.staff && web.http.check_csrf(req) { save(std.text.from_utf8_lossy(req.body_bytes())) } else { http.Response.status(403) },
-            GUILD => page(req, pages.guild(Guild.holders(), Guild.catalog(), Guild.online().len(), visit)),
-            LEGAL => page(req, pages.privacy(std.sys.Fs.read_text("${Place.files()}/legal.txt") ?? "", visit)),
-            LICENSES => page(req, pages.licenses(Guild.person("Fire_Burns_Cold"), std.sys.Fs.read_text("${Place.files()}/license.txt") ?? "", visit)),
-            STATS => page(req, pages.stats(Guild.board(web.query(query, "what") ?? "raids", web.query(query, "when") ?? "7d", web.query(query, "raid") ?? ""), visit)),
-            PLAYER => player_page(req, first, visit),
-            FIND => web.http.see_other("/stats/player/${web.query(query, "name") ?? ""}"),
-            SKY => match Skies.picture(first, (req.param(1) ?? "").replace("%20", "")) {
-                .Some(png) => forever(http.Response.bytes(200, png).with_content_type("image/png")),
-                .None => http.Response.status(404),
-            },
-            PEOPLE => people(first),
-            THINGS => thing(req, first),
-            ASSETS => match web.http.serve_runtime(req, first) {
-                .Some(script) => forever(script),
-                .None if first == "rules.json" => file(req, "${Place.files()}/rules.json").with_content_type("application/speculationrules+json"),
-                .None => file(req, "${Place.files()}/$first"),
-            },
-            _ => http.Response.ok("ok"),
+        if picture_or_file(meta.route_id, req, first) is .Some(answer) { return .Reply(move answer) }
+        let visit = pages.Visit {
+            path: std.text.from_utf8_lossy(req.path()), viewer: Door.viewer(req.header("Cookie") ?? ""),
+            stamp: Place.stamp(), people: Crowd.key(), now: clock(),
         }
-        .Reply(move answer)
+        if meta.route_id == FEED {
+            if seen(first, visit).is_none() { return .Reply(http.Response.status(404)) }
+            return web.http.sse_subscribe(meta.conn_id, "event-$first", 15_000)
+        }
+        .Reply(answer(meta.route_id, req, first, visit))
     }
 
     fn on_close(meta: http.RequestMeta, _reason: http.StreamCloseReason) { http.SseHub.unsubscribe_all(meta.conn_id) }
 }
 
-priv const PATHS: [(str, u32); 16] = [
-    ("/", HOME), ("/events", EVENTS), ("/events/new", NEW), ("/events/{slug}", EVENT), ("/events/{slug}/edit", EDIT), ("/guild", GUILD), ("/legal", LEGAL), ("/licenses", LICENSES), ("/stats", STATS), ("/stats/find", FIND), ("/stats/player/{name}", PLAYER),
-    ("/sky/{slug}/{file}", SKY), ("/people/{file}", PEOPLE), ("/things/{file}", THINGS), ("/assets/{file}", ASSETS), ("/health", HEALTH),
+priv const PATHS: [(str, u32); 23] = [
+    ("/", HOME), ("/events", EVENTS), ("/events/{slug}", EVENT), ("/events/{slug}/raffle", DRAW), ("/stats", STATS), ("/stats/find", FIND), ("/stats/player/{name}", PLAYER),
+    ("/guild", GUILD), ("/legal", LEGAL), ("/licenses", LICENSES), ("/manage", MANAGE), ("/manage/events", MANAGE_EVENTS), ("/manage/events/new", NEW), ("/manage/events/{slug}", EDIT), ("/manage/access", ACCESS),
+    ("/sign-in", SIGN_IN), ("/sign-out", SIGN_OUT), ("/sky/{slug}/{file}", SKY), ("/people/{file}", PEOPLE), ("/things/{file}", THINGS), ("/assets/{file}", ASSETS), ("/health", HEALTH), ("/healthz", HEALTHZ),
 ]
 
-priv fn events() -> Vec<pages.Event> needs { Guild, Plans } { [Guild.event(plan) for plan in Plans.all()] }
+priv fn picture_or_file(route: u32, req: http.Request, first: str) -> Option<http.Response> needs { Place, Crowd, Skies, std.sys.Fs } {
+    match route {
+        SKY => match Skies.picture(first, req.param(1) ?? "") {
+            .Some(png) => .Some(forever(http.Response.bytes(200, png).with_content_type("image/png"))),
+            .None => .Some(http.Response.status(404)),
+        },
+        PEOPLE => .Some(people(first)),
+        THINGS => .Some(thing(req, first)),
+        ASSETS => match web.http.serve_runtime(req, first) {
+            .Some(script) => .Some(script),
+            .None if first == "rules.json" => .Some(file(req, "${Place.files()}/rules.json").with_content_type("application/speculationrules+json")),
+            .None => .Some(file(req, "${Place.files()}/$first")),
+        },
+        HEALTH | HEALTHZ => .Some(http.Response.ok("ok")),
+        _ => .None,
+    }
+}
 
-priv fn first_live(all: Vec<pages.Event>, now: i64) -> Option<pages.Event> {
-    for e in all { if e.plan.published && e.plan.stage(now) is .Live { return .Some(e.clone()) } }
+priv fn answer(route: u32, req: http.Request, first: str, visit: pages.Visit) -> http.Response needs { Place, Door, Guild, Plans, http.SseHub, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let query = std.text.from_utf8_lossy(req.query())
+    let staff = visit.may("events")
+    match route {
+        HOME => page(req, pages.home(front(visit), visit)),
+        EVENTS => {
+            if visit.viewer.is_none() { return page(req, pages.closed("Events", visit)) }
+            let all = [plan.clone() for plan in Plans.all() if plan.published && visit.sees(plan)]
+            let now = first_live(all, visit)
+            let shown = match now { .Some(e) => e.plan.slug.clone(), .None => "" }
+            page(req, pages.events(now, [Guild.event(plan, visit.name()) for plan in all if plan.slug != shown], visit))
+        }
+        EVENT => match seen(first, visit) {
+            .Some(plan) => { let e = Guild.event(plan, visit.name()); page(req, pages.event(e, pools(e), visit)) }
+            .None => page(req, pages.closed("Events", visit)),
+        },
+        DRAW => draw_page(req, first, web.query(query, "raffle") ?? "", visit),
+        STATS => page(req, pages.stats(Guild.board(pages.Ask { what: web.query(query, "what") ?? "raids", when: web.query(query, "when") ?? "7d", raid: web.query(query, "raid") ?? "", you: visit.name() }), visit)),
+        PLAYER => player_page(req, first, visit),
+        FIND => {
+            let name = (web.query(query, "name") ?? "").trim()
+            web.http.see_other(if name.is_empty() { "/stats" } else { "/stats/player/$name" })
+        }
+        GUILD => page(req, pages.guild(Guild.holders(), Guild.catalog(), Guild.online().len(), visit)),
+        LEGAL => page(req, pages.privacy(std.sys.Fs.read_text("${Place.files()}/legal.txt") ?? "", visit)),
+        LICENSES => page(req, pages.licenses(Guild.person("Fire_Burns_Cold"), std.sys.Fs.read_text("${Place.files()}/license.txt") ?? "", visit)),
+        MANAGE => web.http.see_other(if staff { "/manage/events" } else { "/manage/access" }),
+        ACCESS => if visit.manages() { page(req, pages.access(Guild.holders(), visit)) } else { page(req, pages.closed("Manage", visit)) },
+        MANAGE_EVENTS => if staff { page(req, pages.manage_events(Plans.all(), visit)) } else { page(req, pages.closed("Manage", visit)) },
+        NEW => if staff { page(req, pages.edit(look.Plan {}, example(visit), visit)) } else { page(req, pages.closed("Manage", visit)) },
+        EDIT => match Plans.one(first) {
+            .Some(plan) if staff => page(req, pages.edit(plan, example(visit), visit)),
+            _ => page(req, pages.closed("Manage", visit)),
+        },
+        SAVE => if staff && web.http.check_csrf(req) { save(std.text.from_utf8_lossy(req.body_bytes())) } else { http.Response.status(403) },
+        ROLL => if staff && web.http.check_csrf(req) { roll(web.Form.from_urlencoded(std.text.from_utf8_lossy(req.body_bytes()))) } else { http.Response.status(403) },
+        SIGN_IN => Door.sign_in(here(web.query(query, "to") ?? "/")),
+        SIGN_OUT => Door.sign_out(here(web.query(query, "to") ?? "/")),
+        _ => http.Response.status(404),
+    }
+}
+
+priv fn seen(slug: str, visit: pages.Visit) -> Option<look.Plan> needs { Plans } {
+    let .Some(plan) = Plans.one(slug) else { return .None }
+    if visit.sees(plan) { .Some(plan) } else { .None }
+}
+
+priv fn first_live(all: Vec<look.Plan>, visit: pages.Visit) -> Option<pages.Event> needs { Guild } {
+    for plan in all { if plan.published && plan.stage(visit.now) is .Live { return .Some(Guild.event(plan, visit.name())) } }
     .None
 }
 
-priv fn one(slug: str, visit: pages.Visit) -> Option<pages.Event> needs { Guild, Plans } {
-    for e in events() { if e.plan.slug == slug && (e.plan.published || visit.staff) { return .Some(e.clone()) } }
-    .None
+priv fn front(visit: pages.Visit) -> pages.Front needs { Guild, Plans } {
+    pages.Front { now: first_live([plan.clone() for plan in Plans.all() if visit.sees(plan)], visit), online: Guild.online(), masters: Guild.leaders("branchmaster"), novices: Guild.leaders("branch_novice") }
 }
 
-priv fn example() -> Vec<live.Row> needs { Guild, Plans } {
-    for e in events() { if e.standings.rows.len() > 2 { return e.standings.rows.slice(0, 3) } }
+priv fn example(visit: pages.Visit) -> Vec<live.Row> needs { Guild, Plans } {
+    for plan in Plans.all() {
+        let e = Guild.event(plan, visit.name())
+        if e.standings.rows.len() > 2 { return e.standings.rows.slice(0, 3) }
+    }
     []
+}
+
+priv fn pools(e: pages.Event) -> Vec<pages.Pool> {
+    let scores = [(r.who.clone(), r.value) for r in e.standings.rows]
+    [pages.Pool { raffle: r.clone(), tickets: e.plan.pool(r, next_place(r), scores) } for r in e.plan.raffles]
+}
+
+priv fn next_place(r: look.Raffle) -> u32 {
+    for place in 0..r.places {
+        let taken = false
+        for w in r.won { if w.place == place { taken = true } }
+        if !taken { return place }
+    }
+    r.places
+}
+
+priv fn draw_page(req: http.Request, slug: str, key: str, visit: pages.Visit) -> http.Response needs { Guild, Plans } {
+    let .Some(plan) = seen(slug, visit) else { return page(req, pages.closed("Events", visit)) }
+    if plan.raffles.is_empty() || (plan.quiet && !visit.may("events")) { return web.http.see_other("/events/$slug") }
+    let e = Guild.event(plan, visit.name())
+    let all = pools(e)
+    let at: u64 = 0
+    for i in 0..all.len() { if all[i].raffle.key == key { at = i } }
+    let running: Option<look.Won> = .None
+    for w in all[at].raffle.won { if w.at + look.SHOW > visit.now { running = .Some(w.clone()) } }
+    page(req, pages.stage_page(e, all, at, running, [], visit))
+}
+
+priv fn roll(form: web.Form) -> http.Response needs { Guild, Plans, http.SseHub, std.sys.Clock, std.sys.Random } {
+    let slug = form.get("slug") ?? ""
+    let key = form.get("raffle") ?? ""
+    let place = std.num.parse_u32(form.get("place") ?? "") ?? 9999
+    let .Some(plan) = Plans.one(slug) else { return http.Response.status(404) }
+    if "${plan.revision}" != (form.get("revision") ?? "") { return http.Response.text(409, "Somebody else changed this event. Go back, load the page again and draw then.") }
+    let e = Guild.event(plan, "")
+    let scores = [(r.who.clone(), r.value) for r in e.standings.rows]
+    for i in 0..plan.raffles.len() {
+        let r = plan.raffles[i].clone()
+        if r.key != key || place >= r.places { continue }
+        if r.from != 0 { return http.Response.text(422, "This raffle counts tickets between two dates. That needs the backend, so draw it on the old site.") }
+        let pool = plan.pool(r, place, scores)
+        let bytes = std.sys.Random.bytes(8) catch { std.os.Errno { .. } => return http.Response.text(500, "No random numbers right now. Nothing was drawn.") }
+        let luck: u64 = 0
+        for b in bytes { luck = (luck << 8) | b.to_u64() }
+        let .Some(won) = look.draw(pool, luck) else { return http.Response.text(422, "Nobody has a ticket for this raffle.") }
+        let of: u32 = 0
+        for t in pool { of += t.tickets }
+        plan.raffles[i].won = [w.clone() for w in r.won if w.place != place]
+        plan.raffles[i].won.push(look.Won { place, name: won.name.clone(), tickets: won.tickets, of, at: clock() })
+        return match Plans.save(plan) {
+            .Done(_) => { tell(slug, "draw", key); web.http.see_other("/events/$slug/raffle?raffle=$key") }
+            .Changed => http.Response.text(409, "Somebody else changed this event. Nothing was drawn."),
+            .Missing => http.Response.status(404),
+            .Failed => http.Response.text(500, "The winner could not be saved. Nothing was drawn."),
+        }
+    }
+    http.Response.status(404)
 }
 
 priv fn save(body: str) -> http.Response needs { Plans } {
@@ -143,15 +246,13 @@ priv fn save(body: str) -> http.Response needs { Plans } {
     let plan = std.json.decode<look.Plan>(form.get("plan") ?? "") catch { std.json.Bad { .. } => return http.Response.text(400, "That event could not be read.") }
     let faults = plan.faults()
     if !faults.is_empty() { return http.Response.text(422, faults[0].clone()) }
-    let all = Plans.all()
-    if !known(plan.slug, all) { plan.slug = slug_of(plan.name, all) }
-    plan.published = (form.get("publish") ?? "no") == "yes"
-    Plans.save(plan) catch { std.sys.IoError { .. } => return http.Response.text(500, "The event could not be saved. Nothing was changed.") }
-    web.http.see_other("/events/${plan.slug}")
-}
-
-priv fn front(now: i64) -> pages.Front needs { Guild, Plans } {
-    pages.Front { now: first_live(events(), now), online: Guild.online(), masters: Guild.leaders("branchmaster"), novices: Guild.leaders("branch_novice") }
+    match form.get("publish") ?? "" { "yes" => plan.published = true, "no" => plan.published = false, _ => {} }
+    match Plans.save(plan) {
+        .Done(saved) => web.http.see_other("/events/${saved.slug}"),
+        .Changed => http.Response.text(409, "Somebody else changed this event while you were editing. Open it again in a new tab and copy your changes over."),
+        .Missing => http.Response.text(404, "That event no longer exists."),
+        .Failed => http.Response.text(500, "The event could not be saved. Nothing was changed."),
+    }
 }
 
 priv fn player_page(req: http.Request, name: str, visit: pages.Visit) -> http.Response needs { Guild } {
@@ -169,6 +270,8 @@ priv fn forever(move answer: http.Response) -> http.Response { answer.with_heade
 
 priv fn picture(pic: art.Pic) -> http.Response { forever(http.Response.bytes(200, pic.png()).with_content_type("image/png")) }
 
+priv fn day(move answer: http.Response) -> http.Response { answer.with_header("Cache-Control", "public, max-age=86400") }
+
 priv fn people(name: str) -> http.Response needs { Crowd } {
     if name == "${Crowd.key()}.png" { return forever(http.Response.bytes(200, Crowd.sheet()).with_content_type("image/png")) }
     if name == "${Crowd.key()}.css" { return forever(http.Response.text(200, Crowd.places()).with_content_type("text/css; charset=utf-8")) }
@@ -179,18 +282,18 @@ priv fn file(req: http.Request, path: str) -> http.Response needs { std.sys.Fs }
 
 priv fn thing(req: http.Request, name: str) -> http.Response needs { Place, std.sys.Fs } {
     match name {
-        "rule.png" => picture(art.rule()),
-        "grove.png" => picture(art.grove()),
-        "card.png" => picture(art.card(false)),
-        "ring.png" => picture(art.card(true)),
-        "stump-1.png" => picture(art.stump(22)),
-        "stump-2.png" => picture(art.stump(15)),
-        "stump-3.png" => picture(art.stump(10)),
+        "rule.png" => day(picture(art.rule())),
+        "grove.png" => day(picture(art.grove())),
+        "frame.png" => day(picture(art.card(false))),
+        "frame-edge.png" => day(picture(art.card(true))),
+        "stump-1.png" => day(picture(art.stump(22))),
+        "stump-2.png" => day(picture(art.stump(15))),
+        "stump-3.png" => day(picture(art.stump(10))),
         _ if name.starts_with("honour_") => match art.medal(name.replace("honour_", "").replace(".png", "")) {
-            .Some(pic) => picture(pic),
+            .Some(pic) => day(picture(pic)),
             .None => http.Response.status(404),
         },
-        _ if web.http.is_safe_asset_name(name) => file(req, "${Place.files()}/things/$name"),
+        _ if web.http.is_safe_asset_name(name) => day(file(req, "${Place.files()}/things/$name")),
         _ => http.Response.status(404),
     }
 }
@@ -218,9 +321,10 @@ pub fn main() -> u8 fails { std.sys.IoError, http.RouteConflict, std.Malformed, 
         if args.pack { return pack(args.files) }
         let snapshot = std.json.decode<Snapshot>(std.sys.Fs.read_text("${args.guild}/site.json")?)?
         let port = args.port
-        let crowd = gather(everybody(snapshot), "${args.guild}/skins")
+        let crowd = gather(everybody(snapshot, read_all("${args.guild}/plans")), "${args.guild}/skins")
         provide {
-            Place.At(args.files.clone(), args.guild.clone(), args.stamp.clone(), args.staff), Guild.File(move snapshot), Plans.Folder("${args.guild}/plans"), Crowd.Drawn(crowd.key.clone(), crowd.sheet.clone(), crowd.places.clone()), Skies.Kept, Site, http.SseHub.Memory(.{}),
+            Place.At(args.files.clone(), args.stamp.clone(), args.demo), Guild.File(move snapshot), Plans.Folder("${args.guild}/plans"), Door.Local(args.acting.clone()),
+            Crowd.Drawn(crowd.key.clone(), crowd.sheet.clone(), crowd.places.clone()), Skies.Kept, Site, http.SseHub.Memory(.{}),
             Raiding, http.WorkerLane.None, http.PipeLane.None,
         } {
             let (srv, handle) = http.BoundServer.bind(.{ addr: http.LOOPBACK, port, tick_ms: .Some(7000) })?

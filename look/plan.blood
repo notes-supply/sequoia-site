@@ -1,28 +1,57 @@
 namespace look
 
-pub struct Raid { pub name: str, pub key: str, pub colour: str }
+pub struct Raid { pub name: str, pub key: str }
 pub const RAIDS: [Raid; 5] = [
-    Raid { name: "Nexus of Light", key: "nol", colour: "#e0b23a" },
-    Raid { name: "The Wartorn Palace", key: "twp", colour: "#dd5f55" },
-    Raid { name: "The Nameless Anomaly", key: "tna", colour: "#a276f0" },
-    Raid { name: "The Canyon Colossus", key: "tcc", colour: "#35b3af" },
-    Raid { name: "Nest of the Grootslangs", key: "notg", colour: "#52b56d" },
+    Raid { name: "Nexus of Light", key: "nol" }, Raid { name: "The Wartorn Palace", key: "twp" }, Raid { name: "The Nameless Anomaly", key: "tna" },
+    Raid { name: "The Canyon Colossus", key: "tcc" }, Raid { name: "Nest of the Grootslangs", key: "notg" },
 ]
 
-pub struct Item { pub name: str, pub art: str }
-pub const ITEMS: [Item; 14] = [
-    Item { name: "LE", art: "le.svg" }, Item { name: "Extra payout", art: "le.svg" }, Item { name: "Bronze NoL badge", art: "nol_bronze.png" },
-    Item { name: "Silver NoL badge", art: "nol_silver.png" }, Item { name: "Gold NoL badge", art: "nol_gold.png" }, Item { name: "TCC badge", art: "tcc.png" },
-    Item { name: "Bronze WTP badge", art: "wtp_bronze.png" }, Item { name: "Silver WTP badge", art: "wtp_silver.png" }, Item { name: "Gold WTP badge", art: "wtp_gold.png" },
-    Item { name: "Discord role", art: "rank.svg" }, Item { name: "Custom role colour", art: "spark.svg" }, Item { name: "Raffle ticket", art: "key.svg" },
-    Item { name: "Blizzard Crates", art: "crate.svg" }, Item { name: "Silverbull Share", art: "credit.svg" },
+pub struct Item { pub key: str, pub name: str, pub art: str }
+pub const ITEMS: [Item; 18] = [
+    Item { key: "other", name: "Something else", art: "scroll.svg" }, Item { key: "le", name: "LE", art: "le.svg" }, Item { key: "leaf", name: "Leaf", art: "leaf.svg" },
+    Item { key: "payout", name: "Extra payout", art: "le.svg" }, Item { key: "nol_bronze", name: "Bronze NoL badge", art: "nol_bronze.png" },
+    Item { key: "nol_silver", name: "Silver NoL badge", art: "nol_silver.png" }, Item { key: "nol_gold", name: "Gold NoL badge", art: "nol_gold.png" },
+    Item { key: "tcc", name: "TCC badge", art: "tcc.png" }, Item { key: "wtp_bronze", name: "Bronze WTP badge", art: "wtp_bronze.png" },
+    Item { key: "wtp_silver", name: "Silver WTP badge", art: "wtp_silver.png" }, Item { key: "wtp_gold", name: "Gold WTP badge", art: "wtp_gold.png" },
+    Item { key: "role", name: "Discord role", art: "rank.svg" }, Item { key: "colour", name: "Custom role colour", art: "spark.svg" }, Item { key: "ticket", name: "Raffle ticket", art: "key.svg" },
+    Item { key: "crate", name: "Crates", art: "crate.svg" }, Item { key: "credit", name: "Store credit", art: "credit.svg" }, Item { key: "pet", name: "Pet", art: "pet.svg" }, Item { key: "party", name: "Party item", art: "cracker.svg" },
 ]
+pub fn item(key: str) -> Item {
+    for i in ITEMS { if i.key == key { return Item { key: i.key.clone(), name: i.name.clone(), art: i.art.clone() } } }
+    item("other")
+}
+
+@derive(Eq, Show, Default, web.Wire, std.Json)
+pub struct Gift { pub from: str = "", pub what: str = "" }
+
+@derive(Eq, Show, Default, web.Wire, std.Json)
+pub struct Build { pub role: str = "", pub what: str = "" }
+
+@derive(Eq, Show, Default, web.Wire, std.Json)
+pub struct Won { pub place: u32 = 0, pub name: str = "", pub tickets: u32 = 0, pub of: u32 = 0, pub at: i64 = 0 }
+
+@derive(Eq, Show, Default, web.Wire, std.Json)
+pub struct Raffle {
+    pub key: str = ""
+    pub prize: str = ""
+    pub item: str = "other"
+    pub places: u32 = 1
+    pub per: u32 = 1
+    pub least: u32 = 0
+    pub from: i64 = 0
+    pub to: i64 = 0
+    pub ranks: Vec<str> = []
+    pub won: Vec<Won> = []
+}
 
 @derive(Eq, Show, Default, web.Wire, std.Json)
 pub struct Plan {
     pub slug: str = ""
+    pub revision: u32 = 0
     pub name: str = ""
+    pub line: str = ""
     pub about: str = ""
+    pub public: bool = false
     pub counts: str = "raids"
     pub starts: i64 = 0
     pub ends: i64 = 0
@@ -37,6 +66,48 @@ pub struct Plan {
     pub guest: str = "none"
     pub goals: Vec<Tier> = []
     pub tiers: Vec<Tier> = []
+    pub rules: Vec<str> = []
+    pub gifts: Vec<Gift> = []
+    pub note: str = ""
+    pub builds: Vec<Build> = []
+    pub raffles: Vec<Raffle> = []
+    pub once: bool = true
+    pub quiet: bool = false
+}
+
+pub const SHOW: i64 = 12
+
+pub struct Ticket { pub name: str, pub tickets: u32 }
+
+pub fn Plan.winners(p: Plan) -> Vec<str> {
+    let out: Vec<str> = []
+    for r in p.raffles { for w in r.won { out.push(w.name.clone()) } }
+    out
+}
+
+pub fn Plan.pool(p: Plan, r: Raffle, place: u32, scores: Vec<(Person, u32)>) -> Vec<Ticket> {
+    if r.from != 0 { return [] }
+    let gone = if p.once { p.winners() } else { [w.name.clone() for w in r.won] }
+    for w in r.won { if w.place == place { gone = [name.clone() for name in gone if name != w.name] } }
+    let out: Vec<Ticket> = []
+    for (who, value) in scores {
+        let tickets = value / std.num.max(1, r.per)
+        if tickets == 0 || value < r.least || gone.contains(who.name) || !(r.ranks.is_empty() || r.ranks.contains(who.rank)) { continue }
+        out.push(Ticket { name: who.name.clone(), tickets })
+    }
+    out
+}
+
+pub fn draw(pool: Vec<Ticket>, luck: u64) -> Option<Ticket> {
+    let all: u64 = 0
+    for t in pool { all += t.tickets.to_u64() }
+    if all == 0 { return .None }
+    let at = luck % all
+    for t in pool {
+        if at < t.tickets.to_u64() { return .Some(Ticket { name: t.name.clone(), tickets: t.tickets }) }
+        at -= t.tickets.to_u64()
+    }
+    .None
 }
 
 @derive(Copy, Eq)
@@ -80,9 +151,17 @@ pub fn Plan.faults(p: Plan) -> Vec<str> {
         }
         for tier in tiers {
             let empty = tier.rewards.is_empty()
-            for reward in tier.rewards { if reward.what.trim().is_empty() || reward.what.len() > 60 { empty = true } }
+            for reward in tier.rewards {
+                if reward.what.trim().is_empty() || reward.what.len() > 80 { empty = true }
+                if reward.count == 0 { out.push("The $whose reward at ${grouped(tier.at)} needs a number."); return out }
+            }
             if empty { out.push("The $whose reward at ${grouped(tier.at)} needs a name."); break }
         }
+    }
+    for r in p.raffles {
+        if r.prize.trim().is_empty() { out.push("Every raffle needs a prize."); break }
+        if r.places == 0 || r.places > 50 { out.push("${r.prize} needs 1 to 50 winners."); break }
+        if r.per == 0 { out.push("${r.prize} needs a number for its tickets."); break }
     }
     out
 }

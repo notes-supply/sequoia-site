@@ -33,11 +33,15 @@ priv fn listen(s: Count, mut sub: web.Subs<News>) {
 
 priv fn on(mut s: Count, move news: News, mut c: web.Cmds<News>) {
     if news is .Raid(names) {
-        if names.is_empty() || !s.party.is_empty() { return }
+        if names.is_empty() { return }
+        if !s.party.is_empty() { s.land(mut c) }
         s.party = names.split(",")
         if !s.still { return }
     }
-    if s.party.is_empty() { return }
+    if !s.party.is_empty() { s.land(mut c) }
+}
+
+priv fn Count.land(mut s: Count, mut c: web.Cmds<News>) {
     c.broadcast(PARTY, std.text.join(s.party, ","))
     s.before = s.tally.raids
     s.tally.raids += 1
@@ -57,15 +61,20 @@ pub fn tally<M: Storable>(s: Count, mut v: web.View<M>) {
     }
     if t.goal == 0 { return }
     let part = along(t)
-    v.div(class: "beam", role: "meter", label: "Raids together") { v =>
+    v.div(class: "beam", role: "meter", label: t.unit) { v =>
         v.attr("style", "--at:${part}%")
-        v.attr("aria-valuenow", "${t.raids}")
+        v.attr("aria-valuenow", "${std.num.min(t.raids, t.goal)}")
+        v.attr("aria-valuetext", "${look.grouped(t.raids)} of ${look.grouped(t.goal)} ${t.unit}")
         v.attr("aria-valuemax", "${t.goal}")
         v.el("i", class: "lit") { _ => }
         if t.tiers.len() > 1 { for i in 0..t.tiers.len() { goal_post(t.tiers[i], t.raids, (i + 1).to_f32() * 100.0 / t.tiers.len().to_f32(), mut v) } }
         if !s.party.is_empty() { arrival(s, mut v) }
         if s.hits > 0 { strike(s.hits, mut v) }
     }
+    if t.tiers.len() > 1 { v.ul(class: "marks") { v => for tier in t.tiers { v.li(class: if t.raids >= tier.at { "got" } else { "" }) { v =>
+        v.cls_text("b", "value", look.grouped(tier.at))
+        v.span { v => for reward in tier.rewards { v.text(reward.said()) } }
+    } } } }
     if t.tiers.len() == 1 { v.p(class: "prize") { v => for reward in t.tiers[0].rewards { v.span { v => v.text(reward.said()) } } } }
 }
 

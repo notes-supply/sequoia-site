@@ -16,17 +16,17 @@ pub fn rule() -> Pic {
 }
 
 pub fn card(ring: bool) -> Pic {
-    let pic = Pic.new(244, 244)
+    let pic = Pic.new(244, 292)
     for y in 0..pic.h {
         for x in 0..pic.w {
-            if stepped(x, y, pic.w, 0) && !(ring && stepped(x, y, pic.w, 2)) { pic.dot(x, y, GOLD) }
+            if stepped(x, y, pic, 0) && !(ring && stepped(x, y, pic, 2)) { pic.dot(x, y, GOLD) }
         }
     }
     pic
 }
 
-priv fn stepped(x: i32, y: i32, n: i32, edge: i32) -> bool {
-    let (i, j) = (std.num.min(x, n - 1 - x) - edge, std.num.min(y, n - 1 - y) - edge)
+priv fn stepped(x: i32, y: i32, p: Pic, edge: i32) -> bool {
+    let (i, j) = (std.num.min(x, p.w - 1 - x) - edge, std.num.min(y, p.h - 1 - y) - edge)
     i >= 0 && j >= 0 && i / 3 + j / 3 > 1
 }
 

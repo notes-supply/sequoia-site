@@ -1,0 +1,15 @@
+namespace server
+
+pub service Door {
+    fn viewer(cookies: str) -> Option<pages.Viewer>
+    fn sign_in(back: str) -> http.Response
+    fn sign_out(back: str) -> http.Response
+}
+
+pub layer Door.Local(name: str): Door needs { Guild } {
+    fn viewer(cookies: str) -> Option<pages.Viewer> { if name.is_empty() || cookies.contains("seq_away=1") { .None } else { Guild.viewer(name) } }
+    fn sign_in(back: str) -> http.Response { web.http.see_other(back).with_header("Set-Cookie", "seq_away=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax") }
+    fn sign_out(back: str) -> http.Response { web.http.see_other(back).with_header("Set-Cookie", "seq_away=1; Path=/; HttpOnly; SameSite=Lax") }
+}
+
+pub fn here(to: str) -> str { if to.starts_with("/") && !to.starts_with("//") && !to.contains("\\") && !to.contains("\n") && !to.contains("\r") { to.clone() } else { "/" } }

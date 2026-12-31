@@ -20,6 +20,7 @@ priv fn hear(mut s: Standings, move word: Word, mut _c: web.Cmds<Word>) {
     match word {
         .Raid(names) => {
             let party = names.split(",")
+            for name in party { if !s.knows(name) { s.rows.push(Row { who: look.Person { name: name.clone() } }) } }
             let places = [s.place(i) for i in 0..s.rows.len()]
             for i in 0..s.rows.len() {
                 s.rows[i].before = s.rows[i].value
@@ -29,6 +30,11 @@ priv fn hear(mut s: Standings, move word: Word, mut _c: web.Cmds<Word>) {
             s.total += 1
         }
     }
+}
+
+priv fn Standings.knows(s: Standings, name: str) -> bool {
+    for r in s.rows { if r.who.name == name { return true } }
+    false
 }
 
 pub fn Standings.place(s: Standings, of: u64) -> u64 {
@@ -100,13 +106,13 @@ priv fn Standings.most(s: Standings) -> u32 {
 
 priv fn about<M: Storable>(r: Row, s: Standings, mut v: web.View<M>) {
     let le: u32 = 0
-    for tier in s.tiers { for reward in tier.rewards { if r.value >= tier.at && reward.what == "LE" { le += reward.count } } }
+    for tier in s.tiers { for reward in tier.rewards { if r.value >= tier.at && reward.item == "le" { le += reward.count } } }
     look.tip(r.who.name, { v =>
         v.p(class: "main") { v => v.text(if s.unit == "raids" { "In ${look.share(r.value, s.total)} of all raids" } else { "${look.share(r.value, s.total)} of all ${s.unit}" }) }
         if le > 0 { v.p { v => v.text("$le LE") } }
         for tier in s.tiers {
             for reward in tier.rewards {
-                if r.value < tier.at || reward.what == "LE" { continue }
+                if r.value < tier.at || reward.item == "le" { continue }
                 v.p { v => v.text(reward.said()) }
             }
         }

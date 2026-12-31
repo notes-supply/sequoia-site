@@ -113,9 +113,9 @@ priv fn together(b: Board, mut v: web.View<()>) {
     v.dl(class: "facts") { v =>
         fact(look.Fact { name: "Together", value: "${look.grouped(b.total)}" }, mut v)
         fact(look.Fact { name: "Members", value: "${b.players}" }, mut v)
-        fact(look.Fact { name: "Best day", value: look.grouped(most) }, mut v)
+        if b.days.len() > 1 { fact(look.Fact { name: "Best day", value: look.grouped(most) }, mut v) }
     }
-    chart(b.days, b.unit, mut v)
+    if b.days.len() > 1 { chart(b.days, b.unit, mut v) }
     if b.what == "raids" { kinds(b, mut v) }
 }
 
@@ -208,7 +208,7 @@ pub fn player(p: Profile, all: Vec<Holder>, catalog: look.Catalog, visit: Visit)
                         v.ul(class: "trades") { v => for i in 0..p.professions.len() { trade(PROFESSIONS[i], p.professions[i], mut v) } }
                     }
                 }
-                v.section { v => year(p.year, mut v) }
+                v.section { v => year(p.year, p.since, mut v) }
             }
         }
         foot(visit, mut v)
@@ -252,32 +252,28 @@ priv fn by_kind(raids: Vec<u32>, mut v: web.View<()>) {
     }
 }
 
-priv const SINCE: u64 = 63
-priv const MONTHS: [(u64, str); 10] = [(63, "March"), (94, "April"), (124, "May"), (155, "June"), (185, "July"), (216, "August"), (247, "September"), (277, "October"), (308, "November"), (338, "December")]
-
-priv fn day_name(day: u64) -> str {
-    let at: u64 = 0
-    for i in 0..MONTHS.len() { if day >= MONTHS[i].0 { at = i } }
-    "${day - MONTHS[at].0 + 1} ${MONTHS[at].1}"
-}
-
-priv fn year(days: Vec<u32>, mut v: web.View<()>) {
-    let (sum, best, on) = (0u32, 0u32, SINCE)
-    for i in SINCE..days.len() {
+priv fn year(days: Vec<u32>, since: str, mut v: web.View<()>) {
+    let first: Option<std.time.Date> = try { std.time.parse_date(since)? }
+    let .Some(start) = first else { return }
+    let (sum, best, on) = (0u32, 0u32, 0u64)
+    for i in 0..days.len() {
         sum += days[i]
         if days[i] > best { best = days[i]; on = i }
     }
-    v.h2 { v => v.text("${look.grouped(sum)} raids since March") }
+    v.h2 { v => v.text("${look.grouped(sum)} raids since ${std.time.month_long(start.month)}") }
     v.div(class: "year") { v =>
-        for (start, name) in MONTHS { v.cls("span", "month") { v => v.attr("style", "grid-column:${(start - SINCE + 6) / 7 + 1}"); v.text(name[0..3]) } }
-        for i in SINCE..days.len() {
+        for i in 0..days.len() {
+            let day = std.time.add_days(start, i.to_i64())
+            if i == 0 || day.day.to_i64() == 1 { v.cls("span", "month") { v => v.attr("style", "grid-column:${(i + 6) / 7 + 1}"); v.text(std.time.month_short(day.month)) } }
             let n = days[i]
             let class = "heat-${if n == 0 { 0 } else { 1 + n * 3 / std.num.max(best, 1) }}"
             v.el("i", class: class) { v =>
-                v.attr("style", "grid-column:${(i - SINCE) / 7 + 1};grid-row:${(i - SINCE) % 7 + 2}")
-                look.tip(day_name(i), { v => v.p { v => v.text(if n == 1 { "1 raid" } else { "$n raids" }) } }, mut v)
+                v.attr("style", "grid-column:${i / 7 + 1};grid-row:${i % 7 + 2}")
+                look.tip(day_name(day), { v => v.p { v => v.text(if n == 1 { "1 raid" } else { "$n raids" }) } }, mut v)
             }
         }
     }
-    if best > 0 { v.p(class: "soft") { v => v.text("Best day: ${day_name(on)}, $best raids") } }
+    if best > 0 { v.p(class: "soft") { v => v.text("Best day: ${day_name(std.time.add_days(start, on.to_i64()))}, $best raids") } }
 }
+
+priv fn day_name(day: std.time.Date) -> str { "${day.day.to_i64()} ${std.time.month_long(day.month)}" }
