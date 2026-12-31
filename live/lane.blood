@@ -1,0 +1,123 @@
+namespace live
+
+priv const CARD: f32 = 266.0
+priv const WIDEST: u64 = 3840
+priv const CRUISE: f32 = 42.0
+priv const SLOP: f32 = 6.0
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Lane { pub people: Vec<look.Leader> = [], pub back: bool = false }
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Drift {
+    pub lane: Lane = Lane {}
+    pub offset: f32 = 0.0
+    pub last: f32 = 0.0
+    pub speed: f32 = 0.0
+    pub held: bool = false
+    pub moved: bool = false
+    pub near: bool = false
+    pub away: bool = false
+    pub from: f32 = 0.0
+    pub grabbed: f32 = 0.0
+}
+
+@derive(Copy)
+pub enum Hand {
+    Down(web.PointerEvent)
+    Move(web.PointerEvent)
+    Up
+    Near(bool)
+    Seen(bool)
+}
+
+pub fn lane_app() -> web.App<Drift, Hand, Lane> { web.App.from("lane", place, draw_lane, handle).listen(watch).tick(glide) }
+
+priv fn place(move lane: Lane) -> Drift { Drift { lane: move lane } }
+priv fn watch(_s: Drift, mut sub: web.Subs<Hand>) { sub.intersect("seen", .Root) { e => .Seen(e.visible) } }
+priv fn Lane.length(l: Lane) -> f32 { l.people.len().to_f32() * CARD }
+
+priv fn handle(mut s: Drift, move hand: Hand, mut c: web.Cmds<Hand>) {
+    match hand {
+        .Down(e) => {
+            if e.button != 0 { c.skip_draw(); return }
+            s.held = true
+            s.moved = false
+            s.from = e.x
+            s.grabbed = s.offset
+        }
+        .Move(e) => {
+            if s.held {
+                if !s.moved && std.f32.abs(e.x - s.from) > SLOP {
+                    s.moved = true
+                    c.set_pointer_capture(.Select(".hold"), e.pointer_id)
+                    return
+                }
+                if s.moved { s.offset = s.grabbed - (e.x - s.from) }
+            }
+            c.skip_draw()
+        }
+        .Up => { s.held = false; s.moved = false }
+        .Near(yes) => { s.near = yes; c.skip_draw() }
+        .Seen(yes) => { s.away = !yes; c.skip_draw() }
+    }
+}
+
+priv fn glide(mut s: Drift, dt: f32, mut f: web.Frame) -> bool {
+    if s.lane.people.is_empty() || s.away { return false }
+    if s.moved {
+        s.speed += ((s.offset - s.last) / std.num.max(dt, 0.001) - s.speed) * 0.35
+    } else {
+        let way: f32 = if s.lane.back { -1.0 } else { 1.0 }
+        let cruise = if f.reduced_motion() { 0.0 } else { way * CRUISE * (if s.near { 0.3 } else { 1.0 }) }
+        s.speed += (cruise - s.speed) * (1.0 - std.f32.exp(-dt * 2.6))
+        s.offset += s.speed * dt
+    }
+    s.last = s.offset
+    let length = s.lane.length()
+    let shown = s.offset - std.f32.floor(s.offset / length) * length
+    f.set(web.Cell.named("shift"), -shown)
+    true
+}
+
+priv fn draw_lane(s: Drift, mut v: web.View<Hand>) {
+    v.div(class: if s.moved { "hold dragging" } else { "hold" }) { v =>
+        v.on(web.POINTER_DOWN) { e => .Some(.Down(e)) }
+        v.on(web.POINTER_MOVE) { e => .Some(.Move(e)) }
+        v.on(web.POINTER_UP) { _ => .Some(.Up) }
+        v.on(web.POINTER_CANCEL) { _ => .Some(.Up) }
+        v.on(web.POINTER_ENTER) { _ => .Some(.Near(true)) }
+        v.on(web.POINTER_LEAVE) { _ => .Some(.Near(false)) }
+        v.div(class: "track") { v =>
+            v.bind_cell(.X(.Px), web.Cell.named("shift"))
+            for copy in 0..WIDEST / std.num.max(s.lane.length().to_u64(), 1) + 2 {
+                v.ul { v =>
+                    if copy > 0 { v.attr("aria-hidden", "true") }
+                    for one in s.lane.people { v.li { v => card(one, copy == 0, mut v) } }
+                }
+            }
+        }
+    }
+}
+
+priv fn card(l: look.Leader, first: bool, mut v: web.View<Hand>) {
+    v.link("/stats/player/${l.who.name}", class: "leader") { v =>
+        if !first { v.attr("tabindex", "-1") }
+        v.attr("draggable", "false")
+        v.attr("style", "--rank:${art.Colour.parse(l.who.colour).ink().css()}")
+        if l.online { v.el("i", class: "online") { v => v.attr("title", "Online now") } }
+        v.div(class: "lift") { v =>
+            look.standing(l.who.name, mut v)
+            v.cls_text("b", "call", l.who.name)
+            v.cls("span", "titles") { v => look.rank(l.who, mut v) }
+        }
+        v.dl { v =>
+            for fact in l.facts {
+                v.div { v =>
+                    v.dt { v => v.text(fact.name) }
+                    v.dd { v => v.text(fact.value) }
+                }
+            }
+        }
+    }
+}

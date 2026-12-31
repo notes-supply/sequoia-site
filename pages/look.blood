@@ -1,127 +1,88 @@
 namespace pages
 
-pub struct Visit { pub path: str, pub who: Option<Person>, pub stamp: str }
-
-priv struct Door { name: str, href: str, icon: str }
-priv const ROOMS: [Door; 3] = [
-    Door { name: "Events", href: "/events", icon: "" },
-    Door { name: "Stats", href: "/stats", icon: "" },
-    Door { name: "Guild", href: "/guild", icon: "" },
-]
+priv struct Door { name: str, href: str }
+priv const ROOMS: [Door; 3] = [Door { name: "Events", href: "/events" }, Door { name: "Stats", href: "/stats" }, Door { name: "Guild", href: "/guild" }]
 priv const DOORS: [Door; 3] = [
-    Door { name: "Map", href: "https://map.seqwawa.com", icon: "map" },
-    Door { name: "Leaf", href: "https://leaf.seqwawa.com", icon: "leaf" },
-    Door { name: "Discord", href: "https://discord.gg/seq", icon: "discord" },
+    Door { name: "Map", href: "https://map.seqwawa.com" }, Door { name: "Leaf", href: "https://leaf.seqwawa.com" },
+    Door { name: "Discord", href: "https://discord.gg/seq" },
 ]
 
-pub fn head(title: view str, line: view str, visit: Visit) -> web.Head {
+pub fn head(title: view str, line: view str, moving: bool, visit: Visit) -> web.Head {
     web.Head {
-        title,
-        description: line,
-        color_scheme: "dark",
-        theme_color: "#0c0e17",
+        title, description: line, color_scheme: "dark", theme_color: "#0c0e17",
         styles: ["/assets/site.css?${visit.stamp}"],
         preload_fonts: ["/assets/minecraft.woff2"],
         icons: web.Icons { png32: "/things/leaf.svg" },
+        more: if moving { [web.Head.Tag.script("/assets/blood-boot-prod.min.js", true)] } else { [] },
     }
-}
-
-pub fn alive(move plain: web.Head) -> web.Head {
-    plain.more.push(web.Head.Tag.script("/assets/blood-canvas2d.min.js", true))
-    plain.more.push(web.Head.Tag.script("/assets/blood-boot-prod.min.js", true))
-    plain
 }
 
 pub fn top(visit: Visit, mut v: web.View<()>) {
     v.header(class: "top") { v =>
-        v.link("/", class: "brand") { v => v.text("Sequoia") }
-        v.nav(label: "Pages") { v => for room in ROOMS { door(room, visit.path.starts_with(room.href), mut v) } }
-        v.nav(class: "doors", label: "Elsewhere") { v =>
-            for place in DOORS { door(place, false, mut v) }
-            if visit.who is .Some(who) {
-                v.link("/stats/player/${who.name}", class: "door", label: who.name) { v =>
-                    face(who.name, mut v)
-                    v.cls_text("span", "name", who.name)
+        v.div { v =>
+            v.link("/", class: "brand") { v => v.text("Sequoia") }
+            v.nav { v =>
+                for room in ROOMS {
+                    v.link(room.href) { v =>
+                        if visit.path.starts_with(room.href) { v.attr("aria-current", "page") }
+                        v.text(room.name)
+                    }
+                }
+                for door in DOORS { v.link(door.href, class: "door") { v => v.text(door.name) } }
+                v.link("/stats/player/${visit.who.name}", class: "me") { v =>
+                    look.face(visit.who.name, mut v)
+                    v.cls_text("span", "name", visit.who.name)
                 }
             }
         }
     }
 }
 
-priv fn door(d: Door, here: bool, mut v: web.View<()>) {
-    let class = "door ${d.icon}"
-    v.link(d.href, class: class, label: d.name) { v =>
-        if here { v.attr("aria-current", "page") }
-        if d.icon.is_empty() { v.text(d.name) } else {
-            thing("${d.icon}.svg", mut v)
-            v.cls_text("span", "name", d.name)
-        }
-    }
-}
-
-pub fn thing(file: str, mut v: web.View<()>) {
-    image("thing", "/things/$file", mut v)
-}
-
-pub fn image(class: str, src: str, mut v: web.View<()>) {
-    v.el("img", class: class) { v => v.attr("src", src); v.attr("alt", "") }
-}
-
-pub fn face(name: str, mut v: web.View<()>) { image("face", "/faces/${name}.png", mut v) }
-
-pub fn standing(name: str, turn: u64, mut v: web.View<()>) {
-    v.el("i", class: "person", role: "img", label: name) { v =>
-        v.attr("style", "background-image:url(/people/${name}.png);animation-delay:-${turn * 1370 % 5000}ms")
-    }
-}
-
-pub fn insignia(q: Quality, mut v: web.View<()>) {
-    let title = "${q.title()} insignia"
-    v.el("img", class: "insignia", title: title) { v =>
-        v.attr("src", "/things/insignia_${q.word()}.png")
-        v.attr("alt", title)
-    }
-}
-
-pub fn named(who: Person, mut v: web.View<()>) {
-    v.link("/stats/player/${who.name}", class: "who") { v =>
-        v.cls_text("span", "call", who.name)
-        v.cls("span", "rank") { v =>
-            v.attr("style", "color:${who.colour.css()}")
-            v.text(who.rank)
-        }
-        if who.insignia is .Some(q) { insignia(q, mut v) }
-    }
-}
-
-pub fn slot(file: str, count: u32, what: str, mut v: web.View<()>) {
-    v.cls("span", "slot") { v =>
-        v.attr("title", what)
-        thing(file, mut v)
-        if count > 1 { v.cls_text("b", "count", sky.grouped(count)) }
-    }
-}
-
-pub fn empty_slot(mut v: web.View<()>) { v.cls("span", "slot") { _ => } }
-
-pub fn scene(slug: str, sky: art.Sky, second: art.Colour, class: str, raids: u32, body: (mut web.View<()>) -> (), mut v: web.View<()>) {
+pub fn scene(slug: str, sky: art.Sky, second: art.Colour, class: str, body: (mut web.View<()>) -> (), mut v: web.View<()>) {
     let all = "scene $class"
+    let trees = if class.starts_with("small") || class.starts_with("open") { "glade" } else { "forest" }
     v.section(class: all) { v =>
         v.attr("style", "--top:${sky.top.css()};--low:${sky.low.css()};--one:${sky.accent.css()};--two:${second.css()}")
-        layer("stars", "/sky/$slug/stars", "?n=$raids", mut v)
-        layer("forest", if class.starts_with("small") { "/sky/$slug/glade" } else { "/sky/$slug/forest" }, "", mut v)
+        layer("stars", "/sky/$slug/stars", mut v)
+        layer("stars twinkling", "/sky/$slug/twinkling", mut v)
+        layer("forest", "/sky/$slug/$trees", mut v)
         body(mut v)
     }
 }
 
-priv fn layer(class: str, file: str, query: str, mut v: web.View<()>) {
+priv fn layer(class: str, file: str, mut v: web.View<()>) {
     v.el("picture", decorative: true) { v =>
-        for (most, size) in sky.SIZES {
+        for (most, w, _) in art.SIZES {
             v.el("source") { v =>
                 v.attr("media", "(max-width: ${most}px)")
-                v.attr("srcset", "${file}-${size.w}.png$query")
+                v.attr("srcset", "${file}-$w.png")
             }
         }
-        image("layer $class", "${file}-1280.png$query", mut v)
+        look.image("layer $class", "${file}-1280.png", mut v)
+    }
+}
+
+pub fn fact(f: look.Fact, mut v: web.View<()>) {
+    v.div { v =>
+        v.dt { v => v.text(f.name) }
+        v.dd { v => v.text(f.value) }
+    }
+}
+
+pub fn split(title: str, parts: Vec<u32>, unit: str, mut v: web.View<()>) {
+    v.div(class: "tip") { v =>
+        v.cls_text("b", "tip-title", title)
+        if parts.len() < RAIDS.len() {
+            v.p { v => v.text("${look.grouped(total(parts))} $unit") }
+        } else {
+            for i in 0..parts.len() {
+                if parts[i] == 0 { continue }
+                v.p { v =>
+                    v.attr("style", "--c:${RAIDS[i].colour}")
+                    v.span { v => v.text(RAIDS[i].name) }
+                    v.cls_text("b", "value", look.grouped(parts[i]))
+                }
+            }
+        }
     }
 }

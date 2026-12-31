@@ -19,6 +19,27 @@ priv fn between(a: u8, b: u8, amount: f32) -> u8 {
     std.f32.round(a.to_f32() + (b.to_f32() - a.to_f32()) * amount).to_u8()
 }
 
+pub fn Colour.parse(text: str) -> Colour {
+    let hex: u32 = 0
+    for c in std.bytes.of_str(text) {
+        let digit = if c >= '0' && c <= '9' { c - '0' } else if c >= 'a' && c <= 'f' { c - 'a' + 10 } else if c >= 'A' && c <= 'F' { c - 'A' + 10 } else { continue }
+        hex = ((hex & 0x0f_ffff) << 4) | digit.to_u32()
+    }
+    Colour.of(hex)
+}
+
+pub fn Colour.ink(c: Colour) -> Colour {
+    let lit = c
+    for _ in 0u32..12 {
+        if light(lit) >= 0.2 { return lit }
+        lit = lit.mix(Colour { r: 255, g: 255, b: 255 }, 0.1)
+    }
+    lit
+}
+
+priv fn light(c: Colour) -> f32 { linear(c.r) * 0.2126 + linear(c.g) * 0.7152 + linear(c.b) * 0.0722 }
+priv fn linear(channel: u8) -> f32 { std.f32.pow(channel.to_f32() / 255.0, 2.2) }
+
 pub fn Colour.css(c: Colour) -> str { "rgb(${c.r} ${c.g} ${c.b})" }
 
 pub struct Pic {

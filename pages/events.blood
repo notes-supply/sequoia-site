@@ -1,124 +1,110 @@
 namespace pages
 
 pub fn events(now: Option<Event>, past: Vec<Event>, visit: Visit) -> Vec<u8> {
-    let plain = head("Events, Sequoia", "What the guild is doing together, and what it did before.", visit)
-    web.page_bytes(if now.is_some() { alive(move plain) } else { move plain }) { v =>
+    web.page_bytes(head("Events, Sequoia", "What the guild is doing together, and what it did before.", now.is_some(), visit)) { v =>
         top(visit, mut v)
         v.main { v =>
-            if now is .Some(event) {
-                scene(event.slug, event.sky, event.second, "tall", event.tally.raids, { v =>
-                    v.div(class: "middle") { v =>
-                        v.h1 { v => v.text(event.name) }
-                        v.p { v => v.text(event.when) }
-                    }
-                    live(event, visit, mut v)
-                    v.link("/events/${event.slug}", class: "key") { v => v.text("See rewards") }
+            if now is .Some(e) {
+                scene(e.slug, e.sky, e.second, "tall", { v =>
+                    title(e, mut v)
+                    progress(e, visit, mut v)
+                    v.link("/events/${e.slug}", class: "key") { v => v.text("Rewards and standings") }
                 }, mut v)
             }
             v.section(class: "page") { v =>
                 v.h2 { v => v.text("Past events") }
-                v.div(class: "cards") { v => for event in past { card(event, mut v) } }
+                v.div(class: "cards") { v => for e in past { card(e, mut v) } }
             }
         }
     }
 }
 
 pub fn event(e: Event, visit: Visit) -> Vec<u8> {
-    let title = "${e.name}, Sequoia"
-    let plain = head(title, e.about, visit)
-    web.page_bytes(if e.live { alive(move plain) } else { move plain }) { v =>
+    let name = "${e.name}, Sequoia"
+    web.page_bytes(head(name, e.about, e.live, visit)) { v =>
         top(visit, mut v)
         v.main { v =>
-            scene(e.slug, e.sky, e.second, "tall", e.tally.raids, { v =>
-                v.div(class: "middle") { v =>
-                    v.h1 { v => v.text(e.name) }
-                    v.p { v => v.text(e.when) }
-                    v.p(class: "prose") { v => v.text(e.about) }
-                }
-                live(e, visit, mut v)
+            scene(e.slug, e.sky, e.second, "tall", { v =>
+                title(e, mut v)
+                v.p(class: "prose") { v => v.text(e.about) }
+                progress(e, visit, mut v)
             }, mut v)
             v.div(class: "page two") { v =>
-                if !e.tiers.is_empty() { v.section { v => rewards(e, mut v) } }
+                v.attr("style", "--one:${e.sky.accent.css()};--two:${e.second.css()}")
+                if !e.tiers.is_empty() { v.section { v => climb(e, visit, mut v) } }
                 v.section { v =>
                     v.h2 { v => v.text("Standings") }
-                    v.ol(class: "board") { v => for score in e.standings { standing_row(score, e, mut v) } }
+                    if e.live {
+                        let src = "/assets/live.wasm?${visit.stamp}"
+                        v.mount(live.standings_app().with(e.standings.clone()), src: src, build_id: visit.stamp, class: "standings")
+                    } else {
+                        v.div(class: "standings") { v => live.standings(e.standings, mut v) }
+                    }
                 }
             }
         }
     }
 }
 
-priv fn live(e: Event, visit: Visit, mut v: web.View<()>) {
+pub fn title(e: Event, mut v: web.View<()>) {
+    v.h1(class: "lit-name") { v => v.text(e.name) }
+    v.p(class: "when") { v => v.text(e.when) }
+}
+
+pub fn progress(e: Event, visit: Visit, mut v: web.View<()>) {
     if e.live {
-        let src = "/assets/sky.wasm?${visit.stamp}"
-        v.mount(sky.app().with(e.tally.clone()), src: src, build_id: visit.stamp, class: "live-sky")
+        let src = "/assets/live.wasm?${visit.stamp}"
+        v.mount(live.tally_app().with(e.tally.clone()), src: src, build_id: visit.stamp, class: "tally")
     } else {
-        v.div(class: "tally") { v => sky.count(e.tally, false, mut v) }
+        v.div(class: "tally") { v => live.tally(live.finished(e.tally), mut v) }
     }
 }
 
 priv fn card(e: Event, mut v: web.View<()>) {
     v.link("/events/${e.slug}", class: "card") { v =>
-        scene(e.slug, e.sky, e.second, "small", e.tally.raids, { v =>
-            v.h3 { v => v.text(e.name) }
-            v.p { v => v.text(e.when) }
+        scene(e.slug, e.sky, e.second, "small", { v =>
+            v.h3(class: "lit-name") { v => v.text(e.name) }
+            v.p(class: "when") { v => v.text(e.when) }
             v.p(class: "result") { v =>
-                if e.standings.get_view(0) is .Some(best) {
-                    face(best.who.name, mut v)
+                if e.standings.rows.get_view(0) is .Some(best) {
+                    look.face(best.who.name, mut v)
                     v.span { v => v.text(best.who.name) }
                 }
-                v.cls_text("span", "end", "${sky.grouped(e.tally.raids)} raids")
+                v.cls_text("span", "end", "${look.grouped(e.tally.raids)} ${if e.tally.unit == "war points" { "points" } else { "raids" }}")
             }
         }, mut v)
     }
 }
 
-priv fn rewards(e: Event, mut v: web.View<()>) {
-    let mine = e.tally.mine
-    v.h2 { v => v.text(if mine == 1 { "You have 1 raid" } else { "You have ${sky.grouped(mine)} raids" }) }
-    v.ol(class: "tiers") { v =>
-        let before: u32 = 0
-        for tier in e.tiers {
-            let state = if mine >= tier.at { "got" } else if mine >= before { "next" } else { "later" }
-            v.li(class: state) { v =>
-                v.div(class: "at") { v =>
-                    v.cls_text("b", "number", "${tier.at}")
-                    if state == "next" { v.cls_text("span", "soft", "${tier.at - mine} to go") }
-                    if state == "got" { v.cls_text("span", "mine", "Yours") }
-                }
-                v.ul { v =>
-                    for reward in tier.rewards {
-                        v.li { v =>
-                            slot(reward.art, reward.count, reward.what, mut v)
-                            v.span { v => v.text(reward.what) }
-                        }
-                    }
-                }
-            }
-            before = tier.at
+priv fn climb(e: Event, visit: Visit, mut v: web.View<()>) {
+    v.h2 { v => v.text("Your rewards") }
+    v.ol(class: "climb") { v =>
+        let from: u32 = 0
+        rung(from, .None, e.mine, e.tiers[0].at, visit, mut v)
+        for i in 0..e.tiers.len() {
+            let next = if i + 1 < e.tiers.len() { e.tiers[i + 1].at } else { 0 }
+            rung(e.tiers[i].at, .Some(e.tiers[i].clone()), e.mine, next, visit, mut v)
         }
     }
 }
 
-priv fn standing_row(s: Score, e: Event, mut v: web.View<()>) {
-    v.li(class: if s.you { "you" } else { "" }) { v =>
-        v.cls_text("span", "place", "${s.place}")
-        face(s.who.name, mut v)
-        named(s.who, mut v)
-        v.cls_text("b", "value", sky.grouped(s.value))
-        v.cls("span", "reached") { v =>
-            if best_reward(s.value, e.tiers) is .Some((what, file)) {
-                v.attr("title", what)
-                thing(file, mut v)
-            }
+priv fn rung(at: u32, tier: Option<look.Tier>, mine: u32, next: u32, visit: Visit, mut v: web.View<()>) {
+    let here = mine >= at && (next == 0 || mine < next)
+    let part = if mine <= at || next == 0 { 0.0 } else { std.num.min(1.0, (mine - at).to_f32() / (next - at).to_f32()) * 100.0 }
+    v.li(class: if mine >= at { "got" } else { "" }) { v =>
+        v.attr("style", "--part:${part}%;--part-n:${part / 100.0}")
+        if next > 0 { v.el("i", class: "rail") { _ => } }
+        v.el("i", class: "mark") { _ => }
+        if here { v.cls("span", "climber") { v =>
+            look.face(visit.who.name, mut v)
+            v.cls_text("b", "value", look.grouped(mine))
+        } }
+        v.cls_text("b", "at", if at == 0 { "" } else { look.grouped(at) })
+        if tier is .Some(t) {
+            v.ul { v => for reward in t.rewards { v.li { v =>
+                look.slot(reward, mut v)
+                v.span { v => v.text(reward.what) }
+            } } }
         }
     }
-}
-
-priv fn best_reward(value: u32, tiers: Vec<Tier>) -> Option<(str, str)> {
-    let best: Option<(str, str)> = .None
-    for tier in tiers {
-        if value >= tier.at && tier.rewards.get_view(0) is .Some(first) { best = .Some((first.what.clone(), first.art.clone())) }
-    }
-    best
 }

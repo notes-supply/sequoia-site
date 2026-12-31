@@ -10,45 +10,56 @@ pub struct Sky {
 }
 
 @derive(Copy)
-pub struct Star {
-    pub x: i32
-    pub y: i32
-    pub light: f32
-}
+priv struct Star { x: f32, y: f32, light: f32, tone: f32 }
 
 priv const HORIZON: f32 = 0.8
 
-pub fn Star.of(seed: u32, index: u32, w: i32, h: i32) -> Star {
+priv fn star(seed: u32, index: u32, w: f32, h: f32) -> Star {
     let r = Random.of(seed, index)
     let across = r.next()
-    let banded = r.next() < 0.7
-    let height = if banded {
+    let height = if r.next() < 0.55 {
         let bell = (r.next() + r.next() + r.next()) / 1.5 - 1.0
-        let thickness = 0.13 + 0.07 * std.f32.sin(across * 11.0 + seed.to_f32())
-        band(across) + bell * thickness
+        0.6 - across * 0.5 + 0.05 * std.f32.sin(across * 6.0) + bell * 0.17
     } else {
-        std.f32.pow(r.next(), 1.25) * HORIZON
+        std.f32.pow(r.next(), 1.2) * HORIZON
     }
-    Star {
-        x: (across * w.to_f32()).to_i32(),
-        y: (std.num.clamp(height, 0.0, HORIZON) * h.to_f32()).to_i32(),
-        light: r.next(),
-    }
+    Star { x: across * w, y: std.num.clamp(height, 0.0, HORIZON) * h, light: r.next(), tone: r.next() }
 }
 
-pub fn band(across: f32) -> f32 { 0.6 - across * 0.5 + 0.05 * std.f32.sin(across * 6.0) }
-
-pub fn Sky.stars(sky: Sky, w: i32, h: i32, raids: u32) -> Pic {
+pub fn Sky.stars(sky: Sky, w: i32, h: i32, count: u32, twinkling: bool) -> Pic {
     let pic = Pic.new(w, h)
-    for index in 0..raids {
-        let star = Star.of(sky.seed, index, w, h)
-        if star.light > 0.992 {
-            for (dx, dy) in AROUND { pic.dot(star.x + dx, star.y + dy, sky.star, 110) }
-            pic.dot(star.x, star.y, sky.star)
-        } else {
-            let glow = 34.0 + std.f32.pow(star.light, 6.0) * 215.0
-            if pic.alpha(star.x, star.y) < glow.to_u8() { pic.dot(star.x, star.y, sky.star, glow.to_u8()) }
-        }
+    for index in 0..count {
+        let s = star(sky.seed, index, w.to_f32(), h.to_f32())
+        if (s.light > 0.72 && index % 3 == 0) != twinkling { continue }
+        let colour = if s.tone < 0.22 { sky.star.mix(sky.accent, 0.5) } else if s.tone < 0.44 { sky.star.mix(Colour.of(0xa9c4ff), 0.6) } else { sky.star }
+        if s.light < 0.5 { shine(mut pic, s, colour, 0.75, 0.0, 0.34 + s.light * 0.5) }
+        else if s.light < 0.8 { shine(mut pic, s, colour, 1.05, 0.0, 0.8) }
+        else if s.light < 0.95 { shine(mut pic, s, colour, 1.2, 7.0, 0.95) }
+        else { shine(mut pic, s, colour, 1.7, 13.0, 1.0) }
     }
     pic
 }
+
+priv fn shine(mut pic: Pic, s: Star, colour: Colour, core: f32, ray: f32, strength: f32) {
+    let reach = std.num.max(ray, core * 5.0).to_i32() + 1
+    for row in -reach..reach + 1 {
+        for column in -reach..reach + 1 {
+            let x = s.x.to_i32() + column
+            let y = s.y.to_i32() + row
+            let dx = x.to_f32() + 0.5 - s.x
+            let dy = y.to_f32() + 0.5 - s.y
+            let far = (dx * dx + dy * dy) / (core * core)
+            let glow = std.f32.exp(-far) + 0.2 * std.f32.exp(-far / 9.0) + beam(dx, dy, ray) + beam(dy, dx, ray)
+            let alpha = (std.num.min(1.0, glow) * strength * 255.0).to_u8()
+            if alpha > 5 && alpha > pic.alpha(x, y) { pic.dot(x, y, colour.mix(Colour.of(0xffffff), std.num.min(1.0, std.f32.exp(-far))), alpha) }
+        }
+    }
+}
+
+priv fn beam(along: f32, across: f32, ray: f32) -> f32 {
+    if ray == 0.0 { return 0.0 }
+    let left = std.num.max(0.0, 1.0 - std.f32.abs(along) / ray)
+    left * left * 0.75 * std.f32.exp(-across * across / 0.5)
+}
+
+pub const SIZES: [(i32, i32, i32); 4] = [(600, 420, 560), (1440, 720, 320), (1920, 960, 320), (99_999, 1280, 320)]

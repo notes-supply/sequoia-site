@@ -1,0 +1,142 @@
+namespace server
+
+@derive(std.Json)
+pub struct Member {
+    pub who: look.Person, pub member: bool, pub online: bool, pub lead: str, pub joined: str, pub seen: str,
+    pub facts: Vec<look.Fact>, pub raids: Vec<u32>, pub badges: Vec<str>, pub year: Vec<u32>,
+}
+
+@derive(std.Json)
+pub struct Line { pub name: str, pub value: u32, pub parts: Vec<u32>, pub moved: i64, pub days: Vec<u32> }
+
+@derive(std.Json)
+pub struct Table { pub what: str, pub when: str, pub rows: Vec<Line>, pub players: u32, pub total: u32, pub days: Vec<pages.Day> }
+
+@derive(std.Json)
+pub struct Mark { pub name: str, pub value: u32 }
+
+@derive(std.Json)
+pub struct Record {
+    pub slug: str, pub name: str, pub about: str, pub when: str, pub live: bool, pub seed: u32,
+    pub top: str, pub low: str, pub accent: str, pub second: str, pub star: str,
+    pub tally: live.Tally, pub tiers: Vec<look.Tier>, pub standings: Vec<Mark>,
+}
+
+@derive(std.Json)
+pub struct Snapshot { pub you: str, pub members: u32, pub people: Vec<Member>, pub boards: Vec<Table>, pub events: Vec<Record> }
+
+pub service Guild {
+    fn person(name: str) -> look.Person
+    fn names() -> Vec<str>
+    fn events() -> Vec<pages.Event>
+    fn board(what: str, when: str, raid: str) -> pages.Board
+    fn profile(name: str) -> Option<pages.Profile>
+    fn leaders(lead: str) -> Vec<look.Leader>
+    fn online() -> Vec<look.Person>
+    fn party(turn: u64) -> str
+    fn you() -> str
+}
+
+pub layer Guild.File(move s: Snapshot): Guild {
+    fn you() -> str { s.you.clone() }
+    fn person(name: str) -> look.Person { person_of(s, name) }
+    fn names() -> Vec<str> { [m.who.name.clone() for m in s.people if m.member] }
+    fn events() -> Vec<pages.Event> { [event_of(s, r) for r in s.events] }
+    fn board(what: str, when: str, raid: str) -> pages.Board { board_of(s, what, when, raid) }
+    fn leaders(lead: str) -> Vec<look.Leader> {
+        [look.Leader { who: m.who.clone(), online: m.online, facts: m.facts.slice(0, std.num.min(3, m.facts.len())) } for m in s.people if m.lead == lead]
+    }
+    fn online() -> Vec<look.Person> { [m.who.clone() for m in s.people if m.online && m.member] }
+    fn party(turn: u64) -> str {
+        let rows = s.events[0].standings.len()
+        let names: Vec<str> = []
+        for i in 0u64..4 { names.push(s.events[0].standings[(turn * 7 + i * (1 + turn % 3)) % std.num.min(rows, 18)].name.clone()) }
+        std.text.join(names, ",")
+    }
+    fn profile(name: str) -> Option<pages.Profile> {
+        for m in s.people {
+            if !std.text.eq_ignore_ascii_case(m.who.name, name) { continue }
+            return .Some(pages.Profile {
+                who: m.who.clone(), joined: m.joined.clone(), seen: m.seen.clone(), facts: m.facts.clone(), places: places_of(s, m.who.name),
+                raids: m.raids.clone(), badges: ranked(m.badges), year: m.year.clone(),
+            })
+        }
+        .None
+    }
+}
+
+priv fn person_of(s: Snapshot, name: str) -> look.Person {
+    for m in s.people { if m.who.name == name { return m.who.clone() } }
+    look.Person { name: name.clone() }
+}
+
+priv fn event_of(s: Snapshot, r: Record) -> pages.Event {
+    let mine: u32 = 0
+    let rows: Vec<live.Row> = []
+    for mark in r.standings {
+        if mark.name == s.you { mine = mark.value }
+        rows.push(live.Row { who: person_of(s, mark.name), value: mark.value, before: mark.value, you: mark.name == s.you })
+    }
+    let sky = art.Sky { seed: r.seed, top: art.Colour.parse(r.top), low: art.Colour.parse(r.low), accent: art.Colour.parse(r.accent), star: art.Colour.parse(r.star) }
+    let tally = r.tally.clone()
+    if r.live { tally.feed = "/events/${r.slug}/live" }
+    pages.Event {
+        slug: r.slug.clone(), name: r.name.clone(), about: r.about.clone(), when: r.when.clone(), live: r.live, sky, second: art.Colour.parse(r.second),
+        tally, tiers: r.tiers.clone(), standings: live.Standings { rows, tiers: r.tiers.clone() }, mine,
+    }
+}
+
+priv fn board_of(s: Snapshot, what: str, when: str, raid: str) -> pages.Board {
+    let at: u64 = for i in 0..s.boards.len() { if s.boards[i].what == what && s.boards[i].when == when { break i } } else { 1 }
+    let t = s.boards[at]
+    let only = if t.what == "raids" { pages.index_of(raid) } else { Option<u64>.None }
+    let scores: Vec<pages.Score> = []
+    let sum: u32 = 0
+    for line in t.rows {
+        let value = match only { .Some(k) => line.parts[k], .None => line.value }
+        if value == 0 { continue }
+        sum += value
+        scores.push(pages.Score {
+            who: person_of(s, line.name), value, parts: sole(line.parts, only), moved: if only.is_some() { 0 } else { line.moved },
+            days: line.days.clone(), you: line.name == s.you,
+        })
+    }
+    if only.is_some() { scores.sort_by { a, b => b.value.cmp(a.value) } }
+    pages.Board {
+        what: t.what.clone(), when: t.when.clone(), raid: if only.is_some() { raid.clone() } else { "" },
+        unit: if t.what == "playtime" { "hours" } else { t.what.clone() },
+        players: if only.is_some() { scores.len().to_u32() } else { t.players }, total: if only.is_some() { sum } else { t.total }, scores,
+        days: [pages.Day { name: day.name.clone(), parts: sole(day.parts, only) } for day in t.days],
+        names: [m.who.name.clone() for m in s.people if m.member],
+    }
+}
+
+priv fn sole(parts: Vec<u32>, only: Option<u64>) -> Vec<u32> {
+    let .Some(k) = only else { return parts.clone() }
+    let out: Vec<u32> = Vec.filled(parts.len(), 0)
+    out[k] = parts[k]
+    out
+}
+
+priv fn places_of(s: Snapshot, name: str) -> Vec<pages.Places> {
+    [pages.Places { what: title.clone(), week: place_in(s, what, "7d", name), month: place_in(s, what, "30d", name), ever: place_in(s, what, "all", name) }
+        for (what, title) in [("raids", "Raids"), ("wars", "Wars"), ("playtime", "Playtime")]]
+}
+
+priv fn place_in(s: Snapshot, what: str, when: str, name: str) -> str {
+    for t in s.boards {
+        if t.what != what || t.when != when { continue }
+        for i in 0..t.rows.len() { if t.rows[i].name == name { return "#${i + 1}" } }
+    }
+    ""
+}
+
+priv fn worth(badge: str) -> u32 {
+    if badge.ends_with("diamond") { 4 } else if badge.ends_with("gold") || badge == "tcc" { 3 } else if badge.ends_with("silver") { 2 } else { 1 }
+}
+
+priv fn ranked(badges: Vec<str>) -> Vec<str> {
+    let out = badges.clone()
+    out.sort_by { a, b => worth(b).cmp(worth(a)) }
+    out
+}

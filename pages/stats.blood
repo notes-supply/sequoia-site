@@ -1,89 +1,102 @@
 namespace pages
 
 priv struct Choice { key: str, name: str }
-priv const WHATS: [Choice; 5] = [
-    Choice { key: "raids", name: "Raids" }, Choice { key: "wars", name: "Wars" }, Choice { key: "playtime", name: "Playtime" },
-    Choice { key: "xp", name: "Guild XP" }, Choice { key: "rating", name: "Season rating" },
+priv const WHATS: [Choice; 3] = [Choice { key: "raids", name: "Raids" }, Choice { key: "wars", name: "Wars" }, Choice { key: "playtime", name: "Playtime" }]
+priv const WHENS: [Choice; 4] = [
+    Choice { key: "1d", name: "Today" }, Choice { key: "7d", name: "7 days" }, Choice { key: "30d", name: "30 days" }, Choice { key: "all", name: "All time" },
 ]
-priv const WHOS: [Choice; 3] = [Choice { key: "members", name: "Members" }, Choice { key: "players", name: "All players" }, Choice { key: "guilds", name: "Guilds" }]
-priv const WHENS: [Choice; 5] = [
-    Choice { key: "1d", name: "24 hours" }, Choice { key: "7d", name: "7 days" }, Choice { key: "30d", name: "30 days" },
-    Choice { key: "season", name: "Season" }, Choice { key: "all", name: "All time" },
-]
-
-@derive(Copy)
-priv enum Slot { What, Who, When }
-
-pub fn stats(b: Board, visit: Visit) -> Vec<u8> {
-    web.page_bytes(head("Stats, Sequoia", "Who raided, warred and played the most.", visit)) { v =>
-        top(visit, mut v)
-        v.main { v =>
-            scene("dusk", DUSK, art.Colour.of(0xffe9a8), "podium", 0, { v =>
-                find(mut v)
-                v.ol(class: "stumps") { v =>
-                    for at in [1u64, 0, 2] { if b.scores.get_view(at) is .Some(score) { on_stump(score, at, mut v) } }
-                }
-            }, mut v)
-            v.div(class: "page board-page") { v =>
-                v.nav(class: "whats", label: "What to count") { v => for c in WHATS { choice(b, .What, c, mut v) } }
-                v.div(class: "narrowing") { v =>
-                    v.nav(label: "Who") { v => for c in WHOS { choice(b, .Who, c, mut v) } }
-                    v.nav(label: "When") { v => for c in WHENS { choice(b, .When, c, mut v) } }
-                }
-                v.div(class: "two wide-left") { v =>
-                    v.section { v => v.ol(class: "race") { v => for score in b.scores { racer(score, b.scores[0].value, mut v) } } }
-                    v.section { v => together(b, mut v) }
-                }
-            }
-        }
-    }
-}
-
-priv fn find(mut v: web.View<()>) {
-    v.el("form", class: "page find", role: "search") { v =>
-        v.attr("action", "/stats/find")
-        v.el("input", label: "Find a player or guild") { v =>
-            v.attr("name", "name")
-            v.attr("placeholder", "Find a player or guild")
-            v.attr("autocomplete", "off")
-        }
-    }
-}
 
 pub const DUSK: art.Sky = art.Sky {
     seed: 12, top: art.Colour { r: 9, g: 13, b: 24 }, low: art.Colour { r: 33, g: 38, b: 66 },
     accent: art.Colour { r: 226, g: 142, b: 92 }, star: art.Colour { r: 255, g: 240, b: 220 },
 }
+pub const GROVE: art.Sky = art.Sky {
+    seed: 77, top: art.Colour { r: 9, g: 13, b: 24 }, low: art.Colour { r: 23, g: 48, b: 58 },
+    accent: art.Colour { r: 127, g: 194, b: 92 }, star: art.Colour { r: 232, g: 255, b: 224 },
+}
 
-priv fn choice(b: Board, slot: Slot, c: Choice, mut v: web.View<()>) {
-    let (href, here) = match slot {
-        .What => ("/stats?what=${c.key}&who=${b.who}&when=${b.when}", c.key == b.what),
-        .Who => ("/stats?what=${b.what}&who=${c.key}&when=${b.when}", c.key == b.who),
-        .When => ("/stats?what=${b.what}&who=${b.who}&when=${c.key}", c.key == b.when),
+pub fn stats(b: Board, visit: Visit) -> Vec<u8> {
+    web.page_bytes(head("Stats, Sequoia", "Who raided, warred and played the most.", false, visit)) { v =>
+        top(visit, mut v)
+        v.main { v =>
+            scene("dusk", DUSK, art.Colour.of(0xffe9a8), "podium", { v =>
+                find("", b.names, mut v)
+                v.ol(class: "stumps") { v =>
+                    for at in [1u64, 0, 2] { if b.scores.get_view(at) is .Some(score) { on_stump(score, at + 1, b.unit, mut v) } }
+                }
+            }, mut v)
+            v.div(class: "page board") { v =>
+                v.nav(class: "whats", label: "What to count") { v => for c in WHATS { choice(c, "/stats?what=${c.key}&when=${b.when}", c.key == b.what, mut v) } }
+                v.nav(class: "whens", label: "When") { v => for c in WHENS { choice(c, "/stats?what=${b.what}&when=${c.key}&raid=${b.raid}", c.key == b.when, mut v) } }
+                v.section { v => v.ol(class: "race") { v =>
+                    for i in 0..b.scores.len() { racer(b.scores[i], i + 1, b, mut v) }
+                } }
+                v.section(class: "beside") { v => together(b, mut v) }
+            }
+        }
     }
+}
+
+priv fn choice(c: Choice, href: str, here: bool, mut v: web.View<()>) {
     v.link(href) { v =>
         if here { v.attr("aria-current", "true") }
         v.text(c.name)
     }
 }
 
-priv fn on_stump(s: Score, at: u64, mut v: web.View<()>) {
-    let class = "place-${s.place}"
-    v.li(class: class) { v =>
-        v.cls_text("b", "number", sky.grouped(s.value))
-        named(s.who, mut v)
-        standing(s.who.name, at, mut v)
-        image("stump", "/things/stump-${s.place}.png", mut v)
+priv fn find(problem: str, names: Vec<str>, mut v: web.View<()>) {
+    v.el("form", class: "find", role: "search") { v =>
+        v.attr("action", "/stats/find")
+        v.el("input", label: "Find a member") { v =>
+            v.attr("name", "name"); v.attr("placeholder", "Find a member"); v.attr("list", "members"); v.attr("autocomplete", "off")
+        }
+        v.el("datalist", id: "members") { v => for name in names { v.option(name, name) } }
+        if !problem.is_empty() { v.p { v => v.text(problem) } }
     }
 }
 
-priv fn racer(s: Score, most: u32, mut v: web.View<()>) {
+pub fn nobody(name: str, names: Vec<str>, visit: Visit) -> Vec<u8> {
+    web.page_bytes(head("Stats, Sequoia", "Find a member.", false, visit)) { v =>
+        top(visit, mut v)
+        v.main { v => scene("dusk", DUSK, art.Colour.of(0xffe9a8), "podium", { v => find("Nobody in Sequoia is called ${name}.", names, mut v) }, mut v) }
+    }
+}
+
+priv fn on_stump(s: Score, place: u64, unit: str, mut v: web.View<()>) {
+    let class = "place-$place"
+    v.li(class: class) { v =>
+        v.link("/stats/player/${s.who.name}") { v =>
+            v.cls_text("b", "number", look.grouped(s.value))
+            v.cls_text("span", "call", s.who.name)
+            v.cls("span", "titles") { v => look.rank(s.who, mut v) }
+            look.standing(s.who.name, mut v)
+        }
+        look.image("stump", "/things/stump-${place}.png", mut v)
+        split("${look.grouped(s.value)} $unit", s.parts, unit, mut v)
+    }
+}
+
+priv fn racer(s: Score, place: u64, b: Board, mut v: web.View<()>) {
     v.li(class: if s.you { "you" } else { "" }) { v =>
-        v.cls_text("span", "place", "${s.place}")
-        face(s.who.name, mut v)
-        named(s.who, mut v)
-        v.cls_text("b", "value", sky.grouped(s.value))
-        blocks(s.parts, most, false, mut v)
+        v.cls_text("span", "place", "$place")
+        v.cls("span", if s.moved > 0 { "moved up" } else if s.moved < 0 { "moved down" } else { "moved" }) { v =>
+            if s.moved != 0 { v.text("${if s.moved < 0 { -s.moved } else { s.moved }}") }
+        }
+        look.face(s.who.name, mut v)
+        look.named(s.who, mut v)
+        spark(s.days, mut v)
+        v.cls_text("b", "value", look.grouped(s.value))
+        blocks(s.parts, b.scores[0].value, false, mut v)
+        split(s.who.name, s.parts, b.unit, mut v)
+    }
+}
+
+priv fn spark(days: Vec<u32>, mut v: web.View<()>) {
+    let most: u32 = 1
+    for n in days { most = std.num.max(most, n) }
+    v.cls("span", "spark") { v =>
+        v.attr("title", "The last ${days.len()} days")
+        for n in days { v.el("i") { v => v.attr("style", "height:${n.to_f32() * 100.0 / most.to_f32()}%") } }
     }
 }
 
@@ -91,10 +104,9 @@ priv fn blocks(parts: Vec<u32>, most: u32, upright: bool, mut v: web.View<()>) {
     v.div(class: if upright { "pile" } else { "blocks" }) { v =>
         for i in 0..parts.len() {
             if parts[i] == 0 { continue }
-            let share = parts[i].to_f32() * 100.0 / std.num.max(most, 1).to_f32()
-            let title = "${RAIDS[i].name}: ${parts[i]}"
-            v.el("i", title: title) { v =>
-                v.attr("style", "${if upright { "height" } else { "width" }}:${share}%;--c:${RAIDS[i].colour}")
+            let class = if parts.len() == RAIDS.len() { RAIDS[i].key } else { "one" }
+            v.el("i", class: class) { v =>
+                v.attr("style", "${if upright { "height" } else { "width" }}:${parts[i].to_f32() * 100.0 / std.num.max(most, 1).to_f32()}%")
             }
         }
     }
@@ -102,34 +114,50 @@ priv fn blocks(parts: Vec<u32>, most: u32, upright: bool, mut v: web.View<()>) {
 
 priv fn together(b: Board, mut v: web.View<()>) {
     let most: u32 = 0
-    let kinds: Vec<u32> = Vec.filled(RAIDS.len(), 0)
-    for day in b.days {
-        most = std.num.max(most, total(day.parts))
-        for i in 0..day.parts.len() { kinds[i] += day.parts[i] }
-    }
-    v.h2 { v => v.text("${sky.grouped(b.total)} together") }
-    v.p(class: "soft") { v =>
-        let up = b.total >= b.before
-        let gap = if up { b.total - b.before } else { b.before - b.total }
-        v.text("${sky.grouped(gap)} ${if up { "more" } else { "fewer" }} than the 7 days before")
+    for day in b.days { most = std.num.max(most, total(day.parts)) }
+    v.dl(class: "facts") { v =>
+        fact(look.Fact { name: "Together", value: "${look.grouped(b.total)}" }, mut v)
+        fact(look.Fact { name: "Members", value: "${b.players}" }, mut v)
+        fact(look.Fact { name: "Best day", value: look.grouped(most) }, mut v)
     }
     v.div(class: "days") { v =>
         for day in b.days {
             v.div(class: "day") { v =>
-                v.attr("title", "${day.name}: ${total(day.parts)} raids")
                 blocks(day.parts, most, true, mut v)
-                v.cls_text("span", "soft", day.name)
+                split(day.name, day.parts, b.unit, mut v)
             }
         }
     }
+    v.div(class: "ends soft") { v =>
+        if b.days.get_view(0) is .Some(first) { v.span { v => v.text(first.name) } }
+        v.span { v => v.text("Today") }
+    }
+    if b.what == "raids" { kinds(b, mut v) }
+}
+
+priv fn kinds(b: Board, mut v: web.View<()>) {
     v.ul(class: "kinds") { v =>
         for i in 0..RAIDS.len() {
-            v.li { v =>
-                thing("raid_${RAIDS[i].key}.png", mut v)
-                v.span { v => v.text(RAIDS[i].name) }
-                v.cls("b", "value") { v =>
-                    v.attr("style", "color:${RAIDS[i].colour}")
-                    v.text(sky.grouped(kinds[i]))
+            let raid = RAIDS[i]
+            let class = if b.raid == raid.key { "${raid.key} chosen" } else { raid.key.clone() }
+            let sum: u32 = 0
+            let best: Option<u64> = .None
+            for at in 0..b.scores.len() {
+                sum += b.scores[at].parts[i]
+                if b.scores[at].parts[i] > (match best { .Some(k) => b.scores[k].parts[i], .None => 0 }) { best = .Some(at) }
+            }
+            v.li(class: class) { v =>
+                v.link("/stats?what=raids&when=${b.when}&raid=${if b.raid == raid.key { "" } else { raid.key }}") { v =>
+                    look.thing("raid_${raid.key}.png", mut v)
+                    v.span { v => v.text(raid.name) }
+                    v.cls_text("b", "value", look.grouped(sum))
+                    if best is .Some(k) {
+                        v.cls("span", "champion") { v =>
+                            look.face(b.scores[k].who.name, mut v)
+                            v.span { v => v.text(b.scores[k].who.name) }
+                            v.cls_text("b", "value", look.grouped(b.scores[k].parts[i]))
+                        }
+                    }
                 }
             }
         }
@@ -137,37 +165,46 @@ priv fn together(b: Board, mut v: web.View<()>) {
 }
 
 pub fn player(p: Profile, visit: Visit) -> Vec<u8> {
-    let title = "${p.who.name}, ${p.guild}"
-    let line = "${p.who.name}, ${p.who.rank} in ${p.guild}."
-    web.page_bytes(head(title, line, visit)) { v =>
+    let name = "${p.who.name}, Sequoia"
+    let line = "${p.who.name}, ${p.who.rank} in Sequoia."
+    web.page_bytes(head(name, line, false, visit)) { v =>
         top(visit, mut v)
         v.main { v =>
-            scene("grove", GROVE, art.Colour.of(0xd9ffc4), "portrait", total(p.year), { v =>
+            scene("grove", GROVE, art.Colour.of(0xd9ffc4), "portrait", { v =>
                 v.div(class: "page") { v =>
-                    standing(p.who.name, 0, mut v)
-                    v.div(class: "card-text") { v =>
+                    look.standing(p.who.name, mut v)
+                    v.div(class: "words") { v =>
                         v.h1 { v => v.text(p.who.name) }
                         v.p(class: "titles") { v =>
-                            v.cls("span", "rank") { v => v.attr("style", "color:${p.who.colour.css()}"); v.text(p.who.rank) }
-                            if p.who.insignia is .Some(q) { insignia(q, mut v) }
+                            look.rank(p.who, mut v)
                             v.cls_text("span", "soft", p.seen)
                         }
                         v.dl(class: "facts") { v =>
-                            for (name, value) in p.facts { fact(name, value, mut v) }
-                            fact("Joined Sequoia", p.joined, mut v)
+                            for f in p.facts { fact(f, mut v) }
+                            if !p.joined.is_empty() { fact(look.Fact { name: "Joined Sequoia", value: p.joined.clone() }, mut v) }
                         }
                     }
                 }
             }, mut v)
             v.div(class: "page") { v =>
-                v.section { v => year(p, mut v) }
+                v.section(class: "pair") { v =>
+                    v.div { v =>
+                        v.h2 { v => v.text("Raids") }
+                        by_kind(p.raids, mut v)
+                    }
+                    v.div { v =>
+                        v.h2 { v => v.text("Place in the guild") }
+                        places(p.places, mut v)
+                    }
+                }
+                v.section { v => year(p.year, mut v) }
                 if !p.badges.is_empty() {
                     v.section { v =>
                         v.h2 { v => v.text("Badges") }
-                        v.div(class: "bag") { v =>
-                            for badge in p.badges { slot(badge.art, 1, badge.what, mut v) }
-                            for _ in p.badges.len()..9 { empty_slot(mut v) }
-                        }
+                        v.div(class: "bag") { v => for badge in p.badges { v.div { v =>
+                            look.slot(look.Reward { what: "", art: "${badge}.png" }, mut v)
+                            v.div(class: "tip") { v => v.text(badge_name(badge)) }
+                        } } }
                     }
                 }
             }
@@ -175,36 +212,67 @@ pub fn player(p: Profile, visit: Visit) -> Vec<u8> {
     }
 }
 
-pub const GROVE: art.Sky = art.Sky {
-    seed: 77, top: art.Colour { r: 9, g: 13, b: 24 }, low: art.Colour { r: 23, g: 48, b: 58 },
-    accent: art.Colour { r: 127, g: 194, b: 92 }, star: art.Colour { r: 232, g: 255, b: 224 },
-}
-
-priv fn fact(name: str, value: str, mut v: web.View<()>) {
-    v.div { v =>
-        v.dt { v => v.text(name) }
-        v.dd { v => v.text(value) }
-    }
-}
-
-priv fn year(p: Profile, mut v: web.View<()>) {
-    let best: u32 = 0
-    for n in p.year { best = std.num.max(best, n) }
-    v.h2 { v => v.text("${sky.grouped(total(p.year))} raids in a year") }
-    v.p(class: "soft") { v => v.text("Best day: $best raids") }
-    v.div(class: "year") { v =>
-        for (week, name) in p.months {
-            v.cls("span", "month") { v => v.attr("style", "grid-column:${week + 1}"); v.text(name) }
-        }
-        for i in 0..p.year.len() {
-            let n = p.year[i]
-            let class = "heat-${heat(n, best)}"
-            let title = if n == 1 { "1 raid" } else { "$n raids" }
-            v.el("i", class: class, title: title) { v =>
-                v.attr("style", "grid-column:${i / 7 + 1};grid-row:${i % 7 + 2}")
+priv fn places(all: Vec<Places>, mut v: web.View<()>) {
+    v.table(class: "places") { v =>
+        v.tr { v => for name in ["", "This week", "30 days", "All time"] { v.th { v => v.text(name) } } }
+        for p in all {
+            v.tr { v =>
+                v.th { v => v.text(p.what) }
+                v.td { v => v.text(p.week) }
+                v.td { v => v.text(p.month) }
+                v.td { v => v.text(p.ever) }
             }
         }
     }
 }
 
-priv fn heat(n: u32, best: u32) -> u32 { if n == 0 { 0 } else { 1 + n * 3 / std.num.max(best, 1) } }
+priv fn badge_name(badge: str) -> str {
+    let words = badge.split("_")
+    let raid = if words[0] == "nol" { "Nexus of Light" } else if words[0] == "wtp" { "Wartorn Palace" } else { "Canyon Colossus" }
+    if words.len() > 1 { "$raid, ${words[1]}" } else { raid }
+}
+
+priv fn by_kind(raids: Vec<u32>, mut v: web.View<()>) {
+    let most: u32 = 1
+    for n in raids { most = std.num.max(most, n) }
+    v.ul(class: "by-kind") { v =>
+        for i in 0..raids.len() {
+            v.li(class: RAIDS[i].key) { v =>
+                look.thing("raid_${RAIDS[i].key}.png", mut v)
+                v.span { v => v.text(RAIDS[i].name) }
+                v.cls_text("b", "value", look.grouped(raids[i]))
+                v.el("i") { v => v.attr("style", "width:${raids[i].to_f32() * 100.0 / most.to_f32()}%") }
+            }
+        }
+    }
+}
+
+priv const SINCE: u64 = 63
+priv const MONTHS: [(u64, str); 10] = [(63, "March"), (94, "April"), (124, "May"), (155, "June"), (185, "July"), (216, "August"), (247, "September"), (277, "October"), (308, "November"), (338, "December")]
+
+priv fn day_name(day: u64) -> str {
+    let at: u64 = 0
+    for i in 0..MONTHS.len() { if day >= MONTHS[i].0 { at = i } }
+    "${day - MONTHS[at].0 + 1} ${MONTHS[at].1}"
+}
+
+priv fn year(days: Vec<u32>, mut v: web.View<()>) {
+    let (sum, best, on) = (0u32, 0u32, SINCE)
+    for i in SINCE..days.len() {
+        sum += days[i]
+        if days[i] > best { best = days[i]; on = i }
+    }
+    v.h2 { v => v.text("${look.grouped(sum)} raids since March") }
+    v.div(class: "year") { v =>
+        for (start, name) in MONTHS { v.cls("span", "month") { v => v.attr("style", "grid-column:${(start - SINCE + 6) / 7 + 1}"); v.text(name[0..3]) } }
+        for i in SINCE..days.len() {
+            let n = days[i]
+            let class = "heat-${if n == 0 { 0 } else { 1 + n * 3 / std.num.max(best, 1) }}"
+            v.el("i", class: class) { v =>
+                v.attr("style", "grid-column:${(i - SINCE) / 7 + 1};grid-row:${(i - SINCE) % 7 + 2}")
+                v.attr("data-tip", "${day_name(i)}: ${if n == 1 { "1 raid" } else { "$n raids" }}")
+            }
+        }
+    }
+    if best > 0 { v.p(class: "soft") { v => v.text("Best day: ${day_name(on)}, $best raids") } }
+}

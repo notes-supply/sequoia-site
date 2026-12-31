@@ -5,20 +5,16 @@ priv const NIGHT: Sky = Sky {
     accent: Colour { r: 245, g: 197, b: 66 }, star: Colour { r: 255, g: 243, b: 207 },
 }
 
-test "a star keeps its place when more raids come" {
-    let few = NIGHT.stars(200, 100, 40)
-    let many = NIGHT.stars(200, 100, 400)
-    for i in 0..few.px.len() / 4 {
-        assert few.px[i * 4 + 3] == 0 || many.px[i * 4 + 3] > 0
-    }
+test "a sky keeps its stars when more come" {
+    let few = NIGHT.stars(200, 100, 20, false)
+    let many = NIGHT.stars(200, 100, 200, false)
+    for i in 0..few.px.len() / 4 { assert many.px[i * 4 + 3] >= few.px[i * 4 + 3] }
 }
 
-test "every star hangs inside the sky and above the ground" {
-    for index in 0u32..3000 {
-        let star = Star.of(7, index, 640, 320)
-        assert star.x >= 0 && star.x < 640
-        assert star.y >= 0 && star.y <= 256
-    }
+test "a dark rank colour is lifted until it can be read" {
+    let ascended = Colour.parse("#520992")
+    assert light(ascended) < 0.05 && light(ascended.ink()) >= 0.2
+    assert Colour.parse("#EEECE8").ink() == Colour.parse("#EEECE8")
 }
 
 test "the forest reaches the whole width and covers the bottom" {

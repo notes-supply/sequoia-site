@@ -4,19 +4,30 @@ namespace server
 pub struct Args {
     @cli.Command(long: "port", help: "Port to listen on", default: "4100")
     pub port: u16
-    @cli.Command(long: "files", help: "Folder with the files the site serves", default: "public")
+    @cli.Command(long: "files", help: "Folder with the files the site serves", default: "server/public")
     pub files: str
+    @cli.Command(long: "guild", help: "Folder with site.json and the skins", default: "guild")
+    pub guild: str
     @cli.Command(long: "stamp", help: "Name of this version, so browsers fetch new files", default: "dev")
     pub stamp: str
 }
 
 pub service Place {
     fn files() -> str
+    fn skins() -> str
     fn stamp() -> str
 }
-pub layer Place.At(move files: str, move stamp: str): Place {
+pub layer Place.At(move files: str, move guild: str, move stamp: str): Place {
     fn files() -> str { files.clone() }
+    fn skins() -> str { "$guild/skins" }
     fn stamp() -> str { stamp.clone() }
+}
+
+pub layer Raiding: http.Ticker needs { http.SseHub, Guild } {
+    fn on_tick(now_ms: u64) -> http.TickAction {
+        let _ = http.SseHub.publish("raids", .{ event: "raid", id: "", data: Guild.party(now_ms / 7000) })
+        .Continue
+    }
 }
 
 priv const HOME: u32 = 1
@@ -31,41 +42,33 @@ priv const THINGS: u32 = 9
 priv const ASSETS: u32 = 10
 priv const HEALTH: u32 = 11
 priv const FIND: u32 = 12
+priv const FEED: u32 = 13
 
-pub layer Site: http.Exchange needs { Place, std.sys.Fs } {
+pub layer Site: http.Exchange needs { Place, Guild, http.SseHub, std.sys.Fs } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
-        b.add(.Get, "/", HOME)?
-        b.add(.Get, "/events", EVENTS)?
-        b.add(.Get, "/events/{slug}", EVENT)?
-        b.add(.Get, "/stats", STATS)?
-        b.add(.Get, "/stats/find", FIND)?
-        b.add(.Get, "/stats/player/{name}", PLAYER)?
-        b.add(.Get, "/sky/{slug}/{file}", SKY)?
-        b.add(.Get, "/people/{file}", PEOPLE)?
-        b.add(.Get, "/faces/{file}", FACES)?
-        b.add(.Get, "/things/{file}", THINGS)?
-        b.add(.Get, "/assets/{file}", ASSETS)?
-        b.add(.Get, "/health", HEALTH)?
+        for (path, id) in PATHS { b.add(.Get, path, id)? }
+        b.add_stream(.Get, "/events/{slug}/live", FEED)?
     }
 
     fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
         if http.unmatched_response(req) is .Some(answer) { return .Reply(move answer) }
+        if meta.route_id == FEED { return web.http.sse_subscribe(meta.conn_id, "raids", 15_000) }
         let first = req.param(0) ?? ""
-        let visit = pages.Visit { path: std.text.from_utf8_lossy(req.path()), who: .Some(sample.you()), stamp: Place.stamp() }
         let query = std.text.from_utf8_lossy(req.query())
+        let visit = pages.Visit { path: std.text.from_utf8_lossy(req.path()), who: Guild.person(Guild.you()), stamp: Place.stamp() }
         let answer = match meta.route_id {
-            HOME => page(req, pages.home(sample.now(), sample.masters(), sample.novices(), sample.numbers(), visit)),
-            EVENTS => page(req, pages.events(sample.now(), sample.past(), visit)),
-            EVENT => match sample.event(first) {
-                .Some(e) => page(req, pages.event(e, visit)),
-                .None => http.Response.status(404),
-            },
-            STATS => page(req, pages.stats(sample.board(web.query(query, "what") ?? "raids", web.query(query, "who") ?? "members", web.query(query, "when") ?? "7d"), visit)),
-            PLAYER => page(req, pages.player(sample.profile(first), visit)),
+            HOME => page(req, pages.home(front(), visit)),
+            EVENTS => {
+                let all = Guild.events()
+                page(req, pages.events(first_live(all), [e.clone() for e in all if !e.live], visit))
+            }
+            EVENT => event_page(req, first, visit),
+            STATS => page(req, pages.stats(Guild.board(web.query(query, "what") ?? "raids", web.query(query, "when") ?? "7d", web.query(query, "raid") ?? ""), visit)),
+            PLAYER => player_page(req, first, visit),
             FIND => web.http.see_other("/stats/player/${web.query(query, "name") ?? ""}"),
             SKY => sky_file(first, req.param(1) ?? ""),
-            PEOPLE => picture(art.person(skin(name_of(first)))),
-            FACES => picture(art.face(skin(name_of(first)))),
+            PEOPLE => picture(art.person(skin(first.replace(".png", "")))),
+            FACES => picture(art.face(skin(first.replace(".png", "")))),
             THINGS => thing(req, first),
             ASSETS => match web.http.serve_runtime(req, first) {
                 .Some(script) => script,
@@ -74,6 +77,34 @@ pub layer Site: http.Exchange needs { Place, std.sys.Fs } {
             _ => http.Response.ok("ok"),
         }
         .Reply(move answer)
+    }
+
+    fn on_close(meta: http.RequestMeta, _reason: http.StreamCloseReason) { http.SseHub.unsubscribe_all(meta.conn_id) }
+}
+
+priv const PATHS: [(str, u32); 12] = [
+    ("/", HOME), ("/events", EVENTS), ("/events/{slug}", EVENT), ("/stats", STATS), ("/stats/find", FIND), ("/stats/player/{name}", PLAYER),
+    ("/sky/{slug}/{file}", SKY), ("/people/{file}", PEOPLE), ("/faces/{file}", FACES), ("/things/{file}", THINGS), ("/assets/{file}", ASSETS), ("/health", HEALTH),
+]
+
+priv fn first_live(all: Vec<pages.Event>) -> Option<pages.Event> {
+    for e in all { if e.live { return .Some(e.clone()) } }
+    .None
+}
+
+priv fn front() -> pages.Front needs { Guild } {
+    pages.Front { now: first_live(Guild.events()), online: Guild.online(), masters: Guild.leaders("branchmaster"), novices: Guild.leaders("branch_novice") }
+}
+
+priv fn event_page(req: http.Request, slug: str, visit: pages.Visit) -> http.Response needs { Guild } {
+    for e in Guild.events() { if e.slug == slug { return page(req, pages.event(e, visit)) } }
+    http.Response.status(404)
+}
+
+priv fn player_page(req: http.Request, name: str, visit: pages.Visit) -> http.Response needs { Guild } {
+    match Guild.profile(name) {
+        .Some(p) => page(req, pages.player(p, visit)),
+        .None => page(req, pages.nobody(name, Guild.names(), visit)),
     }
 }
 
@@ -97,43 +128,48 @@ priv fn thing(req: http.Request, name: str) -> http.Response needs { Place, std.
     }
 }
 
-priv fn sky_file(slug: str, name: str) -> http.Response {
-    let ground = art.Colour.of(0x0c0e17)
-    let (night, raids) = sample.sky_of(slug)
-    for (_, size) in sky.SIZES {
-        let narrow = size.w == 420
-        if name == "stars-${size.w}.png" { return picture(night.stars(size.w, size.h, raids)) }
-        if name == "forest-${size.w}.png" {
-            let giants: Vec<i32> = if narrow { [-178, 172] } else { [-276, 284, -520, 505] }
-            return picture(night.forest(size.w, size.h, ground, if narrow { 1.3 } else { 1.0 }, giants))
+priv fn sky_file(slug: str, name: str) -> http.Response needs { Guild } {
+    let night = if slug == "grove" { pages.GROVE } else { pages.DUSK }
+    let count: u32 = 300
+    for e in Guild.events() {
+        if e.slug == slug {
+            night = e.sky
+            count = if e.tally.goal > 0 { 220 + 260 * std.num.min(e.tally.raids, e.tally.goal) / e.tally.goal } else { 340 }
         }
-        if name == "glade-${size.w}.png" { return picture(night.forest(size.w, size.h, ground, 1.0, [])) }
+    }
+    let ground = art.Colour.of(0x0c0e17)
+    for (_, w, h) in art.SIZES {
+        let narrow = w == 420
+        let fine: i32 = if narrow { 1 } else { 2 }
+        let scale: f32 = if narrow { 1.3 } else { 1.0 }
+        let giants: Vec<i32> = if narrow { [-178, 172] } else { [-276, 284, -520, 505] }
+        if name == "stars-$w.png" { return picture(night.stars(w * fine, h * fine, count, false)) }
+        if name == "twinkling-$w.png" { return picture(night.stars(w * fine, h * fine, count, true)) }
+        if name == "forest-$w.png" { return picture(night.forest(w, h, ground, scale, giants)) }
+        if name == "glade-$w.png" { return picture(night.forest(w, h, ground, 1.0, [])) }
     }
     http.Response.status(404)
 }
 
-priv fn name_of(name: str) -> str { name.replace(".png", "") }
-
 priv fn skin(name: str) -> art.Pic needs { Place, std.sys.Fs } {
     if !web.http.is_safe_asset_name(name) { return art.made_up(name) }
     try {
-        let sheet = image.decode(std.sys.Fs.read("${Place.files()}/../sample/skins/$name.png")?, image.Caps.default())?
+        let sheet = image.decode(std.sys.Fs.read("${Place.skins()}/$name.png")?, image.Caps.default())?
         art.Pic { w: sheet.w.to_i32(), h: sheet.h.to_i32(), px: move sheet.pixels }
     } catch { std.sys.IoError { .. } => art.made_up(name), image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => art.made_up(name) }
 }
 
-pub fn main() -> u8 fails { std.sys.IoError, http.RouteConflict } {
+pub fn main() -> u8 fails { std.sys.IoError, http.RouteConflict, std.Malformed, std.json.Bad } {
     provide { std.sys.Host } {
         std.sys.Process.ignore_sigpipe()
         let args = cli.parse_self<Args>() catch { wrong => return cli.report(move wrong) }
-        let files = args.files.clone()
-        let stamp = args.stamp.clone()
+        let snapshot = std.json.decode<Snapshot>(std.sys.Fs.read_text("${args.guild}/site.json")?)?
         let port = args.port
         provide {
-            Place.At(move files, move stamp), Site, http.SseHub.Memory(.{}),
-            http.Ticker.None, http.WorkerLane.None, http.PipeLane.None,
+            Place.At(args.files.clone(), args.guild.clone(), args.stamp.clone()), Guild.File(move snapshot), Site, http.SseHub.Memory(.{}),
+            Raiding, http.WorkerLane.None, http.PipeLane.None,
         } {
-            let (srv, handle) = http.BoundServer.bind(.{ addr: http.LOOPBACK, port })?
+            let (srv, handle) = http.BoundServer.bind(.{ addr: http.LOOPBACK, port, tick_ms: .Some(7000) })?
             defer handle.release()
             std.sys.Stdio.eprintln("http://127.0.0.1:${srv.port()}")
             srv.run()?

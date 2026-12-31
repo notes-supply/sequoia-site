@@ -1,0 +1,59 @@
+namespace pages
+
+pub struct Visit { pub path: str, pub who: look.Person, pub stamp: str }
+
+pub struct Raid { pub name: str, pub key: str, pub colour: str }
+pub const RAIDS: [Raid; 5] = [
+    Raid { name: "Nexus of Light", key: "nol", colour: "#e0b23a" },
+    Raid { name: "The Wartorn Palace", key: "twp", colour: "#dd5f55" },
+    Raid { name: "The Nameless Anomaly", key: "tna", colour: "#a276f0" },
+    Raid { name: "The Canyon Colossus", key: "tcc", colour: "#35b3af" },
+    Raid { name: "Nest of the Grootslangs", key: "notg", colour: "#52b56d" },
+]
+
+pub struct Event {
+    pub slug: str
+    pub name: str
+    pub about: str
+    pub when: str
+    pub live: bool
+    pub sky: art.Sky
+    pub second: art.Colour
+    pub tally: live.Tally
+    pub tiers: Vec<look.Tier>
+    pub standings: live.Standings
+    pub mine: u32
+}
+
+pub struct Score { pub who: look.Person, pub value: u32, pub parts: Vec<u32>, pub moved: i64, pub days: Vec<u32>, pub you: bool }
+
+@derive(std.Json)
+pub struct Day { pub name: str, pub parts: Vec<u32> }
+
+pub struct Board { pub what: str, pub when: str, pub raid: str, pub unit: str, pub scores: Vec<Score>, pub days: Vec<Day>, pub total: u32, pub players: u32, pub names: Vec<str> }
+
+pub struct Places { pub what: str, pub week: str, pub month: str, pub ever: str }
+
+pub struct Profile {
+    pub who: look.Person
+    pub joined: str
+    pub seen: str
+    pub facts: Vec<look.Fact>
+    pub places: Vec<Places>
+    pub raids: Vec<u32>
+    pub badges: Vec<str>
+    pub year: Vec<u32>
+}
+
+pub struct Front { pub now: Option<Event>, pub online: Vec<look.Person>, pub masters: Vec<look.Leader>, pub novices: Vec<look.Leader> }
+
+pub fn total(parts: Vec<u32>) -> u32 {
+    let sum: u32 = 0
+    for n in parts { sum += n }
+    sum
+}
+
+pub fn index_of(raid: str) -> Option<u64> {
+    for i in 0..RAIDS.len() { if RAIDS[i].key == raid { return .Some(i) } }
+    .None
+}

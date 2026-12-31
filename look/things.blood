@@ -1,0 +1,70 @@
+namespace look
+
+@derive(Eq, Show, Default, web.Wire, std.Json)
+pub struct Person { pub name: str = "", pub rank: str = "", pub colour: str = "", pub insignia: str = "" }
+
+@derive(Eq, Show, Default, web.Wire, std.Json)
+pub struct Fact { pub name: str = "", pub value: str = "" }
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Leader { pub who: Person = Person {}, pub online: bool = false, pub facts: Vec<Fact> = [] }
+
+@derive(Eq, Show, Default, web.Wire, std.Json)
+pub struct Reward { pub what: str = "", pub art: str = "", pub count: u32 = 1 }
+
+@derive(Eq, Show, Default, web.Wire, std.Json)
+pub struct Tier { pub at: u32 = 0, pub rewards: Vec<Reward> = [] }
+
+pub fn grouped(n: u32) -> str {
+    if n < 1000 { return "${n}" }
+    let rest = n % 1000
+    let zeros = if rest < 10 { "00" } else if rest < 100 { "0" } else { "" }
+    "${grouped(n / 1000)},${zeros}${rest}"
+}
+
+pub fn image<M: Storable>(class: str, src: str, mut v: web.View<M>) {
+    v.el("img", class: class) { v =>
+        v.attr("src", src)
+        v.attr("alt", "")
+        v.attr("draggable", "false")
+    }
+}
+
+pub fn thing<M: Storable>(file: str, mut v: web.View<M>) { image("thing", "/things/$file", mut v) }
+pub fn face<M: Storable>(name: str, mut v: web.View<M>) { image("face", "/faces/${name}.png", mut v) }
+
+pub fn standing<M: Storable>(name: str, mut v: web.View<M>) {
+    v.el("i", class: "person", role: "img", label: name) { v => v.attr("style", "background-image:url(/people/${name}.png)") }
+}
+
+pub fn insignia<M: Storable>(kind: str, mut v: web.View<M>) {
+    if kind.is_empty() { return }
+    v.el("img", class: "insignia") { v =>
+        v.attr("src", "/things/insignia_${kind}.png")
+        v.attr("alt", "$kind insignia")
+        v.attr("title", "$kind insignia")
+        v.attr("draggable", "false")
+    }
+}
+
+pub fn rank<M: Storable>(who: Person, mut v: web.View<M>) {
+    v.cls("span", "rank") { v =>
+        v.attr("style", "color:${art.Colour.parse(who.colour).ink().css()}")
+        v.text(who.rank)
+    }
+    insignia(who.insignia, mut v)
+}
+
+pub fn named<M: Storable>(who: Person, mut v: web.View<M>) {
+    v.link("/stats/player/${who.name}", class: "who") { v =>
+        v.cls_text("span", "call", who.name)
+        rank(who, mut v)
+    }
+}
+
+pub fn slot<M: Storable>(r: Reward, mut v: web.View<M>) {
+    v.cls("span", "slot") { v =>
+        thing(r.art, mut v)
+        if r.count > 1 { v.cls_text("b", "count", grouped(r.count)) }
+    }
+}

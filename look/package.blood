@@ -1,0 +1,9 @@
+Package {
+    name: "look"
+    caps: []
+    test_caps: []
+    deps: [
+        Dep { name: "art" }
+        Dep { name: "web", source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "cef52fbe5b28745252310d5677163b10eb4e50b2", path: "pkg/web" } }
+    ]
+}

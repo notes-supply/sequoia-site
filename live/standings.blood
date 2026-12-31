@@ -1,0 +1,69 @@
+namespace live
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Row { pub who: look.Person = look.Person {}, pub value: u32 = 0, pub before: u32 = 0, pub you: bool = false }
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Standings { pub rows: Vec<Row> = [], pub tiers: Vec<look.Tier> = [] }
+
+pub enum Word { Raid(str) }
+
+pub fn standings_app() -> web.App<Standings, Word, Standings> { web.App.from("standings", keep, draw_standings, hear).listen(tune) }
+
+priv fn keep(move s: Standings) -> Standings { s }
+priv fn tune(_s: Standings, mut sub: web.Subs<Word>) { sub.broadcast(PARTY) { move names => .Raid(move names) } }
+
+priv fn hear(mut s: Standings, move word: Word, mut _c: web.Cmds<Word>) {
+    match word {
+        .Raid(names) => for name in names.split(",") {
+            for i in 0..s.rows.len() {
+                if s.rows[i].who.name == name {
+                    s.rows[i].before = s.rows[i].value
+                    s.rows[i].value += 1
+                }
+            }
+        }
+    }
+}
+
+pub fn Standings.place(s: Standings, of: u64) -> u64 {
+    let above: u64 = 0
+    for i in 0..s.rows.len() {
+        if s.rows[i].value > s.rows[of].value || (s.rows[i].value == s.rows[of].value && i < of) { above += 1 }
+    }
+    above
+}
+
+priv fn draw_standings(s: Standings, mut v: web.View<Word>) { standings(s, mut v) }
+
+pub fn standings<M: Storable>(s: Standings, mut v: web.View<M>) {
+    v.div(class: "ladder") { v =>
+        v.ol { v =>
+            v.attr("style", "--rows:${s.rows.len()}")
+            for i in 0..s.rows.len() { row(s, i, s.place(i), mut v) }
+        }
+    }
+    for i in 0..s.rows.len() {
+        if s.rows[i].you && s.place(i) > 11 { v.ol(class: "pinned") { v => row(s, i, s.place(i), mut v) } }
+    }
+}
+
+priv fn row<M: Storable>(s: Standings, i: u64, place: u64, mut v: web.View<M>) {
+    let r = s.rows[i]
+    let flash = "flash-${r.value}"
+    v.li(key: r.who.name, class: if r.you { "you" } else { "" }) { v =>
+        v.attr("style", "--place:$place")
+        if r.value != r.before { v.el("i", key: flash, class: "flash") { _ => } }
+        v.cls_text("span", "place", "${place + 1}")
+        look.face(r.who.name, mut v)
+        look.named(r.who, mut v)
+        number(r.value, r.before, mut v)
+        v.cls("span", "reached") { v => if best(r.value, s.tiers) is .Some(art) { look.thing(art, mut v) } }
+    }
+}
+
+priv fn best(value: u32, tiers: Vec<look.Tier>) -> Option<str> {
+    let art: Option<str> = .None
+    for tier in tiers { if value >= tier.at && tier.rewards.get_view(0) is .Some(first) { art = .Some(first.art.clone()) } }
+    art
+}

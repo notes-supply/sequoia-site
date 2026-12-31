@@ -1,0 +1,121 @@
+namespace live
+
+priv const FLIGHT: std.time.Duration = std.time.millis(1500)
+pub const PARTY: str = "party"
+
+@derive(Eq, Show, Default, web.Wire, std.Json)
+pub struct Tally {
+    pub raids: u32 = 0
+    pub goal: u32 = 0
+    pub unit: str = ""
+    pub icon: str = ""
+    pub feed: str = ""
+    pub tiers: Vec<look.Tier> = []
+}
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Count { pub tally: Tally = Tally {}, pub before: u32 = 0, pub hits: u32 = 0, pub party: Vec<str> = [], pub still: bool = false }
+
+pub enum News {
+    Raid(str)
+    Hit
+}
+
+pub fn tally_app() -> web.App<Count, News, Tally> { web.App.from("tally", start, draw, on).on_mount(settle).listen(listen) }
+
+priv fn start(move tally: Tally) -> Count { Count { before: tally.raids, tally: move tally } }
+priv fn settle(mut s: Count, env: web.Env, mut _c: web.Cmds<News>) { s.still = !(env.motion is .Full) }
+
+priv fn listen(s: Count, mut sub: web.Subs<News>) {
+    if !s.tally.feed.is_empty() { sub.events("feed", s.tally.feed, events: ["raid"]) { move news => if news is .Event { data, .. } { .Raid(data.clone()) } else { .Raid("") } } }
+    if !s.party.is_empty() { sub.after("hit", FLIGHT, .Hit) }
+}
+
+priv fn on(mut s: Count, move news: News, mut c: web.Cmds<News>) {
+    if news is .Raid(names) {
+        if names.is_empty() || !s.party.is_empty() { return }
+        s.party = names.split(",")
+        if !s.still { return }
+    }
+    if s.party.is_empty() { return }
+    c.broadcast(PARTY, std.text.join(s.party, ","))
+    s.before = s.tally.raids
+    s.tally.raids += 1
+    s.hits += 1
+    s.party = []
+}
+
+priv fn draw(s: Count, mut v: web.View<News>) { tally(s, mut v) }
+
+pub fn finished(t: Tally) -> Count { Count { before: t.raids, tally: t.clone() } }
+
+pub fn tally<M: Storable>(s: Count, mut v: web.View<M>) {
+    let t = s.tally
+    v.p(class: "score") { v =>
+        number(t.raids, s.before, mut v)
+        v.text(if t.goal > 0 { " of ${look.grouped(t.goal)} ${t.unit}" } else { " ${t.unit}" })
+    }
+    if t.goal == 0 { return }
+    let part = along(t)
+    v.div(class: "beam", role: "meter", label: "Raids together") { v =>
+        v.attr("style", "--at:${part}%")
+        v.attr("aria-valuenow", "${t.raids}")
+        v.attr("aria-valuemax", "${t.goal}")
+        v.el("i", class: "lit") { _ => }
+        for i in 0..t.tiers.len() { goal_post(t.tiers[i], t.raids, (i + 1).to_f32() * 100.0 / t.tiers.len().to_f32(), mut v) }
+        if !s.party.is_empty() { arrival(s, mut v) }
+        if s.hits > 0 { strike(s.hits, mut v) }
+    }
+}
+
+priv fn along(t: Tally) -> f32 {
+    let posts = t.tiers.len().to_f32()
+    let from: u32 = 0
+    for i in 0..t.tiers.len() {
+        let to = t.tiers[i].at
+        if t.raids < to { return (i.to_f32() + (t.raids - from).to_f32() / (to - from).to_f32()) * 100.0 / posts }
+        from = to
+    }
+    if t.tiers.is_empty() { std.num.min(1.0, t.raids.to_f32() / t.goal.to_f32()) * 100.0 } else { 100.0 }
+}
+
+priv fn goal_post<M: Storable>(tier: look.Tier, raids: u32, at: f32, mut v: web.View<M>) {
+    let class = if raids >= tier.at { "post got" } else { "post" }
+    v.div(class: class) { v =>
+        v.attr("style", "left:${at}%")
+        v.el("i", class: "mark") { _ => }
+        v.div(class: "slots") { v => for reward in tier.rewards { look.slot(reward, mut v) } }
+        v.cls_text("b", "at", look.grouped(tier.at))
+        v.div(class: "names") { v => for reward in tier.rewards { v.span { v => v.text(reward.what) } } }
+    }
+}
+
+priv fn arrival<M: Storable>(s: Count, mut v: web.View<M>) {
+    let key = "party-${s.hits}"
+    v.div(key: key, class: "arrival") { v =>
+        for name in s.party { look.face(name, mut v) }
+        look.image("comer", "/things/${s.tally.icon}", mut v)
+    }
+}
+
+priv fn strike<M: Storable>(hits: u32, mut v: web.View<M>) {
+    let key = "strike-$hits"
+    v.el("i", key: key, class: "strike") { v => for _ in 0u32..6 { v.el("b") { _ => } } }
+}
+
+priv fn number<M: Storable>(now: u32, before: u32, mut v: web.View<M>) {
+    let text = look.grouped(now)
+    let old = look.grouped(before)
+    v.span(class: "number") { v =>
+        for i in 0..text.len() {
+            let digit: view str = text[i..i + 1]
+            let was: view str = if old.len() == text.len() { old[i..i + 1] } else { "" }
+            let key = "$i$digit"
+            let class = if digit == was { "digit" } else { "digit roll" }
+            v.span(key: key, class: class) { v =>
+                if digit != was { v.attr("data-was", was) }
+                v.text(digit)
+            }
+        }
+    }
+}

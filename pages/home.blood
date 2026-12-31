@@ -1,76 +1,63 @@
 namespace pages
 
-pub fn home(now: Option<Event>, masters: Vec<Leader>, novices: Vec<Leader>, numbers: Vec<(str, str)>, visit: Visit) -> Vec<u8> {
-    web.page_bytes(head("Sequoia", "Sequoia, a Wynncraft guild.", visit)) { v =>
+pub fn home(front: Front, visit: Visit) -> Vec<u8> {
+    web.page_bytes(head("Sequoia", "Sequoia, a Wynncraft guild.", true, visit)) { v =>
         top(visit, mut v)
         v.main(class: "front") { v =>
             v.section(class: "painting") { v =>
-                image("canvas", "/assets/hero.avif", mut v)
+                v.div(class: "art") { v => look.image("canvas", "/assets/hero.avif", mut v) }
+                fireflies(mut v)
                 v.h1 { v => v.text("Sequoia") }
-                v.link("#guild", class: "down", label: "Scroll down") { _ => }
             }
-            v.dl(id: "guild", class: "page numbers") { v => for (name, value) in numbers { fact(name, value, mut v) } }
-            if now is .Some(e) { banner(e, mut v) }
+            match front.now {
+                .Some(e) => night(e.slug, e.sky, e.second, front.online, { v =>
+                    title(e, mut v)
+                    progress(e, visit, mut v)
+                    v.link("/events/${e.slug}", class: "key") { v => v.text("Rewards and standings") }
+                }, mut v),
+                .None => night("dusk", DUSK, art.Colour.of(0xffe9a8), front.online, { _ => }, mut v),
+            }
             v.section(class: "branchmasters") { v =>
-                v.h2(class: "page") { v => v.text("The Branchmasters") }
-                lane(masters, "Branchmasters", "", mut v)
-                lane(novices, "Branch novices", "back", mut v)
+                v.h2 { v => v.text("The Branchmasters") }
+                lane(front.masters, false, visit, mut v)
+                lane(front.novices, true, visit, mut v)
+            }
+            v.section(class: "tree") { v =>
+                v.h2 { v => v.text("The Sequoian Tree") }
+                v.div(class: "parade") { v => for _ in 0u32..4 { look.image("strip", "/assets/tree.avif", mut v) } }
             }
         }
     }
 }
 
-priv fn banner(e: Event, mut v: web.View<()>) {
-    v.link("/events/${e.slug}", class: "page banner") { v =>
-        scene(e.slug, e.sky, e.second, "small wide", e.tally.raids, { v =>
-            v.h2 { v => v.text(e.name) }
-            v.p { v => v.text(e.when) }
-            v.div(class: "tally") { v =>
-                v.p { v =>
-                    v.cls_text("span", "number", sky.grouped(e.tally.raids))
-                    v.text(" of ${sky.grouped(e.tally.goal)} raids")
-                }
-                sky.bar(e.tally.raids, e.tally.goal, mut v)
-            }
-        }, mut v)
-    }
-}
-
-priv const CARD: u64 = 266
-priv const WIDEST: u64 = 3840
-
-priv fn lane(leaders: Vec<Leader>, label: str, way: str, mut v: web.View<()>) {
-    if leaders.is_empty() { return }
-    let copies = WIDEST / (leaders.len() * CARD) + 2
-    let class = "lane $way"
-    v.div(class: class, role: "region", label: label) { v =>
-        v.div(class: "track") { v =>
-            v.attr("style", "--people:${leaders.len()};--copies:$copies")
-            for copy in 0..copies {
-                v.ul { v =>
-                    if copy > 0 { v.attr("aria-hidden", "true") }
-                    for i in 0..leaders.len() { v.li { v => leader_card(leaders[i], copy * 3 + i, copy == 0, mut v) } }
-                }
+priv fn night(slug: str, sky: art.Sky, second: art.Colour, online: Vec<look.Person>, body: (mut web.View<()>) -> (), mut v: web.View<()>) {
+    scene(slug, sky, second, "open", { v =>
+        body(mut v)
+        if !online.is_empty() {
+            v.div(class: "camp") { v =>
+                v.p { v => v.text("${online.len()} online") }
+                v.ul { v => for one in online { v.li { v => v.link("/stats/player/${one.name}") { v =>
+                    look.standing(one.name, mut v)
+                    v.div(class: "tip") { v => v.text(one.name) }
+                } } } }
             }
         }
-    }
+    }, mut v)
 }
 
-priv fn leader_card(l: Leader, turn: u64, first: bool, mut v: web.View<()>) {
-    v.link("/stats/player/${l.who.name}", class: "leader") { v =>
-        if !first { v.attr("tabindex", "-1") }
-        v.attr("style", "--rank:${l.who.colour.css()}")
-        v.div(class: "plate") { v =>
-            if l.online { v.el("i", class: "online", title: "Online now") { _ => } }
-            v.div(class: "lift") { v =>
-                standing(l.who.name, turn, mut v)
-                v.cls_text("b", "call", l.who.name)
-                v.cls("span", "titles") { v =>
-                    v.cls_text("span", "rank", l.who.rank)
-                    if l.who.insignia is .Some(q) { insignia(q, mut v) }
-                }
-            }
-            v.dl { v => for (name, value) in l.facts { fact(name, value, mut v) } }
+priv fn lane(people: Vec<look.Leader>, back: bool, visit: Visit, mut v: web.View<()>) {
+    if people.is_empty() { return }
+    let src = "/assets/live.wasm?${visit.stamp}"
+    v.mount(live.lane_app().with(live.Lane { people: people.clone(), back }), src: src, build_id: visit.stamp, class: "lane", boot: .Visible)
+}
+
+priv fn fireflies(mut v: web.View<()>) {
+    let r = art.Random.new(5)
+    v.div(class: "fireflies", decorative: true) { v =>
+        for _ in 0u32..14 {
+            let size = 5.0 + r.next() * 6.0
+            let (left, time) = (r.next() * 100.0, 26.0 + r.next() * 34.0)
+            v.el("i") { v => v.attr("style", "left:${left}%;--size:${size}px;--time:${time}s;--late:-${r.next() * time}s") }
         }
     }
 }

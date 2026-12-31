@@ -1,0 +1,50 @@
+namespace live
+
+test "the number goes up when the raid hits the bar" {
+    let s = start(Tally { raids: 10, goal: 20 })
+    let c = web.Cmds.new<News>()
+    on(mut s, .Raid("Aspen,Birch"), mut c)
+    assert s.party.len() == 2 && s.tally.raids == 10
+    on(mut s, .Hit, mut c)
+    assert s.party.is_empty() && s.tally.raids == 11 && s.before == 10
+}
+
+test "goals stand evenly and the light runs between them" {
+    let t = Tally { raids: 750, goal: 3000, tiers: [look.Tier { at: 500 }, look.Tier { at: 1000 }, look.Tier { at: 3000 }] }
+    assert along(t) == 50.0
+    t.raids = 9000
+    assert along(t) == 100.0
+}
+
+test "without motion a raid counts at once" {
+    let s = start(Tally { raids: 10 })
+    s.still = true
+    let c = web.Cmds.new<News>()
+    on(mut s, .Raid("Birch"), mut c)
+    assert s.tally.raids == 11 && s.party.is_empty()
+}
+
+test "whoever raided climbs past the ones below" {
+    let s = Standings { rows: [
+        Row { who: look.Person { name: "Hazel" }, value: 12 },
+        Row { who: look.Person { name: "Birch" }, value: 12 },
+        Row { who: look.Person { name: "Rowan" }, value: 3 },
+    ] }
+    let c = web.Cmds.new<Word>()
+    assert s.place(1) == 1
+    hear(mut s, .Raid("Birch,somebody"), mut c)
+    assert s.place(1) == 0 && s.place(0) == 1 && s.rows[1].before == 12
+}
+
+test "a lane follows the hand and a small wobble is still a click" {
+    let s = place(Lane { people: [look.Leader {}] })
+    let c = web.Cmds.new<Hand>()
+    handle(mut s, .Down(web.PointerEvent { x: 100.0 }), mut c)
+    handle(mut s, .Move(web.PointerEvent { x: 103.0 }), mut c)
+    assert !s.moved
+    handle(mut s, .Move(web.PointerEvent { x: 60.0 }), mut c)
+    handle(mut s, .Move(web.PointerEvent { x: 50.0 }), mut c)
+    assert s.moved && s.offset == 50.0
+    handle(mut s, .Up, mut c)
+    assert !s.held && !s.moved
+}
