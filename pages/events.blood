@@ -5,7 +5,7 @@ pub fn events(now: Option<Event>, past: Vec<Event>, visit: Visit) -> Vec<u8> {
         top(visit, mut v)
         v.main { v =>
             if now is .Some(e) {
-                scene(e.slug, e.sky, e.second, "tall", { v =>
+                scene(visit, e.slug, e.sky, e.second, "tall", { v =>
                     title(e, mut v)
                     progress(e, visit, mut v)
                     v.link("/events/${e.slug}", class: "key") { v => v.text("Rewards and standings") }
@@ -13,7 +13,7 @@ pub fn events(now: Option<Event>, past: Vec<Event>, visit: Visit) -> Vec<u8> {
             }
             v.section(class: "page") { v =>
                 v.h2 { v => v.text("Past events") }
-                v.div(class: "cards") { v => for e in past { card(e, mut v) } }
+                v.div(class: "cards") { v => for e in past { card(e, visit, mut v) } }
             }
         }
     }
@@ -24,7 +24,7 @@ pub fn event(e: Event, visit: Visit) -> Vec<u8> {
     web.page_bytes(head(name, e.about, e.live, visit)) { v =>
         top(visit, mut v)
         v.main { v =>
-            scene(e.slug, e.sky, e.second, "tall", { v =>
+            scene(visit, e.slug, e.sky, e.second, "tall", { v =>
                 title(e, mut v)
                 v.p(class: "prose") { v => v.text(e.about) }
                 progress(e, visit, mut v)
@@ -60,9 +60,9 @@ pub fn progress(e: Event, visit: Visit, mut v: web.View<()>) {
     }
 }
 
-priv fn card(e: Event, mut v: web.View<()>) {
+priv fn card(e: Event, visit: Visit, mut v: web.View<()>) {
     v.link("/events/${e.slug}", class: "card") { v =>
-        scene(e.slug, e.sky, e.second, "small", { v =>
+        scene(visit, e.slug, e.sky, e.second, "small", { v =>
             v.h3(class: "lit-name") { v => v.text(e.name) }
             v.p(class: "when") { v => v.text(e.when) }
             v.p(class: "result") { v =>

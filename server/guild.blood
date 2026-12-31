@@ -3,7 +3,7 @@ namespace server
 @derive(std.Json)
 pub struct Member {
     pub who: look.Person, pub member: bool, pub online: bool, pub lead: str, pub joined: str, pub seen: str,
-    pub facts: Vec<look.Fact>, pub raids: Vec<u32>, pub badges: Vec<str>, pub year: Vec<u32>,
+    pub facts: Vec<look.Fact>, pub raids: Vec<u32>, pub badges: Vec<str>, pub professions: Vec<u32>, pub year: Vec<u32>,
 }
 
 @derive(std.Json)
@@ -58,7 +58,7 @@ pub layer Guild.File(move s: Snapshot): Guild {
             if !std.text.eq_ignore_ascii_case(m.who.name, name) { continue }
             return .Some(pages.Profile {
                 who: m.who.clone(), joined: m.joined.clone(), seen: m.seen.clone(), facts: m.facts.clone(), places: places_of(s, m.who.name),
-                raids: m.raids.clone(), badges: ranked(m.badges), year: m.year.clone(),
+                raids: m.raids.clone(), badges: ranked(m.badges), professions: m.professions.clone(), craft: place_in(s, "professions", "all", m.who.name), year: m.year.clone(),
             })
         }
         .None
@@ -82,14 +82,14 @@ priv fn event_of(s: Snapshot, r: Record) -> pages.Event {
     if r.live { tally.feed = "/events/${r.slug}/live" }
     pages.Event {
         slug: r.slug.clone(), name: r.name.clone(), about: r.about.clone(), when: r.when.clone(), live: r.live, sky, second: art.Colour.parse(r.second),
-        tally, tiers: r.tiers.clone(), standings: live.Standings { rows, tiers: r.tiers.clone() }, mine,
+        tally, tiers: r.tiers.clone(), standings: live.Standings { rows, tiers: r.tiers.clone(), icon: r.tally.icon.clone() }, mine,
     }
 }
 
 priv fn board_of(s: Snapshot, what: str, when: str, raid: str) -> pages.Board {
-    let at: u64 = for i in 0..s.boards.len() { if s.boards[i].what == what && s.boards[i].when == when { break i } } else { 1 }
+    let at: u64 = for i in 0..s.boards.len() { if s.boards[i].what == what && (s.boards[i].when == when || what == "professions") { break i } } else { 1 }
     let t = s.boards[at]
-    let only = if t.what == "raids" { pages.index_of(raid) } else { Option<u64>.None }
+    let only = pages.index_of(t.what, raid)
     let scores: Vec<pages.Score> = []
     let sum: u32 = 0
     for line in t.rows {
@@ -103,12 +103,23 @@ priv fn board_of(s: Snapshot, what: str, when: str, raid: str) -> pages.Board {
     }
     if only.is_some() { scores.sort_by { a, b => b.value.cmp(a.value) } }
     pages.Board {
-        what: t.what.clone(), when: t.when.clone(), raid: if only.is_some() { raid.clone() } else { "" },
-        unit: if t.what == "playtime" { "hours" } else { t.what.clone() },
+        kinds: if t.rows.is_empty() { [] } else { [kind_of(s, t.rows, k) for k in 0..t.rows[0].parts.len()] }, what: t.what.clone(), when: t.when.clone(), raid: if only.is_some() { raid.clone() } else { "" },
+        unit: if t.what == "playtime" { "hours" } else if t.what == "professions" { "levels" } else { t.what.clone() },
         players: if only.is_some() { scores.len().to_u32() } else { t.players }, total: if only.is_some() { sum } else { t.total }, scores,
         days: [pages.Day { name: day.name.clone(), parts: sole(day.parts, only) } for day in t.days],
         names: [m.who.name.clone() for m in s.people if m.member],
     }
+}
+
+priv fn kind_of(s: Snapshot, rows: Vec<Line>, k: u64) -> pages.Kind {
+    let kind = pages.Kind { sum: 0, full: 0, most: 0, best: .None }
+    for line in rows {
+        let n = line.parts[k]
+        kind.sum += n
+        if n >= pages.HIGHEST { kind.full += 1 }
+        if n > kind.most { kind.most = n; kind.best = .Some(person_of(s, line.name)) }
+    }
+    kind
 }
 
 priv fn sole(parts: Vec<u32>, only: Option<u64>) -> Vec<u32> {

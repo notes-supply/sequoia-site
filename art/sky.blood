@@ -30,36 +30,32 @@ pub fn Sky.stars(sky: Sky, w: i32, h: i32, count: u32, twinkling: bool) -> Pic {
     let pic = Pic.new(w, h)
     for index in 0..count {
         let s = star(sky.seed, index, w.to_f32(), h.to_f32())
-        if (s.light > 0.72 && index % 3 == 0) != twinkling { continue }
-        let colour = if s.tone < 0.22 { sky.star.mix(sky.accent, 0.5) } else if s.tone < 0.44 { sky.star.mix(Colour.of(0xa9c4ff), 0.6) } else { sky.star }
-        if s.light < 0.5 { shine(mut pic, s, colour, 0.75, 0.0, 0.34 + s.light * 0.5) }
-        else if s.light < 0.8 { shine(mut pic, s, colour, 1.05, 0.0, 0.8) }
-        else if s.light < 0.95 { shine(mut pic, s, colour, 1.2, 7.0, 0.95) }
-        else { shine(mut pic, s, colour, 1.7, 13.0, 1.0) }
+        if (s.light > 0.62 && index % 3 == 0) != twinkling { continue }
+        let colour = if s.tone < 0.22 { sky.star.mix(sky.accent, 0.55) } else if s.tone < 0.44 { sky.star.mix(Colour.of(0xa9c4ff), 0.65) } else { sky.star }
+        let shape: [str] = if s.light < 0.3 { DUST } else if s.light < 0.68 { SMALL } else if s.light < 0.93 { CROSS } else { GREAT }
+        pic.stitch(shape, s.x.to_i32(), s.y.to_i32(), colour)
     }
     pic
 }
 
-priv fn shine(mut pic: Pic, s: Star, colour: Colour, core: f32, ray: f32, strength: f32) {
-    let reach = std.num.max(ray, core * 5.0).to_i32() + 1
-    for row in -reach..reach + 1 {
-        for column in -reach..reach + 1 {
-            let x = s.x.to_i32() + column
-            let y = s.y.to_i32() + row
-            let dx = x.to_f32() + 0.5 - s.x
-            let dy = y.to_f32() + 0.5 - s.y
-            let far = (dx * dx + dy * dy) / (core * core)
-            let glow = std.f32.exp(-far) + 0.2 * std.f32.exp(-far / 9.0) + beam(dx, dy, ray) + beam(dy, dx, ray)
-            let alpha = (std.num.min(1.0, glow) * strength * 255.0).to_u8()
-            if alpha > 5 && alpha > pic.alpha(x, y) { pic.dot(x, y, colour.mix(Colour.of(0xffffff), std.num.min(1.0, std.f32.exp(-far))), alpha) }
+priv const DUST: [str; 1] = ["2"]
+priv const SMALL: [str; 3] = [".1.", "141", ".1."]
+priv const CROSS: [str; 5] = ["..1..", "..3..", "13531", "..3..", "..1.."]
+priv const GREAT: [str; 9] = ["....1....", "....2....", "....3....", "...353...", "123555321", "...353...", "....3....", "....2....", "....1...."]
+priv const SHADES: [u8; 6] = [0, 70, 120, 190, 235, 255]
+
+priv fn Pic.stitch(mut p: Pic, shape: [str], x: i32, y: i32, colour: Colour) {
+    let half = shape.len().to_i32() / 2
+    for row in 0..shape.len() {
+        for column in 0..shape[row].len() {
+            let c = shape[row].byte(column)
+            if c == '.' { continue }
+            let alpha = SHADES[(c - '0').to_u64()]
+            let to_x = x + column.to_i32() - half
+            let to_y = y + row.to_i32() - half
+            if alpha > p.alpha(to_x, to_y) { p.dot(to_x, to_y, if c == '5' { colour.mix(Colour.of(0xffffff), 0.7) } else { colour }, alpha) }
         }
     }
-}
-
-priv fn beam(along: f32, across: f32, ray: f32) -> f32 {
-    if ray == 0.0 { return 0.0 }
-    let left = std.num.max(0.0, 1.0 - std.f32.abs(along) / ray)
-    left * left * 0.75 * std.f32.exp(-across * across / 0.5)
 }
 
 pub const SIZES: [(i32, i32, i32); 4] = [(600, 420, 560), (1440, 720, 320), (1920, 960, 320), (99_999, 1280, 320)]

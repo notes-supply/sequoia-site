@@ -11,6 +11,11 @@ pub const RAIDS: [Raid; 5] = [
     Raid { name: "Nest of the Grootslangs", key: "notg", colour: "#52b56d" },
 ]
 
+pub const PROFESSIONS: [str; 12] = [
+    "Woodcutting", "Mining", "Fishing", "Farming", "Alchemism", "Armouring", "Cooking", "Jeweling", "Scribing", "Tailoring", "Weaponsmithing", "Woodworking",
+]
+pub const HIGHEST: u32 = 132
+
 pub struct Event {
     pub slug: str
     pub name: str
@@ -30,7 +35,9 @@ pub struct Score { pub who: look.Person, pub value: u32, pub parts: Vec<u32>, pu
 @derive(std.Json)
 pub struct Day { pub name: str, pub parts: Vec<u32> }
 
-pub struct Board { pub what: str, pub when: str, pub raid: str, pub unit: str, pub scores: Vec<Score>, pub days: Vec<Day>, pub total: u32, pub players: u32, pub names: Vec<str> }
+pub struct Kind { pub sum: u32, pub full: u32, pub most: u32, pub best: Option<look.Person> }
+
+pub struct Board { pub kinds: Vec<Kind>, pub what: str, pub when: str, pub raid: str, pub unit: str, pub scores: Vec<Score>, pub days: Vec<Day>, pub total: u32, pub players: u32, pub names: Vec<str> }
 
 pub struct Places { pub what: str, pub week: str, pub month: str, pub ever: str }
 
@@ -42,6 +49,8 @@ pub struct Profile {
     pub places: Vec<Places>
     pub raids: Vec<u32>
     pub badges: Vec<str>
+    pub professions: Vec<u32>
+    pub craft: str
     pub year: Vec<u32>
 }
 
@@ -53,7 +62,8 @@ pub fn total(parts: Vec<u32>) -> u32 {
     sum
 }
 
-pub fn index_of(raid: str) -> Option<u64> {
-    for i in 0..RAIDS.len() { if RAIDS[i].key == raid { return .Some(i) } }
+pub fn index_of(what: str, one: str) -> Option<u64> {
+    if what == "raids" { for i in 0..RAIDS.len() { if RAIDS[i].key == one { return .Some(i) } } }
+    if what == "professions" { for i in 0..PROFESSIONS.len() { if PROFESSIONS[i] == one { return .Some(i) } } }
     .None
 }

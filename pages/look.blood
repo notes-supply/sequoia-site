@@ -1,10 +1,10 @@
 namespace pages
 
-priv struct Door { name: str, href: str }
-priv const ROOMS: [Door; 3] = [Door { name: "Events", href: "/events" }, Door { name: "Stats", href: "/stats" }, Door { name: "Guild", href: "/guild" }]
+priv struct Door { name: str, href: str, icon: str }
+priv const ROOMS: [Door; 2] = [Door { name: "Events", href: "/events", icon: "" }, Door { name: "Stats", href: "/stats", icon: "" }]
 priv const DOORS: [Door; 3] = [
-    Door { name: "Map", href: "https://map.seqwawa.com" }, Door { name: "Leaf", href: "https://leaf.seqwawa.com" },
-    Door { name: "Discord", href: "https://discord.gg/seq" },
+    Door { name: "Map", href: "https://map.seqwawa.com", icon: "map" }, Door { name: "Leaf", href: "https://leaf.seqwawa.com", icon: "leaf" },
+    Door { name: "Discord", href: "https://discord.gg/seq", icon: "discord" },
 ]
 
 pub fn head(title: view str, line: view str, moving: bool, visit: Visit) -> web.Head {
@@ -20,15 +20,22 @@ pub fn head(title: view str, line: view str, moving: bool, visit: Visit) -> web.
 pub fn top(visit: Visit, mut v: web.View<()>) {
     v.header(class: "top") { v =>
         v.div { v =>
-            v.link("/", class: "brand") { v => v.text("Sequoia") }
-            v.nav { v =>
+            v.nav(label: "Pages") { v =>
+                v.link("/", class: "brand") { v => v.text("Sequoia") }
                 for room in ROOMS {
                     v.link(room.href) { v =>
                         if visit.path.starts_with(room.href) { v.attr("aria-current", "page") }
                         v.text(room.name)
                     }
                 }
-                for door in DOORS { v.link(door.href, class: "door") { v => v.text(door.name) } }
+            }
+            v.nav(label: "Elsewhere") { v =>
+                for door in DOORS {
+                    v.link(door.href, class: door.icon, label: door.name) { v =>
+                        look.thing("${door.icon}.svg", mut v)
+                        v.cls_text("span", "name", door.name)
+                    }
+                }
                 v.link("/stats/player/${visit.who.name}", class: "me") { v =>
                     look.face(visit.who.name, mut v)
                     v.cls_text("span", "name", visit.who.name)
@@ -38,27 +45,27 @@ pub fn top(visit: Visit, mut v: web.View<()>) {
     }
 }
 
-pub fn scene(slug: str, sky: art.Sky, second: art.Colour, class: str, body: (mut web.View<()>) -> (), mut v: web.View<()>) {
+pub fn scene(visit: Visit, slug: str, sky: art.Sky, second: art.Colour, class: str, body: (mut web.View<()>) -> (), mut v: web.View<()>) {
     let all = "scene $class"
-    let trees = if class.starts_with("small") || class.starts_with("open") { "glade" } else { "forest" }
+    let trees = if class.starts_with("small") { "glade" } else { "forest" }
     v.section(class: all) { v =>
         v.attr("style", "--top:${sky.top.css()};--low:${sky.low.css()};--one:${sky.accent.css()};--two:${second.css()}")
-        layer("stars", "/sky/$slug/stars", mut v)
-        layer("stars twinkling", "/sky/$slug/twinkling", mut v)
-        layer("forest", "/sky/$slug/$trees", mut v)
+        layer("stars", "/sky/$slug/stars", visit.stamp, mut v)
+        layer("stars twinkling", "/sky/$slug/twinkling", visit.stamp, mut v)
+        if class != "open" { layer("forest", "/sky/$slug/$trees", visit.stamp, mut v) }
         body(mut v)
     }
 }
 
-priv fn layer(class: str, file: str, mut v: web.View<()>) {
+priv fn layer(class: str, file: str, stamp: str, mut v: web.View<()>) {
     v.el("picture", decorative: true) { v =>
         for (most, w, _) in art.SIZES {
             v.el("source") { v =>
                 v.attr("media", "(max-width: ${most}px)")
-                v.attr("srcset", "${file}-$w.png")
+                v.attr("srcset", "${file}-$w.png?$stamp")
             }
         }
-        look.image("layer $class", "${file}-1280.png", mut v)
+        look.image("layer $class", "${file}-1280.png?$stamp", mut v)
     }
 }
 
@@ -72,7 +79,12 @@ pub fn fact(f: look.Fact, mut v: web.View<()>) {
 pub fn split(title: str, parts: Vec<u32>, unit: str, mut v: web.View<()>) {
     v.div(class: "tip") { v =>
         v.cls_text("b", "tip-title", title)
-        if parts.len() < RAIDS.len() {
+        if parts.len() == PROFESSIONS.len() {
+            v.div(class: "crafts") { v => for i in 0..parts.len() { if parts[i] > 0 { v.p { v =>
+                v.span { v => v.text(PROFESSIONS[i]) }
+                v.cls_text("b", "value", "${parts[i]}")
+            } } } }
+        } else if parts.len() < RAIDS.len() {
             v.p { v => v.text("${look.grouped(total(parts))} $unit") }
         } else {
             for i in 0..parts.len() {

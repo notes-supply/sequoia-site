@@ -1,10 +1,10 @@
 namespace live
 
 @derive(Eq, Show, Default, web.Wire)
-pub struct Row { pub who: look.Person = look.Person {}, pub value: u32 = 0, pub before: u32 = 0, pub you: bool = false }
+pub struct Row { pub who: look.Person = look.Person {}, pub value: u32 = 0, pub before: u32 = 0, pub rose: bool = false, pub you: bool = false }
 
 @derive(Eq, Show, Default, web.Wire)
-pub struct Standings { pub rows: Vec<Row> = [], pub tiers: Vec<look.Tier> = [] }
+pub struct Standings { pub rows: Vec<Row> = [], pub tiers: Vec<look.Tier> = [], pub icon: str = "" }
 
 pub enum Word { Raid(str) }
 
@@ -15,13 +15,14 @@ priv fn tune(_s: Standings, mut sub: web.Subs<Word>) { sub.broadcast(PARTY) { mo
 
 priv fn hear(mut s: Standings, move word: Word, mut _c: web.Cmds<Word>) {
     match word {
-        .Raid(names) => for name in names.split(",") {
+        .Raid(names) => {
+            let party = names.split(",")
+            let places = [s.place(i) for i in 0..s.rows.len()]
             for i in 0..s.rows.len() {
-                if s.rows[i].who.name == name {
-                    s.rows[i].before = s.rows[i].value
-                    s.rows[i].value += 1
-                }
+                s.rows[i].before = s.rows[i].value
+                if party.contains(s.rows[i].who.name) { s.rows[i].value += 1 }
             }
+            for i in 0..s.rows.len() { s.rows[i].rose = s.place(i) < places[i] }
         }
     }
 }
@@ -50,14 +51,20 @@ pub fn standings<M: Storable>(s: Standings, mut v: web.View<M>) {
 
 priv fn row<M: Storable>(s: Standings, i: u64, place: u64, mut v: web.View<M>) {
     let r = s.rows[i]
-    let flash = "flash-${r.value}"
-    v.li(key: r.who.name, class: if r.you { "you" } else { "" }) { v =>
+    let drop = "drop-${r.value}"
+    let class = "${if r.you { "you" } else { "" }} ${if r.rose { if r.value % 2 == 0 { "rose" } else { "rose again" } } else { "" }}"
+    let sweep = "sweep-${r.value}"
+    v.li(key: r.who.name, class: class) { v =>
         v.attr("style", "--place:$place")
-        if r.value != r.before { v.el("i", key: flash, class: "flash") { _ => } }
+        if r.value != r.before { v.el("i", key: sweep, class: "sweep") { _ => } }
         v.cls_text("span", "place", "${place + 1}")
         look.face(r.who.name, mut v)
         look.named(r.who, mut v)
-        number(r.value, r.before, mut v)
+        v.cls("span", "score") { v =>
+            if r.value != r.before { v.el("img", key: drop, class: "drop") { v => v.attr("src", "/things/${s.icon}"); v.attr("alt", "") } }
+            number(r.value, r.before, mut v)
+            if r.value != r.before { strike(r.value, mut v) }
+        }
         v.cls("span", "reached") { v => if best(r.value, s.tiers) is .Some(art) { look.thing(art, mut v) } }
     }
 }

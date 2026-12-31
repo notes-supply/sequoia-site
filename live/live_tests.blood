@@ -34,6 +34,7 @@ test "whoever raided climbs past the ones below" {
     assert s.place(1) == 1
     hear(mut s, .Raid("Birch,somebody"), mut c)
     assert s.place(1) == 0 && s.place(0) == 1 && s.rows[1].before == 12
+    assert s.rows[1].rose && !s.rows[0].rose && !s.rows[2].rose
 }
 
 test "a lane follows the hand and a small wobble is still a click" {

@@ -9,38 +9,46 @@ pub fn home(front: Front, visit: Visit) -> Vec<u8> {
                 fireflies(mut v)
                 v.h1 { v => v.text("Sequoia") }
             }
+            v.section(class: "tree") { v =>
+                v.h2 { v => v.text("The Sequoian Tree") }
+                v.div(class: "parade") { v => for _ in 0u32..4 { look.image("strip", "/assets/tree.avif", mut v) } }
+                v.el("i", class: "shade") { _ => }
+            }
             match front.now {
-                .Some(e) => night(e.slug, e.sky, e.second, front.online, { v =>
+                .Some(e) => night(visit, e.slug, e.sky, e.second, front.online, { v =>
                     title(e, mut v)
                     progress(e, visit, mut v)
                     v.link("/events/${e.slug}", class: "key") { v => v.text("Rewards and standings") }
                 }, mut v),
-                .None => night("dusk", DUSK, art.Colour.of(0xffe9a8), front.online, { _ => }, mut v),
+                .None => night(visit, "dusk", DUSK, art.Colour.of(0xffe9a8), front.online, { _ => }, mut v),
             }
             v.section(class: "branchmasters") { v =>
                 v.h2 { v => v.text("The Branchmasters") }
                 lane(front.masters, false, visit, mut v)
                 lane(front.novices, true, visit, mut v)
             }
-            v.section(class: "tree") { v =>
-                v.h2 { v => v.text("The Sequoian Tree") }
-                v.div(class: "parade") { v => for _ in 0u32..4 { look.image("strip", "/assets/tree.avif", mut v) } }
-            }
         }
     }
 }
 
-priv fn night(slug: str, sky: art.Sky, second: art.Colour, online: Vec<look.Person>, body: (mut web.View<()>) -> (), mut v: web.View<()>) {
-    scene(slug, sky, second, "open", { v =>
+priv fn night(visit: Visit, slug: str, sky: art.Sky, second: art.Colour, online: Vec<look.Person>, body: (mut web.View<()>) -> (), mut v: web.View<()>) {
+    scene(visit, slug, sky, second, "open", { v =>
         body(mut v)
-        if !online.is_empty() {
-            v.div(class: "camp") { v =>
-                v.p { v => v.text("${online.len()} online") }
-                v.ul { v => for one in online { v.li { v => v.link("/stats/player/${one.name}") { v =>
+        v.div(class: "camp") { v =>
+            layer("forest", "/sky/$slug/glade", visit.stamp, mut v)
+            layer("clearing", "/sky/$slug/clearing", visit.stamp, mut v)
+            let r = art.Random.new(online.len().to_u32() + 3)
+            v.ul { v => for one in online { v.li { v =>
+                v.attr("style", "--down:${(r.next() * 34.0).to_u32()}px;--aside:${(r.next() * 14.0).to_u32()}px")
+                v.link("/stats/player/${one.name}") { v =>
                     look.standing(one.name, mut v)
-                    v.div(class: "tip") { v => v.text(one.name) }
-                } } } }
-            }
+                    v.div(class: "tip") { v =>
+                        v.cls_text("b", "tip-title", one.name)
+                        v.cls("span", "titles") { v => look.rank(one, mut v) }
+                    }
+                }
+            } } }
+            v.p { v => v.text("${online.len()} online") }
         }
     }, mut v)
 }

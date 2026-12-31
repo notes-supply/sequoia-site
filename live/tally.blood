@@ -62,7 +62,7 @@ pub fn tally<M: Storable>(s: Count, mut v: web.View<M>) {
         v.attr("aria-valuenow", "${t.raids}")
         v.attr("aria-valuemax", "${t.goal}")
         v.el("i", class: "lit") { _ => }
-        for i in 0..t.tiers.len() { goal_post(t.tiers[i], t.raids, (i + 1).to_f32() * 100.0 / t.tiers.len().to_f32(), mut v) }
+        for i in 0..t.tiers.len() { goal_post(t.tiers[i], t.raids, (i + 1).to_f32() * 100.0 / t.tiers.len().to_f32(), t.tiers.len() == 1, mut v) }
         if !s.party.is_empty() { arrival(s, mut v) }
         if s.hits > 0 { strike(s.hits, mut v) }
     }
@@ -79,14 +79,13 @@ priv fn along(t: Tally) -> f32 {
     if t.tiers.is_empty() { std.num.min(1.0, t.raids.to_f32() / t.goal.to_f32()) * 100.0 } else { 100.0 }
 }
 
-priv fn goal_post<M: Storable>(tier: look.Tier, raids: u32, at: f32, mut v: web.View<M>) {
+priv fn goal_post<M: Storable>(tier: look.Tier, raids: u32, at: f32, only: bool, mut v: web.View<M>) {
     let class = if raids >= tier.at { "post got" } else { "post" }
     v.div(class: class) { v =>
         v.attr("style", "left:${at}%")
-        v.el("i", class: "mark") { _ => }
         v.div(class: "slots") { v => for reward in tier.rewards { look.slot(reward, mut v) } }
-        v.cls_text("b", "at", look.grouped(tier.at))
-        v.div(class: "names") { v => for reward in tier.rewards { v.span { v => v.text(reward.what) } } }
+        if !only { v.cls_text("b", "at", look.grouped(tier.at)) }
+        v.div(class: if only { "names only" } else { "names" }) { v => for reward in tier.rewards { v.span { v => v.text(reward.what) } } }
     }
 }
 
