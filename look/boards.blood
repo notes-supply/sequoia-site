@@ -1,0 +1,18 @@
+namespace look
+
+pub struct Ranking { pub key: str, pub board: str, pub name: str, pub unit: str }
+pub const RANKINGS: [Ranking; 8] = [
+    Ranking { key: "season", board: "", name: "Season rating", unit: "rating" },
+    Ranking { key: "raids", board: "guildTotalRaids", name: "Guild raid rating", unit: "rating" },
+    Ranking { key: "nol", board: "orphionSrGuilds", name: "Nexus of Light rating", unit: "rating" },
+    Ranking { key: "twp", board: "frumaSrGuilds", name: "Wartorn Palace rating", unit: "rating" },
+    Ranking { key: "tna", board: "namelessSrGuilds", name: "Nameless Anomaly rating", unit: "rating" },
+    Ranking { key: "tcc", board: "colossusSrGuilds", name: "Canyon Colossus rating", unit: "rating" },
+    Ranking { key: "notg", board: "grootslangSrGuilds", name: "Nest of the Grootslangs rating", unit: "rating" },
+    Ranking { key: "wars", board: "guildWars", name: "Wars", unit: "wars" },
+]
+
+pub fn ranking(key: str) -> Option<Ranking> {
+    for r in RANKINGS { if r.key == key { return .Some(r.clone()) } }
+    .None
+}

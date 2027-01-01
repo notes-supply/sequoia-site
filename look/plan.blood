@@ -32,9 +32,9 @@ pub struct Raffle {
 @derive(Eq, Show, Default, web.Wire, std.Json)
 pub struct Word { pub key: str = "", pub text: str = "" }
 
-pub const WORDS: [(str, str); 10] = [
+pub const WORDS: [(str, str); 11] = [
     ("goal", "What is counted"), ("standings", "Standings"), ("rewards", "Rewards"), ("teams", "Best teams"), ("days", "Raids each day"),
-    ("raffles", "Raffles"), ("about", "About"), ("prizes", "Prizes from members"), ("team", "Suggested team"), ("rules", "Rules"),
+    ("raffles", "Raffles"), ("about", "About"), ("race", "Race against other guilds"), ("prizes", "Prizes from members"), ("team", "Suggested team"), ("rules", "Rules"),
 ]
 
 @derive(Eq, Show, Default, web.Wire, std.Json)
@@ -64,6 +64,7 @@ pub struct Plan {
     pub note: str = ""
     pub hosts: Vec<str> = []
     pub more: str = ""
+    pub race: str = ""
     pub builds: Vec<Build> = []
     pub raffles: Vec<Raffle> = []
     pub once: bool = true

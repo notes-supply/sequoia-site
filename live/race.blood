@@ -1,0 +1,362 @@
+namespace live
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Runner {
+    pub name: str = ""
+    pub prefix: str = ""
+    pub place: u32 = 0
+    pub home: bool = false
+    pub base: i64 = 0
+    pub rating: Vec<u32> = []
+    pub runs: Vec<u32> = []
+}
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Race {
+    pub name: str = ""
+    pub unit: str = "rating"
+    pub each: str = "raids"
+    pub starts: i64 = 0
+    pub ends: i64 = 0
+    pub live: bool = false
+    pub times: Vec<u32> = []
+    pub field: Vec<Runner> = []
+    pub carrier: str = ""
+    pub feed: str = ""
+    pub rival: u64 = 0
+    pub at: u64 = 0
+    pub lens: str = "rating"
+    pub playing: bool = false
+}
+
+pub enum Move {
+    At(f32)
+    Away
+    Lens(str)
+    Against(u64)
+    Play
+    Step
+    More(str)
+}
+
+priv const DAY: u32 = 1440
+priv const WIDE: f32 = 1000.0
+priv const HIGH: f32 = 300.0
+pub const LENSES: [(str, str); 4] = [("rating", "Gained"), ("lead", "Lead"), ("days", "Each day"), ("pace", "Pace")]
+
+pub fn race_app() -> web.App<Race, Move, Race> { web.App.from("race", set, draw_race, drive).listen(watch_race) }
+
+priv fn set(move r: Race) -> Race { r.ready() }
+
+pub fn Race.ready(move r: Race) -> Race {
+    r.at = r.last()
+    r.rival = if r.ours() == 0 { 1 } else { r.ours() - 1 }
+    r
+}
+
+priv fn watch_race(r: Race, mut sub: web.Subs<Move>) {
+    if r.playing { sub.every("play", std.time.millis(40), .Step) }
+    if r.live && !r.feed.is_empty() { sub.events("feed", r.feed, events: ["race"]) { move news => if news is .Event { data, .. } { .More(data.clone()) } else { .More("") } } }
+}
+
+priv fn drive(mut r: Race, move m: Move, mut c: web.Cmds<Move>) {
+    match m {
+        .At(part) => { let at = r.nearest((part * r.minutes().to_f32()).to_u32()); r.playing = false; if at == r.at { c.skip_draw() } else { r.at = at } }
+        .Away => if r.playing || r.at == r.last() { c.skip_draw() } else { r.at = r.last() }
+        .Lens(key) => r.lens = key
+        .Against(i) => if i == r.ours() { c.skip_draw() } else { r.rival = i }
+        .Play => { r.playing = !r.playing; if r.playing { r.at = 0; if r.lens == "days" { r.lens = "rating" } } else { r.at = r.last() } }
+        .Step => { r.at = std.num.min(r.last(), r.at + std.num.max(1, r.times.len() / 170)); if r.at == r.last() { r.playing = false } }
+        .More(line) => if !r.append(line) { c.skip_draw() }
+    }
+}
+
+priv fn Race.append(mut r: Race, line: str) -> bool {
+    let parts = line.split("|")
+    if parts.len() != r.field.len() + 1 { return false }
+    let at = std.num.parse_i64(parts[0]) ?? return false
+    let minute = ((at - r.starts) / 60).to_u32()
+    if r.times.is_empty() || minute <= r.times[r.last()] { return false }
+    let following = r.at == r.last()
+    r.times.push(minute)
+    for i in 0..r.field.len() {
+        let pair = parts[i + 1].split(",")
+        if pair.len() != 2 { continue }
+        r.field[i].rating.push(std.num.max(0, (std.num.parse_i64(pair[0]) ?? 0) - r.field[i].base).to_u32())
+        r.field[i].runs.push(std.num.parse_u32(pair[1]) ?? 0)
+    }
+    if following && !r.playing { r.at = r.last() }
+    true
+}
+
+pub fn Race.last(r: Race) -> u64 { if r.times.is_empty() { 0 } else { r.times.len() - 1 } }
+priv fn Race.minutes(r: Race) -> u32 { std.num.max(1, (r.ends - r.starts) / 60).to_u32() }
+pub fn Race.ours(r: Race) -> u64 {
+    for i in 0..r.field.len() { if r.field[i].home { return i } }
+    0
+}
+
+priv fn Race.nearest(r: Race, minute: u32) -> u64 {
+    for i in 1..r.times.len() { if r.times[i] >= minute { return if r.times[i] - minute > minute - std.num.min(minute, r.times[i - 1]) { i - 1 } else { i } } }
+    r.last()
+}
+
+priv fn Race.before(r: Race, minute: u32) -> u64 {
+    let found: u64 = 0
+    for i in 0..r.times.len() { if r.times[i] <= minute { found = i } else { break } }
+    found
+}
+
+priv fn Race.ago(r: Race, at: u64, minutes: u32) -> u64 { r.before(if r.times[at] > minutes { r.times[at] - minutes } else { 0 }) }
+
+pub fn Race.total(r: Race, who: u64, at: u64) -> i64 { r.field[who].base + r.field[who].rating[at].to_i64() }
+
+pub fn Race.lead(r: Race, over: u64, at: u64) -> i64 {
+    r.total(r.ours(), at) - r.total(over, at)
+}
+
+priv fn Race.made(r: Race, who: u64, from: u64, to: u64) -> u32 {
+    let runs = r.field[who].runs
+    if runs[to] > runs[from] { runs[to] - runs[from] } else { 0 }
+}
+
+priv fn Race.pace(r: Race, who: u64, at: u64, hours: u32) -> f32 {
+    let from = r.ago(at, hours * 60)
+    let span = r.times[at] - r.times[from]
+    if span < 30 { 0.0 } else { r.made(who, from, at).to_f32() * 60.0 / span.to_f32() }
+}
+
+@derive(Copy)
+pub struct Daily { pub day: i64, pub ours: u32, pub theirs: u32 }
+
+pub fn Race.daily(r: Race, over: u64, until: u64) -> Vec<Daily> {
+    let out: Vec<Daily> = []
+    let day = r.starts / 86_400
+    let last = (r.starts + r.times[until].to_i64() * 60) / 86_400
+    while day <= last {
+        let (a, b) = (r.minute_of(day), r.minute_of(day + 1))
+        let (from, to) = (r.before(a), std.num.min(until, r.before(b)))
+        out.push(Daily { day, ours: r.made(r.ours(), from, to), theirs: r.made(over, from, to) })
+        day += 1
+    }
+    out
+}
+
+priv fn Race.minute_of(r: Race, day: i64) -> u32 { std.num.max(0, (day * 86_400 - r.starts) / 60).to_u32() }
+
+pub fn Race.ending(r: Race) -> i64 {
+    let at = r.last()
+    let from = r.ago(at, DAY)
+    let span = (r.times[at] - r.times[from]).to_i64()
+    if span < 360 { return r.lead(r.rival, at) }
+    let left = (r.minutes() - std.num.min(r.minutes(), r.times[at])).to_i64()
+    r.lead(r.rival, at) + (r.lead(r.rival, at) - r.lead(r.rival, from)) * left / span
+}
+
+priv fn signed(n: i64) -> str { if n < 0 { "-${look.grouped((-n).to_u32())}" } else { "+${look.grouped(n.to_u32())}" } }
+priv fn tenth(n: f32) -> str { let t = (n * 10.0 + 0.5).to_u32(); "${t / 10}.${t % 10}" }
+
+priv fn draw_race(r: Race, mut v: web.View<Move>) {
+    if r.field.len() < 2 || r.times.len() < 2 { return }
+    headline(r, mut v)
+    track(r, mut v)
+    v.div(class: "lenses") { v =>
+        v.div(class: "whens") { v => for (key, name) in LENSES {
+            v.el("button", key: key, class: if r.lens == key { "here" } else { "" }) { v => v.attr("type", "button"); v.attr("aria-pressed", "${r.lens == key}"); v.on_click(.Lens(key.clone())); v.text(name) }
+        } }
+        v.el("button", class: "key quiet replay") { v => v.attr("type", "button"); v.on_click(.Play); v.el("i", class: if r.playing { "stop" } else { "play" }) { _ => }; v.text(if r.playing { "Stop" } else { "Replay" }) }
+    }
+    if r.lens == "days" { duel(r, mut v) } else { plot(r, mut v) }
+    figures(r, mut v)
+    table(r, mut v)
+}
+
+priv fn Race.moment(r: Race) -> str {
+    let at = look.moment(r.starts + r.times[r.at].to_i64() * 60)
+    let hour = at.time.hour.to_i64()
+    "${at.date.day.to_i64()} ${std.time.month_long(at.date.month)}, ${if hour < 10 { "0" } else { "" }}$hour:${if at.time.minute.to_i64() < 10 { "0" } else { "" }}${at.time.minute.to_i64()}"
+}
+
+priv fn headline<M: Storable>(r: Race, mut v: web.View<M>) {
+    let lead = r.lead(r.rival, r.at)
+    v.div(class: "headline") { v =>
+        v.cls_text("b", "rank-now", "#${r.field[r.ours()].place}")
+        v.p { v =>
+            v.cls_text("b", if lead < 0 { "gap behind" } else { "gap" }, look.grouped((if lead < 0 { -lead } else { lead }).to_u32()))
+            v.cls_text("span", "over", "${if lead < 0 { "behind" } else { "ahead of" }} ${r.field[r.rival].name}")
+        }
+        v.cls_text("span", "soft when-now", if r.at == r.last() && r.live { "Now" } else { r.moment() })
+    }
+}
+
+priv fn track<M: Storable>(r: Race, mut v: web.View<M>) {
+    let most: u32 = 1
+    for g in r.field { most = std.num.max(most, g.rating[r.last()]) }
+    v.div(class: if r.playing { "course running" } else { "course" }, decorative: true) { v =>
+        for back in 0..r.field.len() {
+            let i = r.field.len() - 1 - back
+            let g = r.field[i]
+            let kind = if g.home { "flag us" } else if i == r.rival { "flag them" } else { "flag" }
+            v.div(key: g.prefix, class: kind) { v =>
+                v.attr("style", "left:${g.rating[r.at].to_f32() * 100.0 / most.to_f32()}%")
+                v.el("i", class: "pole") { _ => }
+                v.cls_text("b", "cloth", if g.home || i == r.rival { g.prefix } else { "" })
+                if g.home && !r.carrier.is_empty() { look.standing(r.carrier, mut v) } else if i == r.rival { v.el("i", class: "person shade") { _ => } }
+            }
+        }
+    }
+}
+
+@derive(Copy)
+priv struct Scale { low: f32, high: f32 }
+priv fn Scale.y(s: Scale, n: f32) -> f32 { HIGH - (n - s.low) * HIGH / std.num.max(s.high - s.low, 0.001) }
+priv fn Race.x(r: Race, i: u64) -> f32 { r.times[i].to_f32() * WIDE / r.minutes().to_f32() }
+
+priv fn Race.value(r: Race, who: u64, i: u64) -> f32 {
+    match r.lens {
+        "pace" => r.pace(who, i, 6),
+        "lead" => r.lead(r.rival, i).to_f32(),
+        _ => r.field[who].rating[i].to_f32(),
+    }
+}
+
+priv fn Race.scale(r: Race) -> Scale {
+    let (low, high) = (if r.lens == "lead" { 1.0e12f32 } else { 0.0f32 }, if r.lens == "lead" { -1.0e12f32 } else { 1.0f32 })
+    for i in 0..r.times.len() { for who in [r.ours(), r.rival] { let n = r.value(who, i); low = std.num.min(low, n); high = std.num.max(high, n) } }
+    if r.lens == "lead" && r.live { let end = r.ending().to_f32(); low = std.num.min(low, end); high = std.num.max(high, end) }
+    let room = (high - low) * 0.06
+    let step = round_step((high - low) / 4.0)
+    Scale { low: if r.lens == "lead" { std.f32.floor((low - room) / step) * step } else { 0.0 }, high: std.f32.ceil((high + room) / step) * step }
+}
+
+pub fn round_step(rough: f32) -> f32 {
+    let unit: f32 = 1.0
+    while unit * 10.0 <= rough { unit *= 10.0 }
+    for part in [1.0f32, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0] { if unit * part >= rough { return unit * part } }
+    unit * 10.0
+}
+
+priv fn point(n: f32) -> str { let t = (std.num.max(n, 0.0) * 10.0 + 0.5).to_u32(); "${t / 10}.${t % 10}" }
+
+pub fn Race.stairs(r: Race, who: u64, from: u64, to: u64, s: Scale) -> str {
+    let out = "M${point(r.x(from))} ${point(s.y(r.value(who, from)))}"
+    for i in from + 1..to + 1 { out.push("H${point(r.x(i))}V${point(s.y(r.value(who, i)))}") }
+    out
+}
+
+priv fn stroke<M: Storable>(class: str, d: str, mut v: web.View<M>) { v.el("path", class: class) { v => v.attr("d", d) } }
+
+priv fn plot(r: Race, mut v: web.View<Move>) {
+    let s = r.scale()
+    let (us, them, at, last) = (r.ours(), r.rival, r.at, r.last())
+    let lead = r.lens == "lead"
+    v.div(class: "plot") { v =>
+        v.on(web.POINTER_MOVE) { e => if e.width > 0.0 { .Some(.At(std.num.clamp(e.local_x / e.width, 0.0, 1.0))) } else { .None } }
+        v.on(web.POINTER_DOWN) { e => if e.width > 0.0 { .Some(.At(std.num.clamp(e.local_x / e.width, 0.0, 1.0))) } else { .None } }
+        v.on(web.POINTER_LEAVE) { _ => .Some(.Away) }
+        v.el("svg") { v =>
+            v.attr("viewBox", "0 0 1000 300")
+            v.attr("preserveAspectRatio", "none")
+            v.attr("aria-hidden", "true")
+            for part in [0.25f32, 0.5, 0.75] { stroke("grid", "M0 ${point(HIGH * part)}H1000", mut v) }
+            let band = r.stairs(us, 0, at, s)
+            if lead { band.push("V300H0Z") } else { band.push("V${point(s.y(r.value(them, at)))}"); band.push(r.back(them, at, s)); band.push("Z") }
+            stroke("band", band, mut v)
+            if !lead {
+                if r.lens == "rating" { for i in 0..r.field.len() { if i != us && i != them { stroke("other", r.stairs(i, 0, last, s), mut v) } } }
+                stroke("them faint", r.stairs(them, 0, last, s), mut v)
+                stroke("them", r.stairs(them, 0, at, s), mut v)
+            }
+            stroke("us faint", r.stairs(us, 0, last, s), mut v)
+            stroke("us", r.stairs(us, 0, at, s), mut v)
+            if r.live && lead { stroke("us guess", "M${point(r.x(last))} ${point(s.y(r.lead(r.rival, last).to_f32()))}L1000 ${point(s.y(r.ending().to_f32()))}", mut v) }
+        }
+        for (part, n) in [(0.0f32, s.high), (0.5, (s.high + s.low) / 2.0)] { v.cls("span", "mark") { v => v.attr("style", "top:${part * 100.0}%"); v.text(if n < 0.0 { "-${look.grouped((-n).to_u32())}" } else if r.lens == "pace" && s.high < 10.0 { tenth(n) } else { look.grouped(n.to_u32()) }) } }
+        v.div(class: "cursor") { v =>
+            v.attr("style", "left:${r.x(at) / 10.0}%")
+            v.cls("i", "dot us") { v => v.attr("style", "top:${s.y(r.value(us, at)) / 3.0}%") }
+            if !lead { v.cls("i", "dot them") { v => v.attr("style", "top:${s.y(r.value(them, at)) / 3.0}%") } }
+        }
+    }
+    v.div(class: "ends soft") { v =>
+        v.span { v => v.text(look.short_day(r.starts / 86_400)) }
+        v.span { v => v.text(look.short_day(r.ends / 86_400)) }
+    }
+}
+
+priv fn Race.back(r: Race, who: u64, from: u64, s: Scale) -> str {
+    let out = ""
+    for k in 0..from { let i = from - 1 - k; out.push("V${point(s.y(r.value(who, i)))}H${point(r.x(i))}") }
+    out
+}
+
+priv fn duel<M: Storable>(r: Race, mut v: web.View<M>) {
+    let all = r.daily(r.rival, r.last())
+    let most: u32 = 1
+    for d in all { most = std.num.max(most, std.num.max(d.ours, d.theirs)) }
+    v.div(class: "duel") { v => for d in all {
+        let key = "${d.day}"
+        v.div(key: key, class: if d.ours > d.theirs { "won" } else { "" }, tab: .Yes) { v =>
+            v.el("i", class: "us") { v => v.attr("style", "height:${d.ours.to_f32() * 100.0 / most.to_f32()}%") }
+            v.el("i", class: "them") { v => v.attr("style", "height:${d.theirs.to_f32() * 100.0 / most.to_f32()}%") }
+            look.tip(look.short_day(d.day), { v => pair(r, look.grouped(d.ours), look.grouped(d.theirs), mut v) }, mut v)
+        }
+    } }
+    v.div(class: "ends soft") { v =>
+        v.span { v => v.text(look.short_day(all[0].day)) }
+        v.span { v => v.text(look.short_day(all[all.len() - 1].day)) }
+    }
+}
+
+priv fn pair<M: Storable>(r: Race, ours: str, theirs: str, mut v: web.View<M>) {
+    v.p(class: "us") { v => v.span { v => v.text(r.field[r.ours()].name) }; v.cls_text("b", "value", ours) }
+    v.p(class: "them") { v => v.span { v => v.text(r.field[r.rival].name) }; v.cls_text("b", "value", theirs) }
+}
+
+priv fn figures<M: Storable>(r: Race, mut v: web.View<M>) {
+    let (us, them, at) = (r.ours(), r.rival, r.at)
+    let today = r.lead(them, at) - r.lead(them, r.ago(at, DAY))
+    let whole = r.lead(them, at) - r.lead(them, 0)
+    let (won, days) = (0u32, r.daily(them, at))
+    for d in days { if d.ours > d.theirs { won += 1 } }
+    v.dl(class: "facts race-facts") { v =>
+        change("Lead in 24 hours", today, mut v)
+        change("Lead since the start", whole, mut v)
+        v.div { v => v.dt { v => v.text("Days won") }; v.dd { v => v.text("$won of ${days.len()}") } }
+        both("${look.capital(r.each)}", look.grouped(r.made(us, 0, at)), look.grouped(r.made(them, 0, at)), mut v)
+        both("${look.capital(r.each)} an hour", tenth(r.pace(us, at, 24)), tenth(r.pace(them, at, 24)), mut v)
+        if r.live { v.div { v => v.dt { v => v.text("Lead at the end") }; v.dd { v => v.text(signed(r.ending())) } } }
+    }
+}
+
+priv fn change<M: Storable>(name: str, n: i64, mut v: web.View<M>) {
+    v.div { v =>
+        v.dt { v => v.text(name) }
+        v.dd { v => v.cls_text("span", if n < 0 { "moved down" } else if n > 0 { "moved up" } else { "moved" }, look.grouped((if n < 0 { -n } else { n }).to_u32())) }
+    }
+}
+
+priv fn both<M: Storable>(name: str, ours: str, theirs: str, mut v: web.View<M>) {
+    v.div { v =>
+        v.dt { v => v.text(name) }
+        v.dd(class: "both") { v => v.cls_text("span", "us", ours); v.cls_text("span", "them", theirs) }
+    }
+}
+
+priv fn table(r: Race, mut v: web.View<Move>) {
+    let at = r.at
+    v.ol(class: "field") { v => for i in 0..r.field.len() {
+        let g = r.field[i]
+        let kind = if g.home { "us" } else if i == r.rival { "them" } else { "" }
+        v.li(key: g.prefix, class: kind) { v => v.el("button") { v =>
+            v.attr("type", "button")
+            v.on_click(.Against(i))
+            v.cls_text("span", "place", "${g.place}")
+            v.cls_text("b", "cloth", g.prefix)
+            v.cls_text("span", "call", g.name)
+            v.cls("span", "week") { v => look.bars([if g.home { d.ours } else { d.theirs } for d in r.daily(i, r.last())], mut v) }
+            v.cls_text("span", "gained", signed(g.rating[at].to_i64()))
+            v.cls_text("b", "value", look.grouped((g.base + g.rating[at].to_i64()).to_u32()))
+        } }
+    } }
+}

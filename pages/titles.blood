@@ -157,7 +157,7 @@ priv fn people(them: Vec<look.Person>, mut v: web.View<()>) {
     v.div(class: "crowd") { v =>
         for p in them { v.link("/stats/player/${p.name}", label: p.name) { v =>
             look.face(p.name, mut v)
-            look.tip(p.name, { v => v.cls("span", "titles") { v => look.rank(p, mut v) } }, mut v)
+            look.card(p, "", { _ => }, mut v)
         } }
         v.cls_text("span", "soft", "${them.len()}")
     }

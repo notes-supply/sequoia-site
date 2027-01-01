@@ -1,0 +1,25 @@
+namespace server
+
+priv fn lap(name: str, home: bool, from: i64, each: i64) -> Lap {
+    Lap { name: name.clone(), prefix: name.upper(), place: if home { 1 } else { 2 }, home, points: [(i * 3600, from + each * i * 400, 10 + each * i) for i in 0i64..73] }
+}
+
+test "the race counts the lead, the days won and the end at this pace" {
+    let .Some(r) = race_of([lap("oak", true, 5000, 3), lap("elm", false, 1000, 2)], "nol", 0, 96 * 3600, 72 * 3600) else { assert false; return }
+    assert r.live && r.last() == 72 && r.rival == 1
+    assert r.lead(1, 0) == 4000 && r.lead(1, 72) == 4000 + 72 * 400
+    assert r.ending() == 4000 + 96 * 400
+    let days = r.daily(1, r.last())
+    assert days.len() == 4 && days[0].ours == 72 && days[0].theirs == 48
+}
+
+test "a long race is thinned but keeps its first and last moment" {
+    let long = Lap { points: [(i * 600, i, i) for i in 0i64..2000], ..lap("oak", true, 0, 1) }
+    let .Some(r) = race_of([long, lap("elm", false, 0, 1)], "raids", 0, 2000 * 600, 0) else { assert false; return }
+    assert r.times.len() <= 261 && r.times[0] == 0 && r.times[r.last()] == 19_990
+    assert race_of([lap("elm", false, 0, 1)], "raids", 0, 10, 0).is_none() && race_of([lap("oak", true, 0, 1), lap("elm", false, 0, 1)], "chess", 0, 10, 0).is_none()
+}
+
+test "the chart's numbers are round" {
+    assert live.round_step(27_000.0) == 30_000.0 && live.round_step(3.2) == 4.0 && live.round_step(100.0) == 100.0 && live.round_step(0.4) == 1.0
+}

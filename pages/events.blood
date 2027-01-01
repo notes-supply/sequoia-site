@@ -30,7 +30,7 @@ pub fn Event.as_if(e: Event, plan: look.Plan) -> Event {
     let days = std.num.min(e.nights.len().to_i64(), std.num.max(1, (plan.ends - plan.starts) / 86_400))
     out.nights = [Day { name: look.short_day(plan.starts / 86_400 + i), parts: [scaled(e.nights[i.to_u64()].parts[0], of, std.num.max(1, e.tally.raids))] } for i in 0..days]
     out.tally.nights = [live.Night { name: d.name.clone(), n: d.parts[0] } for d in out.nights]
-    out.teams = [Team { names: t.names.clone(), raids: std.num.max(1, scaled(t.raids, best, top)) } for t in e.teams]
+    out.teams = [Team { raids: std.num.max(1, scaled(t.raids, best, top)), ..t.clone() } for t in e.teams]
     out
 }
 
@@ -39,7 +39,7 @@ priv fn scaled(n: u32, to: u32, from: u32) -> u32 { (n.to_u64() * to.to_u64() / 
 pub fn event(e: Event, pools: Vec<Pool>, note: str, visit: Visit) -> Vec<u8> {
     let name = "${look.plain(e.plan.name)}, Sequoia"
     let several = !e.plan.tiers.is_empty() || !e.nights.is_empty() || !e.teams.is_empty()
-    web.page_bytes(head(name, look.plain(e.plan.about), e.plan.stage(visit.now) != .Over, visit)) { v =>
+    web.page_bytes(head(name, look.plain(e.plan.about), e.plan.stage(visit.now) != .Over || e.race.is_some(), visit)) { v =>
         top(visit, mut v)
         v.main { v =>
             if !note.is_empty() { v.p(class: "example") { v => v.text(note) } }
@@ -47,6 +47,11 @@ pub fn event(e: Event, pools: Vec<Pool>, note: str, visit: Visit) -> Vec<u8> {
             if !e.plan.more.trim().is_empty() { v.section(id: "about", class: "page lone told") { v =>
                 v.h2 { v => look.rich(e.plan.word("about", "About"), mut v) }
                 v.div(class: "story") { v => look.story(e.plan.more, mut v) }
+            } }
+            if e.race is .Some(r) { v.section(id: "race", class: "page race-room") { v =>
+                v.attr("style", "--one:${e.plan.sky().accent.css()};--ink-one:${e.plan.sky().accent.ink().css()};--them:${rival(e.plan.sky().accent)}")
+                v.h2 { v => look.rich(r.name, mut v) }
+                v.mount(live.race_app().with(r.clone()), src: visit.wasm(), build_id: visit.stamp, class: "race-app")
             } }
             v.div(class: if several { "page two" } else { "page lone" }) { v =>
                 v.attr("style", "--one:${e.plan.sky().accent.css()};--ink-one:${e.plan.sky().accent.ink().css()};--two:${art.Colour.parse(e.plan.second).ink().css()}")
@@ -99,6 +104,17 @@ pub fn hero(e: Event, visit: Visit, told: bool, mut v: web.View<()>) {
         .Soon => {}
         .Live => v.mount(live.tally_app().with(e.tally.clone()), src: visit.wasm(), build_id: visit.stamp, class: "tally"),
         .Over => v.div(class: "tally") { v => live.tally(live.finished(e.tally), mut v) },
+    }
+    if e.race is .Some(r) { ahead(r, "/events/${e.plan.slug}#race", mut v) }
+}
+
+priv fn rival(c: art.Colour) -> str { if c.b > c.r { "#f0a05c" } else { "#7fb0e8" } }
+
+priv fn ahead(r: live.Race, href: str, mut v: web.View<()>) {
+    let lead = r.lead(r.rival, r.last())
+    v.link(href, class: "ahead") { v =>
+        v.cls_text("b", "rank-now", "#${r.field[r.ours()].place}")
+        v.span { v => v.text("${look.grouped((if lead < 0 { -lead } else { lead }).to_u32())} ${if lead < 0 { "behind" } else { "ahead of" }} ${r.field[r.rival].name}") }
     }
 }
 
@@ -182,11 +198,23 @@ priv fn teams(e: Event, mut v: web.View<()>) {
             v.el("i", class: "pace") { _ => }
         }
         v.cls_text("b", "value", look.grouped(team.raids))
-        look.tip("${look.grouped(team.raids)} raids together", { v =>
-            v.p(class: "main") { v => v.text("${look.share(team.raids, e.tally.raids)} of all raids") }
-            for name in team.names { v.p { v => v.text(name) } }
-        }, mut v)
+        v.div(class: "tip about", role: "tooltip") { v =>
+            v.div(class: "squad") { v => for name in team.names { v.span { v => look.standing(name, mut v); v.cls_text("span", "call", name); v.cls_text("b", "value", look.grouped(score_of(e, name))) } } }
+            look.by_day(team.days, e.plan.starts / 86_400, mut v)
+            v.dl(class: "earned") { v =>
+                term("Together", "${look.grouped(team.raids)} ${e.plan.short_unit()}", mut v)
+                term("Of all ${e.plan.short_unit()}", look.share(team.raids, e.tally.raids), mut v)
+                if team.last > 0 && e.standings.now > 0 { term("Last one", look.ago(std.num.max(60, e.standings.now - team.last)), mut v) }
+            }
+        }
     } } }
+}
+
+priv fn term(name: str, what: str, mut v: web.View<()>) { v.div { v => v.dt { v => v.text(name) }; v.dd { v => v.text(what) } } }
+
+priv fn score_of(e: Event, name: str) -> u32 {
+    for r in e.standings.rows { if r.who.name == name { return r.value } }
+    0
 }
 
 priv fn extras(p: look.Plan, mut v: web.View<()>) {

@@ -1,10 +1,16 @@
 namespace live
 
 @derive(Eq, Show, Default, web.Wire)
-pub struct Row { pub who: look.Person = look.Person {}, pub value: u32 = 0, pub before: u32 = 0, pub rose: bool = false, pub you: bool = false }
+pub struct Mate { pub name: str = "", pub n: u32 = 0 }
 
 @derive(Eq, Show, Default, web.Wire)
-pub struct Standings { pub rows: Vec<Row> = [], pub tiers: Vec<look.Tier> = [], pub icon: str = "raids", pub total: u32 = 0, pub unit: str = "raids", pub rate: u64 = 0, pub per: u32 = 1 }
+pub struct Row {
+    pub who: look.Person = look.Person {}, pub value: u32 = 0, pub before: u32 = 0, pub rose: bool = false, pub you: bool = false
+    pub days: Vec<u32> = [], pub mates: Vec<Mate> = [], pub last: i64 = 0
+}
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Standings { pub rows: Vec<Row> = [], pub tiers: Vec<look.Tier> = [], pub icon: str = "raids", pub total: u32 = 0, pub unit: str = "raids", pub rate: u64 = 0, pub per: u32 = 1, pub first: i64 = 0, pub now: i64 = 0 }
 
 pub enum Word { Raid(str) }
 
@@ -24,7 +30,10 @@ priv fn hear(mut s: Standings, move word: Word, mut _c: web.Cmds<Word>) {
             let places = [s.place(i) for i in 0..s.rows.len()]
             for i in 0..s.rows.len() {
                 s.rows[i].before = s.rows[i].value
-                if party.contains(s.rows[i].who.name) { s.rows[i].value += 1 }
+                if !party.contains(s.rows[i].who.name) { continue }
+                s.rows[i].value += 1
+                s.rows[i].last = s.now
+                if !s.rows[i].days.is_empty() { s.rows[i].days[s.rows[i].days.len() - 1] += 1 }
             }
             for i in 0..s.rows.len() { s.rows[i].rose = s.place(i) < places[i] }
             s.total += 1
@@ -72,6 +81,7 @@ pub fn leaders<M: Storable>(s: Standings, mut v: web.View<M>) {
                     look.standing(r.who.name, mut v)
                 }
                 look.image("stump", "/things/stump-${place + 1}.png", mut v)
+                about(r, place, s, mut v)
             }
         }
     }
@@ -94,7 +104,7 @@ priv fn row<M: Storable>(s: Standings, i: u64, place: u64, mut v: web.View<M>) {
             if r.value != r.before { strike(r.value, mut v) }
         }
         v.el("i", class: "pace") { _ => }
-        about(r, s, mut v)
+        about(r, place, s, mut v)
     }
 }
 
@@ -104,27 +114,47 @@ priv fn Standings.most(s: Standings) -> u32 {
     most
 }
 
-priv fn about<M: Storable>(r: Row, s: Standings, mut v: web.View<M>) {
+priv fn about<M: Storable>(r: Row, place: u64, s: Standings, mut v: web.View<M>) {
     let (le, leaf): (u64, u64) = (0, 0)
-    let things: Vec<str> = []
+    let things: Vec<look.Reward> = []
     for tier in s.tiers { if r.value >= tier.at { for reward in tier.rewards { match reward.item {
         "le" => le += reward.count.to_u64() * 4096,
         "eb" => le += reward.count.to_u64() * 64,
         "leaf" => leaf += reward.count.to_u64(),
-        _ => things.push(reward.said()),
+        _ => things.push(reward.clone()),
     } } } }
     let paid = look.earned(r.value, s.rate, s.per)
-    look.tip(r.who.name, { v =>
-        v.p(class: "main") { v => v.text("${look.share(r.value, s.total)} of all ${s.unit}") }
+    look.card(r.who, "#${place + 1}, ${look.grouped(r.value)} ${s.unit}", { v =>
+        look.by_day(r.days, s.first, mut v)
         v.dl(class: "earned") { v =>
+            line("Of all ${s.unit}", look.share(r.value, s.total), false, mut v)
+            if r.days.len() > 1 { let (best, n) = peak(r.days); if n > 0 { line("Best day", "${look.short_day(s.first + best)}, ${look.grouped(n)}", false, mut v) } }
+            if r.last > 0 && s.now > 0 { line("Last one", look.ago(s.now - r.last), false, mut v) }
+        }
+        if !r.mates.is_empty() { mates(r.mates, mut v) }
+        if paid + le + leaf > 0 { v.dl(class: "earned apart") { v =>
             if paid > 0 { line(if s.unit == "raids" { "Raids" } else { "Wars" }, look.money(paid), false, mut v) }
             if le > 0 { line("Rewards", look.money(le), false, mut v) }
             if paid > 0 && le > 0 { line("Together", look.money(paid + le), true, mut v) }
             if leaf > 0 { line("Leaf", "${look.grouped(leaf.to_u32())}:leaf:", false, mut v) }
-        }
-        for thing in things { v.p { v => look.rich(thing, mut v) } }
-        for tier in s.tiers { if r.value < tier.at { v.p(class: "soft") { v => v.text("${look.grouped(tier.at - r.value)} to the next reward") }; break } }
+        } }
+        if !things.is_empty() { v.div(class: "won-things") { v => for thing in things { v.span { v => look.icon(thing.item, mut v); if thing.count > 1 { v.cls_text("b", "count", look.grouped(thing.count)) } } } } }
+        for tier in s.tiers { if r.value < tier.at { v.dl(class: "earned") { v => line("Next reward", "${look.grouped(tier.at - r.value)} ${s.unit}", false, mut v) }; break } }
     }, mut v)
+}
+
+priv fn peak(days: Vec<u32>) -> (i64, u32) {
+    let (at, most) = (0i64, 0u32)
+    for i in 0..days.len() { if days[i] > most { most = days[i]; at = i.to_i64() } }
+    (at, most)
+}
+
+pub fn mates<M: Storable>(all: Vec<Mate>, mut v: web.View<M>) {
+    v.div(class: "mates") { v => for m in all { v.span { v =>
+        look.face(m.name, mut v)
+        v.cls_text("span", "call", m.name)
+        v.cls_text("b", "value", look.grouped(m.n))
+    } } }
 }
 
 priv fn line<M: Storable>(name: str, what: str, sum: bool, mut v: web.View<M>) {

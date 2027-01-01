@@ -1,0 +1,40 @@
+namespace server
+
+@derive(std.Json)
+pub struct Deep { pub days: Vec<(str, u32)> = [], pub last: i64 = 0, pub mates: Vec<(str, u32)> = [] }
+
+@derive(std.Json)
+pub struct Crew { pub names: Vec<str>, pub days: Vec<(str, u32)> = [], pub last: i64 = 0 }
+
+@derive(std.Json)
+pub struct Depth { pub people: Map<str, Deep> = Map.new(), pub teams: Vec<Crew> = [] }
+
+priv fn depth_path(p: look.Plan) -> str { window_of(p.starts, p.ends, p.counts).replace("/site/result?", "/site/depth?") }
+
+priv fn spread(days: Vec<(str, u32)>, first: i64, count: u64) -> Vec<u32> {
+    let out: Vec<u32> = Vec.filled(count, 0)
+    for (day, n) in days {
+        let .Ok(date) = try { std.time.parse_date(day)? } else { continue }
+        let at = std.time.days_from_civil(date) - first
+        if at >= 0 && at.to_u64() < count { out[at.to_u64()] = n }
+    }
+    out
+}
+
+pub fn deepen(mut e: pages.Event, r: Record, d: Depth, now: i64) {
+    let first = e.plan.starts / 86_400
+    let count = std.num.clamp((std.num.min(now, e.plan.ends) - 1) / 86_400 - first + 1, 1, 120).to_u64()
+    e.standings.first = first
+    e.standings.now = if now < e.plan.ends { now } else { 0 }
+    let best: Vec<(str, u32)> = Vec.filled(count, ("", 0))
+    for i in 0..r.standings.len() {
+        let .Some(one) = d.people.get_cloned(r.standings[i].0) else { continue }
+        let days = spread(one.days, first, count)
+        for k in 0..count { if days[k] > best[k].1 { best[k] = (r.standings[i].1.clone(), days[k]) } }
+        e.standings.rows[i].days = days
+        e.standings.rows[i].last = one.last
+        e.standings.rows[i].mates = [live.Mate { name: name.clone(), n } for (name, n) in one.mates]
+    }
+    for i in 0..e.tally.nights.len() { for k in 0..count { if e.tally.nights[i].name == look.short_day(first + k.to_i64()) { e.tally.nights[i].best = best[k].0.clone(); e.tally.nights[i].most = best[k].1 } } }
+    for i in 0..e.teams.len() { for crew in d.teams { if crew.names == e.teams[i].names { e.teams[i].days = spread(crew.days, first, count); e.teams[i].last = crew.last } } }
+}

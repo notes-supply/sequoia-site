@@ -5,6 +5,7 @@ pub shareable service Guild {
     fn names() -> Vec<str>
     fn roll() -> Vec<look.Person>
     fn event(plan: look.Plan, you: str) -> pages.Event
+    fn rehearse(plan: look.Plan, e: pages.Event) -> Option<live.Race>
     fn scores(plan: look.Plan, raffle: look.Raffle) -> Vec<(look.Person, u32)>
     fn record(plan: look.Plan) -> Record
     fn viewer(who: str) -> Option<pages.Viewer>
@@ -81,7 +82,7 @@ priv fn board_of(s: World, ask: pages.Ask) -> pages.Board {
         unit: if what == "playtime" { "hours" } else if what == "professions" { "levels" } else { what.clone() },
         players: if only.is_some() { scores.len().to_u32() } else { t.players }, total: if only.is_some() { sum } else { t.total }, scores,
         days: [pages.Day { name: t.days[i].name.clone(), parts: sole(t.days[i].parts, only) } for i in from..t.days.len()],
-        people: roll_of(s),
+        people: roll_of(s), today: s.today,
     }
 }
 

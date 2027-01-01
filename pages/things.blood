@@ -21,7 +21,7 @@ pub const PROFESSIONS: [str; 12] = [
 pub const HIGHEST: u32 = 132
 
 @derive(std.Json)
-pub struct Team { pub names: Vec<str>, pub raids: u32 }
+pub struct Team { pub names: Vec<str>, pub raids: u32, pub days: Vec<u32> = [], pub last: i64 = 0 }
 
 pub struct Event {
     pub plan: look.Plan
@@ -30,6 +30,7 @@ pub struct Event {
     pub mine: u32
     pub nights: Vec<Day>
     pub teams: Vec<Team>
+    pub race: Option<live.Race> = .None
 }
 
 pub struct Score { pub who: look.Person, pub value: u32, pub parts: Vec<u32>, pub moved: i64, pub days: Vec<u32>, pub you: bool }
@@ -41,7 +42,7 @@ pub struct Kind { pub sum: u32, pub full: u32, pub most: u32, pub best: Option<l
 
 pub struct Ask { pub what: str, pub when: str, pub raid: str, pub you: str }
 
-pub struct Board { pub kinds: Vec<Kind>, pub what: str, pub when: str, pub raid: str, pub unit: str, pub scores: Vec<Score>, pub days: Vec<Day>, pub total: u32, pub players: u32, pub people: Vec<look.Person> }
+pub struct Board { pub kinds: Vec<Kind>, pub what: str, pub when: str, pub raid: str, pub unit: str, pub scores: Vec<Score>, pub days: Vec<Day>, pub total: u32, pub players: u32, pub people: Vec<look.Person>, pub today: i64 }
 
 pub struct Places { pub what: str, pub week: str, pub month: str, pub ever: str }
 

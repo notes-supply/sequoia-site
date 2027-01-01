@@ -12,6 +12,7 @@ pub struct Table { pub what: str, pub when: str, pub rows: Vec<Line>, pub player
 pub struct World {
     pub titles: look.Catalog = look.Catalog { ranks: [], branches: [], leads: [], extras: [] }
     pub since: i64 = 0
+    pub today: i64 = 0
     pub people: Vec<Member> = []
     pub boards: Vec<Table> = []
 }
@@ -37,7 +38,7 @@ pub fn assemble(all: Everyone, feed: Feed, spent: Map<str, Vec<Spent>>, now: i64
     }
     people.sort_by { a, b => place(a.titles.guild).cmp(place(b.titles.guild)) }
     let boards = tables(people, (now / 86_400 - first).to_u32(), first)
-    World { titles: catalog(feed.catalog.roles), since: first, people, boards }
+    World { titles: catalog(feed.catalog.roles), since: first, today: now / 86_400, people, boards }
 }
 
 priv fn place(guild: str) -> u64 {

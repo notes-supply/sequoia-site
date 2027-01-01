@@ -73,6 +73,46 @@ pub fn tip<M: Storable>(title: str, body: (mut web.View<M>) -> (), mut v: web.Vi
     }
 }
 
+pub fn card<M: Storable>(who: Person, line: str, body: (mut web.View<M>) -> (), mut v: web.View<M>) {
+    v.div(class: "tip about", role: "tooltip") { v =>
+        v.div(class: "id") { v =>
+            standing(who.name, mut v)
+            v.div { v =>
+                v.cls_text("b", "tip-title", who.name)
+                if !who.rank.is_empty() { v.cls("span", "titles") { v => rank(who, mut v) } }
+                if !line.is_empty() { v.p(class: "main") { v => v.text(line) } }
+            }
+        }
+        body(mut v)
+    }
+}
+
+pub fn bars<M: Storable>(all: Vec<u32>, mut v: web.View<M>) {
+    let most: u32 = 1
+    for n in all { most = std.num.max(most, n) }
+    v.el("svg", class: "bars") { v =>
+        v.attr("viewBox", "0 0 ${all.len() * 6 - std.num.min(all.len(), 1)} 30")
+        v.attr("preserveAspectRatio", "none")
+        v.attr("aria-hidden", "true")
+        let d = ""
+        for i in 0..all.len() { let h = if all[i] == 0 { 1 } else { std.num.max(2, all[i] * 30 / most) }; d.push("M${i * 6} 30v-${h}h5v${h}z") }
+        v.el("path") { v => v.attr("d", d) }
+    }
+}
+
+pub fn by_day<M: Storable>(all: Vec<u32>, first: i64, mut v: web.View<M>) {
+    if all.len() < 2 { return }
+    bars(all, mut v)
+    v.div(class: "ends soft") { v =>
+        v.span { v => v.text(short_day(first)) }
+        v.span { v => v.text(short_day(first + all.len().to_i64() - 1)) }
+    }
+}
+
+pub fn ago(seconds: i64) -> str {
+    if seconds < 3_600 { "${std.num.max(1, seconds / 60)} min ago" } else if seconds < 86_400 { "${seconds / 3_600} h ago" } else if seconds < 172_800 { "1 day ago" } else { "${seconds / 86_400} days ago" }
+}
+
 pub fn share(part: u32, all: u32) -> str {
     if all == 0 { return "0%" }
     let n = part.to_u64() * 1000 / all.to_u64()

@@ -1,0 +1,78 @@
+namespace server
+
+@derive(std.Json)
+pub struct Lap { pub name: str, pub prefix: str, pub place: u32, pub home: bool = false, pub points: Vec<(i64, i64, i64)> }
+
+@derive(std.Json)
+priv struct Seasonal { entries: Vec<Entrant> = [] }
+
+@derive(std.Json)
+priv struct Entrant { guild_name: str, guild_prefix: str = "", current_rank: u32 = 0, series: Vec<Sample> = [] }
+
+@derive(std.Json)
+priv struct Sample { sampled_at: str, season_rating: i64 }
+
+priv const FIELD: u64 = 6
+priv const FINEST: u64 = 260
+priv const US: str = "SEQ"
+
+priv fn course_of(key: str, from: i64, to: i64) -> Option<str> {
+    let (a, b) = (std.time.format_rfc3339(look.stamp(from)), std.time.format_rfc3339(look.stamp(to)))
+    let ranking = look.ranking(key)?
+    .Some(if ranking.board.is_empty() { "/internal/site/season?at=$a" } else { "/internal/site/race?board=${ranking.board}&from=$a&to=$b" })
+}
+
+priv fn read_laps(path: str, from: i64, to: i64) -> Option<Vec<Lap>> needs { Backend } {
+    let text = Backend.read(path)?
+    if !path.starts_with("/internal/site/season") { return (try std.json.decode<Vec<Lap>>(text)).ok() }
+    let all = (try std.json.decode<Option<Seasonal>>(text)).ok()?
+    let .Some(season) = all else { return .Some([]) }
+    let out: Vec<Lap> = []
+    for e in season.entries {
+        let home = e.guild_prefix == US
+        if out.len() >= FIELD && !home { continue }
+        let points: Vec<(i64, i64, i64)> = []
+        for s in e.series { if (try std.time.parse_rfc3339(s.sampled_at)) is .Ok(at) { let t = at.ns / 1_000_000_000; if t >= from && t < to { points.push((t, s.season_rating, s.season_rating)) } } }
+        if !points.is_empty() { out.push(Lap { name: e.guild_name.clone(), prefix: e.guild_prefix.clone(), place: e.current_rank, home, points }) }
+    }
+    .Some(out)
+}
+
+pub fn race_of(laps: Vec<Lap>, key: str, starts: i64, ends: i64, now: i64) -> Option<live.Race> {
+    let ranking = look.ranking(key)?
+    let ours: Option<u64> = .None
+    for i in 0..laps.len() { if laps[i].home { ours = .Some(i) } }
+    let us = laps[ours?].points
+    if laps.len() < 2 || us.len() < 3 { return .None }
+    let step = us.len() / FINEST + 1
+    let picks = [i for i in 0..us.len() if i % step == 0 || i + 1 == us.len()]
+    let wars = ranking.unit == "wars"
+    let r = live.Race {
+        name: ranking.name.clone(), unit: ranking.unit.clone(), each: if wars { "wars" } else if ranking.board.is_empty() { "rating" } else { "raids" },
+        starts, ends, live: now < ends, times: [((us[i].0 - starts) / 60).to_u32() for i in picks],
+    }
+    for lap in laps {
+        let g = live.Runner { name: lap.name.clone(), prefix: lap.prefix.clone(), place: lap.place, home: lap.home }
+        let at: u64 = 0
+        for i in picks {
+            while at + 1 < lap.points.len() && lap.points[at + 1].0 <= us[i].0 { at += 1 }
+            let (_, score, runs) = lap.points[at]
+            let n = if wars { runs } else { score }
+            if g.rating.is_empty() { g.base = n }
+            g.rating.push(std.num.max(0, n - g.base).to_u32())
+            g.runs.push(std.num.max(0, runs).to_u32())
+        }
+        r.field.push(g)
+    }
+    .Some(r.ready())
+}
+
+priv fn newest_line(laps: Vec<Lap>, wars: bool) -> str {
+    let out = ""
+    for lap in laps {
+        let (at, score, runs) = lap.points[lap.points.len() - 1]
+        if out.is_empty() { out = "$at" }
+        out.push("|${if wars { runs } else { score }},$runs")
+    }
+    out
+}

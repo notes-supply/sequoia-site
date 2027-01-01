@@ -208,10 +208,11 @@ priv fn preview(req: http.Request, visit: pages.Visit) -> http.Response needs { 
     let plan = std.json.decode<look.Plan>(form.get("plan") ?? "") catch { std.json.Bad { .. } => return http.Response.text(400, "That event could not be read.") }
     let here = "/events/${plan.slug}"
     let e = Guild.event(plan, visit.name())
+    if e.race.is_none() && !plan.race.is_empty() { e.race = Guild.rehearse(plan, e) }
     if e.standings.rows.len() > 2 { return page(req, pages.event(e, pools(e), "", pages.Visit { path: here, ..visit.clone() })) }
     for other in Plans.all() {
         let real = Guild.event(other, visit.name())
-        if real.standings.rows.len() > 11 && (plan.counts == "wars") == (other.counts == "wars") { e = real.as_if(plan); break }
+        if real.standings.rows.len() > 11 && (plan.counts == "wars") == (other.counts == "wars") { let race = e.race; e = real.as_if(plan); e.race = race; break }
     }
     let scores = [(r.who.clone(), r.value) for r in e.standings.rows]
     let drawn = [pages.Pool { raffle: r.clone(), tickets: plan.pool(r, 0, scores) } for r in plan.raffles]

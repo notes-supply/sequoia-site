@@ -117,26 +117,26 @@ pub fn fact(f: look.Fact, mut v: web.View<()>) {
     }
 }
 
-pub fn split(title: str, parts: Vec<u32>, unit: str, mut v: web.View<()>) {
-    look.tip(title, { v =>
-        if parts.len() == PROFESSIONS.len() {
-            v.div(class: "crafts") { v => for i in 0..parts.len() { if parts[i] > 0 { v.p { v =>
-                v.span { v => v.text(PROFESSIONS[i]) }
-                v.cls_text("b", "value", "${parts[i]}")
-            } } } }
-        } else if parts.len() < look.RAIDS.len() {
-            v.p { v => v.text("${look.grouped(total(parts))} $unit") }
-        } else {
-            for i in 0..parts.len() {
-                if parts[i] == 0 { continue }
-                v.p { v =>
-                    v.attr("class", look.RAIDS[i].key)
-                    v.span { v => v.text(look.RAIDS[i].name) }
-                    v.cls_text("b", "value", look.grouped(parts[i]))
-                }
+pub fn split(title: str, parts: Vec<u32>, unit: str, mut v: web.View<()>) { look.tip(title, { v => parted(parts, unit, mut v) }, mut v) }
+
+pub fn parted(parts: Vec<u32>, unit: str, mut v: web.View<()>) {
+    if parts.len() == PROFESSIONS.len() {
+        v.div(class: "crafts") { v => for i in 0..parts.len() { if parts[i] > 0 { v.p { v =>
+            v.span { v => v.text(PROFESSIONS[i]) }
+            v.cls_text("b", "value", "${parts[i]}")
+        } } } }
+    } else if parts.len() < look.RAIDS.len() {
+        v.p { v => v.text("${look.grouped(total(parts))} $unit") }
+    } else {
+        for i in 0..parts.len() {
+            if parts[i] == 0 { continue }
+            v.p { v =>
+                v.attr("class", look.RAIDS[i].key)
+                v.span { v => v.text(look.RAIDS[i].name) }
+                v.cls_text("b", "value", look.grouped(parts[i]))
             }
         }
-    }, mut v)
+    }
 }
 
 pub fn blocks(parts: Vec<u32>, most: u32, upright: bool, mut v: web.View<()>) {

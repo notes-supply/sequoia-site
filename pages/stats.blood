@@ -24,7 +24,7 @@ pub fn stats(b: Board, visit: Visit) -> Vec<u8> {
             look.scene(DUSK, art.Colour.of(0xffe9a8), visit.stamp, "podium", "", { v =>
                 find("", b.people, visit, mut v)
                 v.ol(class: "stumps") { v =>
-                    for at in [1u64, 0, 2] { if b.scores.get_view(at) is .Some(score) { on_stump(score, at + 1, b.unit, mut v) } }
+                    for at in [1u64, 0, 2] { if b.scores.get_view(at) is .Some(score) { on_stump(score, at + 1, b.unit, b.today, mut v) } }
                 }
             }, mut v)
             v.div(class: "page board") { v =>
@@ -64,7 +64,7 @@ pub fn nobody(name: str, people: Vec<look.Person>, visit: Visit) -> Vec<u8> {
     }
 }
 
-priv fn on_stump(s: Score, place: u64, unit: str, mut v: web.View<()>) {
+priv fn on_stump(s: Score, place: u64, unit: str, today: i64, mut v: web.View<()>) {
     let class = "place-$place"
     v.li(class: class) { v =>
         v.link("/stats/player/${s.who.name}") { v =>
@@ -74,7 +74,7 @@ priv fn on_stump(s: Score, place: u64, unit: str, mut v: web.View<()>) {
             look.standing(s.who.name, mut v)
         }
         look.image("stump", "/things/stump-${place}.png", mut v)
-        split("${look.grouped(s.value)} $unit", s.parts, unit, mut v)
+        person(s, place, unit, today, mut v)
     }
 }
 
@@ -90,8 +90,15 @@ priv fn racer(s: Score, place: u64, b: Board, mut v: web.View<()>) {
         if !s.days.is_empty() { spark(s.days, mut v) }
         v.cls_text("b", "value", look.grouped(s.value))
         blocks(if s.parts.len() == PROFESSIONS.len() { [s.value] } else { s.parts.clone() }, b.scores[0].value, false, mut v)
-        split(s.who.name, s.parts, b.unit, mut v)
+        person(s, place, b.unit, b.today, mut v)
     }
+}
+
+priv fn person(s: Score, place: u64, unit: str, today: i64, mut v: web.View<()>) {
+    look.card(s.who, "#$place, ${look.grouped(s.value)} $unit", { v =>
+        look.by_day(s.days, today - s.days.len().to_i64() + 1, mut v)
+        if s.parts.len() >= look.RAIDS.len() { parted(s.parts, unit, mut v) }
+    }, mut v)
 }
 
 priv fn spark(days: Vec<u32>, mut v: web.View<()>) {

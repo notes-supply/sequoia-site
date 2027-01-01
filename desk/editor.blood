@@ -17,7 +17,7 @@ pub struct Desk {
 }
 
 @derive(Copy, Eq, Show, web.Wire)
-pub enum Slot { Name, Line, About, More, Seek, Rules, Note, Counts, Starts, Ends, Top, Low, Accent, Second, Star, Sign, Guest, Paid, Coin, Per }
+pub enum Slot { Name, Line, About, More, Seek, Rules, Note, Counts, Race, Starts, Ends, Top, Low, Accent, Second, Star, Sign, Guest, Paid, Coin, Per }
 
 @derive(Copy, Eq, Show, web.Wire)
 pub enum Aim { Face, Gift(Spot), What(Spot), Raffle(u64), Prize(u64), Given(u64), Built(u64), Text(Slot), Word(u64) }
@@ -139,6 +139,7 @@ priv fn edit(mut s: Desk, move e: Edit, mut c: web.Cmds<Edit>) {
                 .Note => s.plan.note = text
                 .Rules => s.plan.rules = [line.trim().clone() for line in text.split("\n") if !line.trim().is_empty()]
                 .Counts => s.plan.counts = text
+                .Race => s.plan.race = text
                 .Starts => { s.plan.starts = look.read_typed(text); s.ask(mut c) }
                 .Ends => { s.plan.ends = look.read_typed(text); s.ask(mut c) }
                 .Top => s.plan.top = text
@@ -419,6 +420,11 @@ priv fn words(s: Desk, mut v: web.View<Edit>) {
             v.option("raids", "All raids", p.counts == "raids")
             for raid in look.RAIDS { v.option(raid.key, raid.name, p.counts == raid.key) }
             v.option("wars", "War points", p.counts == "wars")
+        } }
+        box("Race against other guilds", mut v) { v => v.select(label: "Race") { v =>
+            v.on_change { move t => .Text(.Race, move t) }
+            v.option("", "None", p.race.is_empty())
+            for r in look.RANKINGS { v.option(r.key, r.name, p.race == r.key) }
         } }
         v.div(class: "pay") { v =>
             v.div(class: "box") { v => v.span { v => v.text("Icon") }; picture(p.icon(), 1, .Face, s, mut v) }
