@@ -27,8 +27,7 @@ priv fn terms(pool: Pool, p: look.Plan, name: str) -> Vec<look.Fact> {
 }
 
 pub fn raffles(e: Event, pools: Vec<Pool>, visit: Visit, mut v: web.View<()>) {
-    if pools.is_empty() { return }
-    v.section(id: "raffles", class: "page draws") { v =>
+    v.div(class: "draws") { v =>
         v.div(class: "ends") { v =>
             v.h2 { v => look.rich(e.plan.word("raffles", "Raffles"), mut v) }
             if !e.plan.quiet || visit.may("events") { v.link("/events/${e.plan.slug}/raffle", class: "key quiet") { v => v.text("Watch the draw") } }

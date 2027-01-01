@@ -17,7 +17,6 @@ pub fn home(front: Front, visit: Visit) -> Vec<u8> {
                 } }
                 fireflies(mut v)
                 v.h1 { v => v.text("Sequoia") }
-                plaques(front.glory, mut v)
             }
             v.section(class: "tree") { v =>
                 v.div(class: "rule") { v => v.h2 { v => v.text("The Sequoian Tree") } }
@@ -35,6 +34,11 @@ pub fn home(front: Front, visit: Visit) -> Vec<u8> {
                 v.h2 { v => v.text("The Branchmasters") }
                 lane(front.masters, false, visit, mut v)
                 lane(front.novices, true, visit, mut v)
+            }
+            v.section(class: "page feats") { v =>
+                v.h2 { v => v.text("Achievements") }
+                seasons(front.glory, mut v)
+                plaques(front.glory, mut v)
             }
         }
         foot(visit, mut v)

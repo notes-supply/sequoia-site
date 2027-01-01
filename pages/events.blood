@@ -38,46 +38,86 @@ priv fn scaled(n: u32, to: u32, from: u32) -> u32 { (n.to_u64() * to.to_u64() / 
 
 pub fn event(e: Event, pools: Vec<Pool>, note: str, visit: Visit) -> Vec<u8> {
     let name = "${look.plain(e.plan.name)}, Sequoia"
-    let several = !e.plan.tiers.is_empty() || !e.nights.is_empty() || !e.teams.is_empty()
     web.page_bytes(head(name, look.plain(e.plan.about), e.plan.stage(visit.now) != .Over || e.race.is_some(), visit)) { v =>
         top(visit, mut v)
         v.main { v =>
             if !note.is_empty() { v.p(class: "example") { v => v.text(note) } }
             stage(e, visit, "tall", { _ => }, mut v)
-            if !e.plan.more.trim().is_empty() { v.section(id: "about", class: "page lone told") { v =>
-                v.h2 { v => look.rich(e.plan.word("about", "About"), mut v) }
-                v.div(class: "story") { v => look.story(e.plan.more, mut v) }
-            } }
-            if e.race is .Some(r) { v.section(id: "race", class: "page race-room") { v =>
-                v.attr("style", "--one:${e.plan.sky().accent.css()};--ink-one:${e.plan.sky().accent.ink().css()};--them:${rival(e.plan.sky().accent)}")
-                v.h2 { v => look.rich(r.name, mut v) }
-                v.mount(live.race_app().with(r.clone()), src: visit.wasm(), build_id: visit.stamp, class: "race-app")
-            } }
-            v.div(class: if several { "page two" } else { "page lone" }) { v =>
-                v.attr("style", "--one:${e.plan.sky().accent.css()};--ink-one:${e.plan.sky().accent.ink().css()};--two:${art.Colour.parse(e.plan.second).ink().css()}")
-                if several { v.div(class: "stack") { v =>
-                    if !e.plan.tiers.is_empty() { v.section { v => climb(e, visit, mut v) } }
-                    if !e.teams.is_empty() { v.section { v => teams(e, mut v) } }
-                    if !e.nights.is_empty() { v.section { v =>
-                        v.h2 { v => look.rich(e.plan.word("days", if e.plan.counts == "wars" { "War points each day" } else { "Raids each day" }), mut v) }
-                        chart(e.nights, e.plan.short_unit(), mut v)
-                    } }
-                } }
-                v.section { v =>
-                    v.div(class: "ends") { v =>
-                        v.h2 { v => look.rich(e.plan.word("standings", "Standings"), mut v) }
-                        if e.plan.rate() > 0 { v.p(class: "soft") { v => look.rich(e.plan.pay(), mut v) } }
-                    }
-                    if e.standings.rows.is_empty() { v.p(class: "soft") { v => v.text("Nobody yet") } }
-                    else if e.live(visit.now) { v.mount(live.standings_app().with(e.standings.clone()), src: visit.wasm(), build_id: visit.stamp, class: "standings") }
-                    else { v.div(class: "standings") { v => live.standings(e.standings, mut v) } }
-                }
-            }
-            raffles(e, pools, visit, mut v)
-            extras(e.plan, mut v)
+            body(e, pools, visit, mut v)
         }
         foot(visit, mut v)
     }
+}
+
+priv fn body(e: Event, pools: Vec<Pool>, visit: Visit, mut v: web.View<()>) {
+    let all = [b.clone() for b in e.plan.blocks() if filled(e, pools, b.key)]
+    let i: u64 = 0
+    while i < all.len() {
+        if all[i].side == "wide" { wide(e, all[i].key, pools, visit, mut v); i += 1; continue }
+        let from = i
+        while i < all.len() && all[i].side != "wide" { i += 1 }
+        let (left, right) = ([all[k].key.clone() for k in from..i if all[k].side == "left"], [all[k].key.clone() for k in from..i if all[k].side == "right"])
+        if left.is_empty() || right.is_empty() { for k in from..i { wide(e, all[k].key, pools, visit, mut v) }; continue }
+        v.div(class: "page block two") { v =>
+            v.attr("style", tones(e.plan))
+            for side in [left.clone(), right.clone()] { v.div(class: "stack") { v => for key in side { v.section(id: key) { v => block(e, key, pools, visit, mut v) } } } }
+        }
+    }
+}
+
+priv fn wide(e: Event, key: str, pools: Vec<Pool>, visit: Visit, mut v: web.View<()>) {
+    let narrow = key != "race" && key != "raffles"
+    v.section(id: key, class: if narrow { "page block lone" } else { "page block" }) { v => v.attr("style", tones(e.plan)); block(e, key, pools, visit, mut v) }
+}
+
+priv fn tones(p: look.Plan) -> str { "--one:${p.sky().accent.css()};--ink-one:${p.sky().accent.ink().css()};--two:${art.Colour.parse(p.second).ink().css()};--them:${rival(p.sky().accent)}" }
+
+priv fn filled(e: Event, pools: Vec<Pool>, key: str) -> bool {
+    let p = e.plan
+    match key {
+        "about" => !p.more.trim().is_empty(), "rewards" => !p.tiers.is_empty(), "teams" => !e.teams.is_empty(), "days" => !e.nights.is_empty(), "race" => e.race.is_some(),
+        "raffles" => !pools.is_empty(), "prizes" => !p.gifts.is_empty() || !p.note.is_empty(), "team" => !p.builds.is_empty(), "rules" => !p.rules.is_empty(), _ => true,
+    }
+}
+
+priv fn block(e: Event, key: str, pools: Vec<Pool>, visit: Visit, mut v: web.View<()>) {
+    let p = e.plan
+    match key {
+        "about" => { v.h2 { v => look.rich(p.word("about", "About"), mut v) }; v.div(class: "story") { v => look.story(p.more, mut v) } }
+        "rewards" => climb(e, visit, mut v)
+        "teams" => teams(e, mut v)
+        "days" => { v.h2 { v => look.rich(p.word("days", if p.counts == "wars" { "War points each day" } else { "Raids each day" }), mut v) }; chart(e.nights, p.short_unit(), mut v) }
+        "standings" => standings(e, visit, mut v)
+        "race" => if e.race is .Some(r) { v.h2 { v => look.rich(r.name, mut v) }; v.mount(live.race_app().with(r.clone()), src: visit.wasm(), build_id: visit.stamp, class: "race-app") }
+        "raffles" => raffles(e, pools, visit, mut v)
+        "prizes" => prizes(p, mut v)
+        "team" => pairs(p.word("team", "Suggested team"), [(b.role.clone(), b.what.clone()) for b in p.builds], mut v)
+        "rules" => { v.h2 { v => look.rich(p.word("rules", "Rules"), mut v) }; v.ul(class: "said") { v => for r in p.rules { v.li { v => look.rich(r, mut v) } } } }
+        _ => {}
+    }
+}
+
+priv fn standings(e: Event, visit: Visit, mut v: web.View<()>) {
+    v.div(class: "ends") { v =>
+        v.h2 { v => look.rich(e.plan.word("standings", "Standings"), mut v) }
+        if e.plan.rate() > 0 { v.p(class: "soft") { v => look.rich(e.plan.pay(), mut v) } }
+    }
+    if e.standings.rows.is_empty() { v.p(class: "soft") { v => v.text("Nobody yet") } }
+    else if e.live(visit.now) { v.mount(live.standings_app().with(e.standings.clone()), src: visit.wasm(), build_id: visit.stamp, class: "standings") }
+    else { v.div(class: "standings") { v => live.standings(e.standings, mut v) } }
+}
+
+priv fn pairs(title: str, rows: Vec<(str, str)>, mut v: web.View<()>) {
+    v.h2 { v => look.rich(title, mut v) }
+    v.dl(class: "terms") { v => for (left, right) in rows { v.div { v => v.dt { v => v.text(left) }; v.dd { v => look.rich(right, mut v) } } } }
+}
+
+priv fn prizes(p: look.Plan, mut v: web.View<()>) {
+    pairs(p.word("prizes", "Prizes from members"), [(g.from.clone(), g.what.clone()) for g in p.gifts], mut v)
+    if !p.note.is_empty() { v.div(class: "says") { v =>
+        if p.hosts.get_view(0) is .Some(name) { v.link("/stats/player/$name", class: "won") { v => look.face(name, mut v); v.text(name) } }
+        v.p { v => look.rich(p.note, mut v) }
+    } }
 }
 
 pub fn Visit.wasm(visit: Visit) -> str { "/assets/live.wasm?${visit.stamp}" }
@@ -215,28 +255,6 @@ priv fn term(name: str, what: str, mut v: web.View<()>) { v.div { v => v.dt { v 
 priv fn score_of(e: Event, name: str) -> u32 {
     for r in e.standings.rows { if r.who.name == name { return r.value } }
     0
-}
-
-priv fn extras(p: look.Plan, mut v: web.View<()>) {
-    if p.rules.is_empty() && p.gifts.is_empty() && p.builds.is_empty() && p.note.is_empty() { return }
-    v.div(class: "page extras") { v =>
-        if !p.gifts.is_empty() || !p.note.is_empty() { v.section { v =>
-            v.h2 { v => look.rich(p.word("prizes", "Prizes from members"), mut v) }
-            v.dl(class: "terms") { v => for g in p.gifts { v.div { v => v.dt { v => v.text(g.from) }; v.dd { v => look.rich(g.what, mut v) } } } }
-            if !p.note.is_empty() { v.div(class: "says") { v =>
-                if p.hosts.get_view(0) is .Some(name) { v.link("/stats/player/$name", class: "won") { v => look.face(name, mut v); v.text(name) } }
-                v.p { v => look.rich(p.note, mut v) }
-            } }
-        } }
-        if !p.builds.is_empty() { v.section { v =>
-            v.h2 { v => look.rich(p.word("team", "Suggested team"), mut v) }
-            v.dl(class: "terms") { v => for b in p.builds { v.div { v => v.dt { v => v.text(b.role) }; v.dd { v => look.rich(b.what, mut v) } } } }
-        } }
-        if !p.rules.is_empty() { v.section { v =>
-            v.h2 { v => look.rich(p.word("rules", "Rules"), mut v) }
-            v.ul(class: "said") { v => for r in p.rules { v.li { v => look.rich(r, mut v) } } }
-        } }
-    }
 }
 
 pub fn edit(plan: look.Plan, rows: Vec<live.Row>, people: Vec<look.Person>, visit: Visit) -> Vec<u8> {
