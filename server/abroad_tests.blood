@@ -29,3 +29,8 @@ test "rankings use what was gained, or the total for all time" {
     assert week.rows.len() == 1 && week.rows[0].value == 3 && week.rows[0].home
     assert guild_ranks(text, pages.Ask { what: "raids", when: "all", raid: "", you: "" })?.rows[1].value == 50
 }
+
+test "a name with a space survives the way into and out of an address" {
+    assert readable("Lost%20Oak") == "Lost Oak" && look.at_guild("Lost Oak") == "/stats/guild/Lost%20Oak"
+    assert look.at_guild(readable("Lost%20Oak")) == "/stats/guild/Lost%20Oak" && readable("50%") == "50%"
+}

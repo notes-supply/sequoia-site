@@ -172,7 +172,7 @@ priv fn answer(route: u32, req: http.Request, first: str, visit: pages.Visit) ->
         },
         DRAW => draw_page(req, first, web.query(query, "raffle") ?? "", visit),
         STATS => page(req, pages.stats(Guild.board(pages.Ask { what: web.query(query, "what") ?? "raids", when: web.query(query, "when") ?? "7d", raid: web.query(query, "raid") ?? "", you: visit.name() }), visit)),
-        PLAYER => player_page(req, first, visit),
+        PLAYER => player_page(req, part(req, 0), visit),
         FIND => {
             let name = (web.query(query, "name") ?? "").trim()
             web.http.see_other(if name.is_empty() { "/stats" } else { way_to(name) })
@@ -182,10 +182,10 @@ priv fn answer(route: u32, req: http.Request, first: str, visit: pages.Visit) ->
             _ => http.Response.status(503),
         },
         GUILDS | PLAYERS => page(req, ranks_page(route == GUILDS, query, visit)),
-        HALL => hall_page(req, first, pick(query, "by", "raids", ["raids", "wars", "xp", "joined", "seen"]), visit),
+        HALL => hall_page(req, part(req, 0), pick(query, "by", "raids", ["raids", "wars", "xp", "joined", "seen"]), visit),
         WORLD => moved("/stats/guilds"),
         WORLD_PART => moved(if first == "players" { "/stats/players" } else { "/stats/guilds" }),
-        WORLD_ONE => moved(if first == "guilds" { look.at_guild(req.param(1) ?? "") } else { named_path("/stats/player/", req.param(1) ?? "") }),
+        WORLD_ONE => moved(if first == "guilds" { look.at_guild(part(req, 1)) } else { named_path("/stats/player/", part(req, 1)) }),
         GUILD => page(req, pages.guild(Guild.holders(), Guild.catalog(), Guild.online().len(), visit)),
         SERVICES => page(req, pages.services(visit)),
         LEGAL => page(req, pages.privacy(std.sys.Fs.read_text("${Place.files()}/legal.txt") ?? "", visit)),
@@ -346,6 +346,14 @@ priv fn export(plan: look.Plan) -> str needs { Guild } {
     for i in 0..rows.len() { out.push("${i + 1},${rows[i].1},${rows[i].0},${Guild.person(rows[i].1).rank},${rows[i].2}\n") }
     out
 }
+
+pub fn readable(raw: str) -> str {
+    let out = ""
+    std.enc.push_percent_decode_lossy(mut out, raw)
+    out
+}
+
+priv fn part(req: http.Request, at: u64) -> str { readable(req.param(at) ?? "") }
 
 priv fn moved(to: str) -> http.Response { http.Response.status(308).with_header("Location", to).with_header("Cache-Control", "public, max-age=86400") }
 
