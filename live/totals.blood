@@ -1,0 +1,113 @@
+namespace live
+
+pub const TOTALS: str = "/stats/live"
+
+@derive(Copy, Eq, Show, Default, web.Wire)
+pub struct Sum { pub n: u32 = 0, pub before: u32 = 0, pub place: u32 = 0 }
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Totals {
+    pub sums: Vec<Sum> = []
+    pub today: u32 = 0
+    pub wars: u32 = 0
+    pub kind: str = ""
+    pub party: Vec<str> = []
+    pub next: str = ""
+    pub hits: u32 = 0
+    pub still: bool = false
+    pub all_before: u32 = 0
+    pub today_before: u32 = 0
+    pub wars_before: u32 = 0
+}
+
+pub enum Heard {
+    Line(str)
+    Landed
+}
+
+pub fn totals_app() -> web.App<Totals, Heard, Totals> { web.App.from("totals", same, draw_totals, hear_totals).on_mount(calm).listen(follow_totals) }
+
+priv fn same(move t: Totals) -> Totals { t.rest(); t }
+priv fn calm(mut t: Totals, env: web.Env, mut _c: web.Cmds<Heard>) { t.still = !(env.motion is .Full) }
+
+priv fn follow_totals(t: Totals, mut sub: web.Subs<Heard>) {
+    sub.events("totals", TOTALS, events: ["totals"]) { move news => if news is .Event { data, .. } { .Line(data.clone()) } else { .Line("") } }
+    if !t.next.is_empty() { sub.after("landed-${t.hits}", FLIGHT, .Landed) }
+}
+
+priv fn hear_totals(mut t: Totals, move word: Heard, mut c: web.Cmds<Heard>) {
+    match word {
+        .Line(line) => {
+            let parts = line.split("|")
+            if parts.len() != 5 { c.skip_draw(); return }
+            if !t.next.is_empty() { t.take() }
+            t.next = line.clone()
+            t.kind = parts[3].clone()
+            t.party = if parts[4].is_empty() { [] } else { parts[4].split(",") }
+            t.hits += 1
+            if t.still || t.kind.is_empty() { t.take() }
+        }
+        .Landed => t.take()
+    }
+}
+
+priv fn Totals.rest(mut t: Totals) {
+    t.all_before = t.all()
+    t.today_before = t.today
+    t.wars_before = t.wars
+    for i in 0..t.sums.len() { t.sums[i].before = t.sums[i].n }
+}
+
+pub fn Totals.all(t: Totals) -> u32 {
+    let n: u32 = 0
+    for s in t.sums { n += s.n }
+    n
+}
+
+pub fn Totals.take(mut t: Totals) {
+    t.rest()
+    let parts = t.next.split("|")
+    t.next = ""
+    t.party = []
+    if parts.len() != 5 { return }
+    let counts = parts[2].split(",")
+    if counts.len() != t.sums.len() { return }
+    t.today = std.num.parse_u32(parts[0]) ?? t.today
+    t.wars = std.num.parse_u32(parts[1]) ?? t.wars
+    for i in 0..counts.len() { t.sums[i].n = std.num.parse_u32(counts[i]) ?? t.sums[i].n }
+}
+
+pub fn Totals.line(t: Totals, kind: str, party: Vec<str>) -> str {
+    "${t.today}|${t.wars}|${std.text.join(["${s.n}" for s in t.sums], ",")}|$kind|${std.text.join(party, ",")}"
+}
+
+priv fn draw_totals(t: Totals, mut v: web.View<Heard>) {
+    let all = std.num.max(1, t.all()).to_f32()
+    v.dl(class: "facts") { v =>
+        figure("Guild raids", t.all(), t.all_before, mut v)
+        if t.today > 0 { figure("Today", t.today, t.today_before, mut v) }
+        if t.wars > 0 { figure("Wars", t.wars, t.wars_before, mut v) }
+    }
+    v.div(class: "blocks", decorative: true) { v => for i in 0..t.sums.len() { v.el("i", class: look.RAIDS[i].key) { v => v.attr("style", "width:${t.sums[i].n.to_f32() * 100.0 / all}%") } } }
+    v.ul(class: "kinds") { v => for i in 0..t.sums.len() { kind_row(t, i, mut v) } }
+}
+
+priv fn figure(name: str, now: u32, before: u32, mut v: web.View<Heard>) {
+    v.div { v =>
+        v.dt { v => v.text(name) }
+        v.dd { v => number(now, before, mut v) }
+    }
+}
+
+priv fn kind_row(t: Totals, i: u64, mut v: web.View<Heard>) {
+    let (raid, s) = (look.RAIDS[i], t.sums[i])
+    let comes = raid.key == t.kind
+    v.li(class: raid.key) { v => v.link("/stats?what=raids&raid=${raid.key}") { v =>
+        if comes { let key = "sweep-${t.hits}"; v.el("i", key: key, class: "sweep") { _ => } }
+        look.thing("raid_${raid.key}.png", mut v)
+        v.span { v => v.text(raid.name) }
+        if comes && !t.party.is_empty() { let key = "comers-${t.hits}"; v.span(key: key, class: "comers") { v => for name in t.party { look.face(name, mut v) } } }
+        v.cls_text("span", "rank-now", if s.place > 0 { "#${s.place}" } else { "" })
+        v.cls("b", "value") { v => number(s.n, s.before, mut v) }
+    } }
+}

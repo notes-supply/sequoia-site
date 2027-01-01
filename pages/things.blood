@@ -61,7 +61,7 @@ pub struct Profile {
     pub since: str
 }
 
-pub struct Front { pub now: Option<Event>, pub online: Vec<look.Person>, pub masters: Vec<look.Leader>, pub novices: Vec<look.Leader>, pub members: u64, pub glory: Glory }
+pub struct Front { pub now: Option<Event>, pub online: Vec<look.Person>, pub masters: Vec<look.Leader>, pub novices: Vec<look.Leader>, pub members: u64, pub glory: Glory, pub totals: live.Totals }
 
 pub fn total(parts: Vec<u32>) -> u32 {
     let sum: u32 = 0

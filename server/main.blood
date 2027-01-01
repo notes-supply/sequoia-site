@@ -33,6 +33,8 @@ pub layer Place.At(move files: str, move stamp: str, move home: str, move token:
 
 priv fn tell(slug: str, event: str, data: str) needs { http.SseHub } { let _ = http.SseHub.publish("event-$slug", .{ event: event.clone(), id: "", data: data.clone() }) }
 
+priv fn announce(t: live.Totals, kind: str, party: Vec<str>) needs { http.SseHub } { let _ = http.SseHub.publish("totals", .{ event: "totals", id: "", data: t.line(kind, party) }) }
+
 priv fn clock() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1_000_000_000 }
 
 priv const HOME: u32 = 1
@@ -75,6 +77,7 @@ priv const LOG: u32 = 41
 priv const CHANGE: u32 = 42
 priv const OLD_SETTINGS: u32 = 43
 priv const OLD_LOG: u32 = 44
+priv const TOTALS: u32 = 45
 
 priv const PAGE: http.RoutePolicy = http.RoutePolicy { body_plan: .Worker { max_bytes: .Some(600_000) } }
 
@@ -83,9 +86,11 @@ pub layer Site: http.Exchange needs { Place, Door, Plans, http.SseHub, std.sys.C
         for (path, id) in PATHS { b.add(.Get, path, id, PAGE)? }
         for (path, id) in POSTS { b.add(.Post, path, id, PAGE)? }
         b.add_stream(.Get, "/events/{slug}/live", FEED)?
+        b.add_stream(.Get, live.TOTALS, TOTALS)?
     }
     fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
         if http.unmatched_response(req) is .Some(answer) { return .Reply(move answer) }
+        if meta.route_id == TOTALS { return web.http.sse_subscribe(meta.conn_id, "totals", 15_000) }
         let slug = req.param(0) ?? ""
         let visit = pages.Visit { path: "", viewer: Door.viewer(session(req)), stamp: "", people: "", now: clock() }
         if seen(slug, visit).is_none() { return .Reply(http.Response.status(404)) }
@@ -180,7 +185,7 @@ priv fn answer(route: u32, req: http.Request, first: str, visit: pages.Visit) ->
             _ => http.Response.status(404),
         },
         ROLL => if staff && web.http.check_csrf(req) { roll(web.Form.from_urlencoded(std.text.from_utf8_lossy(req.body_bytes())), visit.id()) } else { http.Response.status(403) },
-        ACHIEVEMENTS => page(req, pages.achievements(Guild.ladders(visit.name(), true), Guild.earned("", 12), Guild.glory(), visit)),
+        ACHIEVEMENTS => page(req, pages.achievements(Guild.ladders(visit.name(), true), Guild.earned("", 12), Guild.glory(), Guild.totals(), visit)),
         LOG | OLD_LOG => if visit.may("development") { page(req, pages.log(read_log(Backend.read("/internal/site/log") ?? ""), web.query(query, "area") ?? "", web.query(query, "who") ?? "", visit)) } else { page(req, pages.closed("Manage", visit)) },
         SETTINGS | OLD_SETTINGS => if visit.viewer.is_none() { page(req, pages.closed("Settings", visit)) } else { page(req, settings(session(req), Door.link("/settings"), web.query(query, "trouble").is_some(), visit)).with_header("Cache-Control", "private, no-store") },
         CHANGE => {
@@ -206,7 +211,7 @@ priv fn first_live(all: Vec<look.Plan>, visit: pages.Visit) -> Option<pages.Even
 }
 
 priv fn front(visit: pages.Visit) -> pages.Front needs { Guild, Plans } {
-    pages.Front { now: first_live([plan.clone() for plan in Plans.all() if visit.sees(plan)], visit), online: Guild.online(), masters: Guild.leaders("branchmaster"), novices: Guild.leaders("branch_novice"), members: Guild.names().len(), glory: Guild.glory() }
+    pages.Front { now: first_live([plan.clone() for plan in Plans.all() if visit.sees(plan)], visit), online: Guild.online(), masters: Guild.leaders("branchmaster"), novices: Guild.leaders("branch_novice"), members: Guild.names().len(), glory: Guild.glory(), totals: Guild.totals() }
 }
 
 priv fn example(visit: pages.Visit) -> Vec<live.Row> needs { Guild, Plans } {
@@ -465,6 +470,14 @@ priv fn keep(demo: bool, over: std.sync.WaitFlag) needs { Guild, Plans, Keeper, 
 
 priv fn pretend(n: u64) needs { Guild, Plans, http.SseHub, std.sys.Clock } {
     if n % 2 == 1 { return }
+    let t = Guild.totals()
+    let i = n / 2 % look.RAIDS.len()
+    if t.sums.len() == look.RAIDS.len() {
+        for k in 0..t.sums.len() { t.sums[k].n += ((n / 2 + t.sums.len() - k) / t.sums.len()).to_u32() }
+        t.today += (n / 2).to_u32()
+        let names = Guild.names()
+        announce(t, look.RAIDS[i].key, [names[(n * 7 + k * 11) % names.len()].clone() for k in 0u64..4])
+    }
     for plan in Plans.all() {
         let rows = Guild.record(plan).standings
         if !plan.published || !(plan.stage(clock()) is .Live) || rows.len() < 12 { continue }

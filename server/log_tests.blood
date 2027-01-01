@@ -17,5 +17,5 @@ test "every address has its own id, so the server can start" {
     let seen: std.Set<u32> = std.Set.new()
     for (_, id) in PATHS { assert seen.insert(id) }
     for (_, id) in POSTS { assert seen.insert(id) }
-    assert !seen.contains(FEED)
+    assert !seen.contains(FEED) && !seen.contains(TOTALS) && FEED != TOTALS
 }

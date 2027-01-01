@@ -1,0 +1,68 @@
+namespace server
+
+priv struct Counted { totals: live.Totals = live.Totals {}, day: i64 = 0, newest: u64 = 0, today: Vec<u32> = [] }
+
+priv const DAY: i64 = 86_400
+priv const SAMPLE: i64 = 600
+
+priv fn counted(from: i64) -> Option<Vec<u32>> needs { Backend } {
+    let out: Vec<u32> = []
+    for raid in look.RAIDS { out.push(read_result(window_of(from, from + DAY, raid.key))?.total) }
+    .Some(out)
+}
+
+priv fn board_of_raid(boards: Vec<Standing>, key: str) -> (u32, u32) {
+    let .Some(ranking) = look.ranking(key) else { return (0, 0) }
+    for b in boards { if b.board == ranking.board { return (b.runs, b.place) } }
+    (0, 0)
+}
+
+pub fn recounted(t: live.Totals, boards: Vec<Standing>, since: Vec<u32>) -> live.Totals {
+    let out = t.clone()
+    out.sums = []
+    for i in 0..look.RAIDS.len() {
+        let (runs, place) = board_of_raid(boards, look.RAIDS[i].key)
+        let shown: u32 = if i < t.sums.len() { t.sums[i].n } else { 0 }
+        out.sums.push(live.Sum { n: std.num.max(shown, runs + (if i < since.len() { since[i] } else { 0 })), place })
+    }
+    out.wars = std.num.max(t.wars, board_of_raid(boards, "wars").0)
+    out
+}
+
+pub fn grown(t: live.Totals, before: Vec<u32>, now: Vec<u32>) -> (live.Totals, str) {
+    let out = t.clone()
+    let kind = ""
+    for i in 0..now.len() {
+        let old: u32 = if i < before.len() { before[i] } else { 0 }
+        if now[i] <= old || i >= out.sums.len() { continue }
+        out.sums[i].n += now[i] - old
+        kind = look.RAIDS[i].key.clone()
+    }
+    out.today = pages.total(now)
+    (out, kind)
+}
+
+priv fn count(kept: std.sync.Mutex<Shelf>, whole: bool) needs { Backend, http.SseHub, std.sys.Clock } {
+    let now = clock()
+    let day = now / DAY * DAY
+    let old = kept.with { s => s.count.clone() }
+    if old.totals.sums.is_empty() { kept.with { mut s => s.count.totals = recounted(s.count.totals, s.boards, []); old = s.count.clone() } }
+    let .Some(r) = read_result(window_of(day, day + DAY, "raids")) else { return }
+    let latest = newest(r)
+    if !whole && day == old.day && latest == old.newest { return }
+    let since: Vec<u32> = if whole { counted((now - 60) / SAMPLE * SAMPLE) ?? [] } else { [] }
+    let .Some(today) = counted(day) else { return }
+    let before = if day == old.day { old.today.clone() } else { [] }
+    let (totals, kind) = if old.day == 0 { (live.Totals { today: pages.total(today), ..old.totals.clone() }, "") } else { grown(old.totals, before, today) }
+    if whole { totals = recounted(totals, kept.with { s => s.boards.clone() }, since) }
+    let party: Vec<str> = if r.latest.is_empty() || kind.is_empty() { [] } else {
+        kept.with { s => [name.clone() for name in r.latest[r.latest.len() - 1].1 if s.world.shows(name)] }
+    }
+    kept.with { mut s => s.count = Counted { totals: totals.clone(), day, newest: latest, today: today.clone() } }
+    if old.day > 0 && totals != old.totals { announce(totals, kind, party) }
+}
+
+priv fn World.shows(w: World, name: str) -> bool {
+    for m in w.people { if m.who.name == name { return m.member && m.hidden != "Private" } }
+    false
+}

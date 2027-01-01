@@ -37,8 +37,8 @@ pub fn home(front: Front, visit: Visit) -> Vec<u8> {
             }
             v.section(class: "page feats") { v =>
                 v.h2 { v => v.text("Achievements") }
-                seasons(front.glory, mut v)
-                plaques(front.glory, mut v)
+                deeds(front.glory, front.totals, visit, mut v)
+                v.link("/achievements", class: "key") { v => v.text("All achievements") }
             }
         }
         foot(visit, mut v)

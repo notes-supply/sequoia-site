@@ -1,0 +1,34 @@
+namespace server
+
+priv fn boards() -> Vec<Standing> { [Standing { board: "orphionSrGuilds", place: 1, runs: 100 }, Standing { board: "frumaSrGuilds", place: 2, runs: 40 }, Standing { board: "guildWars", place: 2, runs: 7 }] }
+
+test "the raid count starts from the board and adds what came after it" {
+    let t = recounted(live.Totals {}, boards(), [2, 0, 0, 0, 0])
+    assert t.all() == 142 && t.sums[0].n == 102 && t.sums[1].place == 2 && t.wars == 7
+}
+
+test "the raid count never goes down when the board lags" {
+    let t = recounted(live.Totals {}, boards(), [5, 0, 0, 0, 0])
+    assert recounted(t, boards(), [1, 0, 0, 0, 0]).sums[0].n == 105
+    assert recounted(live.Totals {}, boards(), []).all() == 140
+}
+
+test "a new raid adds one to its own kind and to today" {
+    let t = recounted(live.Totals {}, boards(), [])
+    let (next, kind) = grown(t, [3, 1, 0, 0, 0], [3, 2, 0, 0, 0])
+    assert next.all() == 141 && next.sums[1].n == 41 && kind == "twp" && next.today == 5
+    let (morning, _) = grown(next, [], [1, 0, 0, 0, 0])
+    assert morning.today == 1 && morning.all() == 142
+}
+
+test "a page that missed raids is right again after the next one" {
+    let t = recounted(live.Totals {}, boards(), [])
+    let (later, kind) = grown(t, [0, 0, 0, 0, 0], [4, 0, 0, 0, 0])
+    let page = t
+    page.next = later.line(kind, ["Acorn"])
+    page.take()
+    assert page.all() == 144 && page.all_before == 140 && page.party.is_empty()
+    page.next = "broken"
+    page.take()
+    assert page.all() == 144
+}
