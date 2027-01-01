@@ -116,13 +116,13 @@ pub fn ladder(l: Ladder, visit: Visit, mut v: web.View<()>) {
             if l.yours { v.el("i", class: "way") { v => v.el("i") { _ => } } }
             for i in 0..l.steps.len() {
                 let s = l.steps[i]
-                v.li(class: if l.yours && i >= l.level { "not" } else { "" }, tab: .Yes) { v =>
+                v.li(class: if l.level > 0 && i >= l.level { "not" } else { "" }, tab: .Yes) { v =>
                     medal_pic(s.tier, mut v)
                     v.cls_text("b", "at", look.grouped(s.at))
                     v.cls_text("span", "soft", if s.count == 1 { "1 member" } else { "${s.count} members" })
                     look.tip(s.label, { v =>
                         v.p(class: "main") { v => v.text("${look.grouped(s.at)}, ${if s.count == 1 { "1 member" } else { "${s.count} members" }}") }
-                        if !s.top.is_empty() { v.div(class: "heads") { v => for name in s.top { look.face(name, mut v) } } }
+                        if s.count > 0 { v.div(class: "heads") { v => for k in 0..l.steps.len() - i { for name in l.steps[l.steps.len() - 1 - k].top { look.face(name, mut v) } } } }
                     }, mut v)
                 }
             }

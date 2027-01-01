@@ -4,7 +4,7 @@ priv const GUILD: str = "{\"@context\":\"https://schema.org\",\"@type\":\"Organi
 
 pub fn home(front: Front, visit: Visit) -> Vec<u8> {
     let best = match front.glory.season { .Some(s) => s.place == 1, .None => false }
-    let line = "Sequoia (SEQ) is ${if best { "the #1 guild on Wynncraft by season rating" } else { "a guild on Wynncraft" }}, the Minecraft MMORPG, with ${front.members} members and ${look.seasons_won()} seasons won."
+    let line = "Sequoia (SEQ) is ${if best { "the #1 guild by season rating" } else { "a guild" }} on Wynncraft, the Minecraft MMORPG. ${front.members} members, ${look.seasons_won()} seasons won."
     let first = head(if best { "Sequoia, the #1 Wynncraft guild" } else { "Sequoia, the Wynncraft guild" }, line, true, visit)
     first.more.push(web.Head.Tag { kind: "script", attrs: [("type", "application/ld+json")], body: GUILD })
     web.page_bytes(first) { v =>
