@@ -4,7 +4,7 @@ pub shareable service Guild {
     fn person(name: str) -> look.Person
     fn names() -> Vec<str>
     fn event(plan: look.Plan, you: str) -> pages.Event
-    fn entries(plan: look.Plan, raffle: look.Raffle) -> Vec<look.Entry>
+    fn scores(plan: look.Plan, raffle: look.Raffle) -> Vec<(look.Person, u32)>
     fn result(plan: look.Plan) -> Record
     fn viewer(who: str) -> Option<pages.Viewer>
     fn board(ask: pages.Ask) -> pages.Board

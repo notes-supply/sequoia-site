@@ -194,7 +194,7 @@ priv fn example(visit: pages.Visit) -> Vec<live.Row> needs { Guild, Plans } {
     []
 }
 
-priv fn pools(e: pages.Event) -> Vec<pages.Pool> needs { Guild } { [pages.Pool { raffle: r.clone(), tickets: e.plan.pool(r, next_place(r), Guild.entries(e.plan, r)) } for r in e.plan.raffles] }
+priv fn pools(e: pages.Event) -> Vec<pages.Pool> needs { Guild } { [pages.Pool { raffle: r.clone(), tickets: e.plan.pool(r, next_place(r), Guild.scores(e.plan, r)) } for r in e.plan.raffles] }
 
 priv fn next_place(r: look.Raffle) -> u32 {
     for place in 0..r.places {
@@ -226,7 +226,7 @@ priv fn roll(form: web.Form, by: str) -> http.Response needs { Guild, Plans, htt
     for i in 0..plan.raffles.len() {
         let r = plan.raffles[i].clone()
         if r.key != key || place >= r.places { continue }
-        let pool = plan.pool(r, place, Guild.entries(plan, r))
+        let pool = plan.pool(r, place, Guild.scores(plan, r))
         let bytes = std.sys.Random.bytes(8) catch { std.os.Errno { .. } => return http.Response.text(500, "No random numbers right now. Nothing was drawn.") }
         let luck: u64 = 0
         for b in bytes { luck = (luck << 8) | b.to_u64() }
@@ -234,7 +234,7 @@ priv fn roll(form: web.Form, by: str) -> http.Response needs { Guild, Plans, htt
         let of: u32 = 0
         for t in pool { of += t.tickets }
         plan.raffles[i].won = [w.clone() for w in r.won if w.place != place]
-        plan.raffles[i].won.push(look.Won { place, name: won.name.clone(), tickets: won.tickets, of, at: clock() })
+        plan.raffles[i].won.push(look.Won { place, id: match Guild.viewer(won.name) { .Some(v) => v.id, .None => "" }, name: won.name.clone(), tickets: won.tickets, of, at: clock() })
         return match Plans.save(plan, by) {
             .Done(_) => { tell(slug, "draw", key); web.http.see_other("/events/$slug/raffle?raffle=$key") }
             .Changed => http.Response.text(409, "Somebody else changed this event. Nothing was drawn."),

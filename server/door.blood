@@ -42,9 +42,11 @@ pub layer Door.Live(move accounts: str, move home: str): Door needs { Guild, Bac
         let known = Guild.viewer(me.minecraft_uuid) ?? pages.Viewer { id: me.minecraft_uuid.clone(), who: look.Person { name: me.minecraft_username.clone() }, member: false, titles: look.Titles {}, admin: false }
         .Some(pages.Viewer { admin: me.website_admin, ..known })
     }
-    fn sign_in(back: str) -> http.Response { web.http.see_other("$accounts/auth/web/start?return_to=${quoted("$home$back")}") }
-    fn sign_out(back: str) -> http.Response { web.http.see_other("$accounts/auth/web/logout?return_to=${quoted("$home$back")}") }
+    fn sign_in(back: str) -> http.Response { leave("$accounts/auth/web/start?return_to=${quoted("$home$back")}") }
+    fn sign_out(back: str) -> http.Response { leave("$accounts/auth/web/logout?return_to=${quoted("$home$back")}") }
 }
+
+priv fn leave(to: str) -> http.Response { http.Response.empty(303).with_header("Location", to).with_header("Cache-Control", "no-store") }
 
 priv fn quoted(text: str) -> str { let out = ""; std.url.encode_component(mut out, text); out }
 

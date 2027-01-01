@@ -28,7 +28,7 @@ pub struct Gift { pub from: str = "", pub what: str = "" }
 pub struct Build { pub role: str = "", pub what: str = "" }
 
 @derive(Eq, Show, Default, web.Wire, std.Json)
-pub struct Won { pub place: u32 = 0, pub name: str = "", pub tickets: u32 = 0, pub of: u32 = 0, pub at: i64 = 0 }
+pub struct Won { pub place: u32 = 0, pub id: str = "", pub name: str = "", pub tickets: u32 = 0, pub of: u32 = 0, pub at: i64 = 0 }
 
 @derive(Eq, Show, Default, web.Wire, std.Json)
 pub struct Raffle {
@@ -78,7 +78,6 @@ pub struct Plan {
 pub const SHOW: i64 = 12
 
 pub struct Ticket { pub name: str, pub tickets: u32 }
-pub struct Entry { pub who: Person, pub value: u32, pub reached: u32 }
 
 pub fn Plan.winners(p: Plan) -> Vec<str> {
     let out: Vec<str> = []
@@ -86,14 +85,14 @@ pub fn Plan.winners(p: Plan) -> Vec<str> {
     out
 }
 
-pub fn Plan.pool(p: Plan, r: Raffle, place: u32, entries: Vec<Entry>) -> Vec<Ticket> {
+pub fn Plan.pool(p: Plan, r: Raffle, place: u32, scores: Vec<(Person, u32)>) -> Vec<Ticket> {
     let gone = if p.once { p.winners() } else { [w.name.clone() for w in r.won] }
     for w in r.won { if w.place == place { gone = [name.clone() for name in gone if name != w.name] } }
     let out: Vec<Ticket> = []
-    for e in entries {
-        let tickets = e.value / std.num.max(1, r.per)
-        if tickets == 0 || e.reached < r.least || gone.contains(e.who.name) || !(r.ranks.is_empty() || r.ranks.contains(e.who.rank)) { continue }
-        out.push(Ticket { name: e.who.name.clone(), tickets })
+    for (who, value) in scores {
+        let tickets = value / std.num.max(1, r.per)
+        if tickets == 0 || value < r.least || gone.contains(who.name) || !(r.ranks.is_empty() || r.ranks.contains(who.rank)) { continue }
+        out.push(Ticket { name: who.name.clone(), tickets })
     }
     out
 }

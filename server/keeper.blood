@@ -99,14 +99,9 @@ pub layer Hall: Guild, Plans, Crowd, Keeper needs { Backend, http.SseHub, std.sy
     fn names() -> Vec<str> { kept.with { s => [m.who.name.clone() for m in s.world.people if m.member] } }
     fn result(plan: look.Plan) -> Record { kept.with { s => s.results.get_cloned(window_of(plan.starts, plan.ends, plan.counts)) ?? Record {} } }
     fn event(plan: look.Plan, you: str) -> pages.Event { kept.with { s => event_of(s.world, s.results.get_cloned(window_of(plan.starts, plan.ends, plan.counts)) ?? Record {}, plan, you) } }
-    fn entries(plan: look.Plan, raffle: look.Raffle) -> Vec<look.Entry> {
-        kept.with { s =>
-            let whole = s.results.get_cloned(window_of(plan.starts, plan.ends, plan.counts)) ?? Record {}
-            let part = if raffle.from == 0 { whole.clone() } else { s.results.get_cloned(window_of(raffle.from, raffle.to, plan.counts)) ?? Record {} }
-            let reached: Map<str, u32> = Map.new()
-            for (_, name, n) in whole.standings { let _ = reached.insert(name.clone(), n) }
-            [look.Entry { who: person_of(s.world, name), value: n, reached: reached.get_cloned(name) ?? 0 } for (_, name, n) in part.standings]
-        }
+    fn scores(plan: look.Plan, raffle: look.Raffle) -> Vec<(look.Person, u32)> {
+        let path = if raffle.from == 0 { window_of(plan.starts, plan.ends, plan.counts) } else { window_of(raffle.from, raffle.to, plan.counts) }
+        kept.with { s => [(person_of(s.world, name), n) for (_, name, n) in (s.results.get_cloned(path) ?? Record {}).standings] }
     }
     fn viewer(who: str) -> Option<pages.Viewer> { kept.with { s => viewer_of(s.world, who) } }
     fn board(ask: pages.Ask) -> pages.Board { kept.with { s => board_of(s.world, ask) } }
