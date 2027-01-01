@@ -12,3 +12,10 @@ test "the log names what changed and who won" {
 test "only whole ids and known levels change a setting" {
     assert is_id("00000000-0000-4000-8000-000000000101") && !is_id("../accounts") && !is_id("00000000-0000-4000-8000-00000000010/")
 }
+
+test "every address has its own id, so the server can start" {
+    let seen: std.Set<u32> = std.Set.new()
+    for (_, id) in PATHS { assert seen.insert(id) }
+    for (_, id) in POSTS { assert seen.insert(id) }
+    assert !seen.contains(FEED)
+}

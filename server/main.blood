@@ -73,17 +73,15 @@ priv const ACHIEVEMENTS: u32 = 39
 priv const SETTINGS: u32 = 40
 priv const LOG: u32 = 41
 priv const CHANGE: u32 = 42
+priv const OLD_SETTINGS: u32 = 43
+priv const OLD_LOG: u32 = 44
 
 priv const PAGE: http.RoutePolicy = http.RoutePolicy { body_plan: .Worker { max_bytes: .Some(600_000) } }
 
 pub layer Site: http.Exchange needs { Place, Door, Plans, http.SseHub, std.sys.Clock } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         for (path, id) in PATHS { b.add(.Get, path, id, PAGE)? }
-        b.add(.Post, "/manage/events/save", SAVE, PAGE)?
-        b.add(.Post, "/manage/raffle", ROLL, PAGE)?
-        b.add(.Post, "/manage/events/remove", REMOVE, PAGE)?
-        b.add(.Post, "/manage/events/preview", PREVIEW, PAGE)?
-        b.add(.Post, "/settings/{what}", CHANGE, PAGE)?
+        for (path, id) in POSTS { b.add(.Post, path, id, PAGE)? }
         b.add_stream(.Get, "/events/{slug}/live", FEED)?
     }
     fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
@@ -108,8 +106,10 @@ pub layer Desk: http.WorkerHandler needs { Place, Backend, Door, Guild, Plans, C
     }
 }
 
+priv const POSTS: [(str, u32); 5] = [("/manage/events/save", SAVE), ("/manage/raffle", ROLL), ("/manage/events/remove", REMOVE), ("/manage/events/preview", PREVIEW), ("/settings/{what}", CHANGE)]
+
 priv const PATHS: [(str, u32); 34] = [
-    ("/achievements", ACHIEVEMENTS), ("/settings", SETTINGS), ("/account/settings", SETTINGS), ("/manage/log", LOG), ("/manage/development/audit", LOG),
+    ("/achievements", ACHIEVEMENTS), ("/settings", SETTINGS), ("/account/settings", OLD_SETTINGS), ("/manage/log", LOG), ("/manage/development/audit", OLD_LOG),
     ("/", HOME), ("/events", EVENTS), ("/events/{slug}", EVENT), ("/events/{slug}/raffle", DRAW), ("/stats", STATS), ("/stats/find", FIND), ("/stats/player/{name}", PLAYER),
     ("/guild", GUILD), ("/services", SERVICES), ("/legal", LEGAL), ("/licenses", LICENSES), ("/manage", MANAGE), ("/manage/events", MANAGE_EVENTS), ("/manage/events/new", NEW), ("/manage/events/{slug}", EDIT), ("/manage/events/{slug}/export", EXPORT), ("/manage/access", ACCESS),
     ("/sign-in", SIGN_IN), ("/sign-out", SIGN_OUT), ("/sky/{slug}/{file}", SKY), ("/people/{file}", PEOPLE), ("/things/{file}", THINGS), ("/assets/{file}", ASSETS), ("/health", HEALTH), ("/healthz", HEALTHZ),
@@ -181,8 +181,8 @@ priv fn answer(route: u32, req: http.Request, first: str, visit: pages.Visit) ->
         },
         ROLL => if staff && web.http.check_csrf(req) { roll(web.Form.from_urlencoded(std.text.from_utf8_lossy(req.body_bytes())), visit.id()) } else { http.Response.status(403) },
         ACHIEVEMENTS => page(req, pages.achievements(Guild.ladders(visit.name(), true), Guild.earned("", 12), Guild.glory(), visit)),
-        LOG => if visit.may("development") { page(req, pages.log(read_log(Backend.read("/internal/site/log") ?? ""), web.query(query, "area") ?? "", web.query(query, "who") ?? "", visit)) } else { page(req, pages.closed("Manage", visit)) },
-        SETTINGS => if visit.viewer.is_none() { page(req, pages.closed("Settings", visit)) } else { page(req, settings(session(req), Door.link("/settings"), web.query(query, "trouble").is_some(), visit)).with_header("Cache-Control", "private, no-store") },
+        LOG | OLD_LOG => if visit.may("development") { page(req, pages.log(read_log(Backend.read("/internal/site/log") ?? ""), web.query(query, "area") ?? "", web.query(query, "who") ?? "", visit)) } else { page(req, pages.closed("Manage", visit)) },
+        SETTINGS | OLD_SETTINGS => if visit.viewer.is_none() { page(req, pages.closed("Settings", visit)) } else { page(req, settings(session(req), Door.link("/settings"), web.query(query, "trouble").is_some(), visit)).with_header("Cache-Control", "private, no-store") },
         CHANGE => {
             if visit.viewer.is_none() || !web.http.check_csrf(req) { return http.Response.status(403) }
             let done = change(first, web.Form.from_urlencoded(std.text.from_utf8_lossy(req.body_bytes())), session(req), visit)
