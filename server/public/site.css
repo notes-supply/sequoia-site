@@ -656,11 +656,15 @@ dd { font-size: var(--title); line-height: 1.15; }
   .beside { position: static; }
 }
 
+@media (max-width: 880px) {
+  .top nav:last-child .name { display: none; }
+}
 @media (max-width: 600px) {
   .page { width: calc(100% - 32px); }
   main > .page { padding-block: 48px 72px; gap: 56px; }
   .top > div { padding-inline: 16px; }
-  .top nav { gap: 16px; }
+  .top nav { gap: 14px; }
+  .top .map, .top .discord { display: none; }
   .top .name { display: none; }
   .top .brand { margin: 0; }
   .scene { --art: 1; }
