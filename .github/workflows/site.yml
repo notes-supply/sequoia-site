@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      back_to:
+        description: Full commit of an earlier release to return to
+        required: true
 
 permissions: {}
 
@@ -15,18 +20,25 @@ env:
   BLOOD_CACHE_DIR: /home/runner/blood/cache
   BLOOD_DB: /home/runner/blood/store
   BLOOD_TOOLCHAIN: local
+  DOCKER_CONFIG: /home/runner/registry
+  IMAGE: ghcr.io/notes-supply/sequoia-site
+  RELEASE: ghcr.io/notes-supply/manifests/sequoia-site
+  BASE: gcr.io/distroless/base-nossl-debian13@sha256:38a6bba8619abdfe8e2c907c3aad46e711088a07773fa56288b1664b9555a3b7
 
 jobs:
-  site:
+  check:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - id: tools
+      - &tools
+        id: tools
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/tools
@@ -36,17 +48,48 @@ jobs:
           path: ~/blood
           key: blood-${{ hashFiles('package.lock') }}-${{ github.sha }}
           restore-keys: blood-${{ hashFiles('package.lock') }}-
-      - if: steps.tools.outputs.cache-hit != 'true'
-        run: .github/tools.sh
-      - run: echo "$HOME/tools" >> "$GITHUB_PATH"; echo "$HOME/tools/blood/bin" >> "$GITHUB_PATH"
+      - &path
+        env:
+          FOUND: ${{ steps.tools.outputs.cache-hit }}
+        run: |
+          [ "$FOUND" = true ] || .github/tools.sh
+          printf '%s\n' "$HOME/tools" "$HOME/tools/blood/bin" >> "$GITHUB_PATH"
       - name: Build and check
         run: ./build.sh --check
-      - if: github.ref == 'refs/heads/main' && steps.tools.outputs.cache-hit != 'true'
+
+  release:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - *checkout
+      - *tools
+      - if: github.event_name == 'push'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/blood
+          key: blood-${{ hashFiles('package.lock') }}-${{ github.sha }}
+          restore-keys: blood-${{ hashFiles('package.lock') }}-
+      - *path
+      - if: github.event_name == 'push'
+        name: Build and check
+        run: ./build.sh --check
+      - name: Release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RECEIVER: ${{ secrets.THASUS_RECEIVER_URL }}
+          BACK_TO: ${{ inputs.back_to }}
+        run: .github/release.sh "$BACK_TO"
+      - if: github.event_name == 'push' && steps.tools.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/tools
           key: tools-${{ hashFiles('package.lock', '.github/tools.sh') }}
-      - if: github.ref == 'refs/heads/main'
+      - if: github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/blood

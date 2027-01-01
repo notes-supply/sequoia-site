@@ -22,13 +22,13 @@ pub shareable service Place {
     fn files() -> str
     fn stamp() -> str
     fn home() -> str
-    fn token() -> str
+    fn lock() -> str
 }
-pub layer Place.At(move files: str, move stamp: str, move home: str, move token: str): Place {
+pub layer Place.At(move files: str, move stamp: str, move home: str, move lock: str): Place {
     fn files() -> str { files.clone() }
     fn stamp() -> str { stamp.clone() }
     fn home() -> str { home.clone() }
-    fn token() -> str { token.clone() }
+    fn lock() -> str { lock.clone() }
 }
 
 priv fn tell(slug: str, event: str, data: str) needs { http.SseHub } { let _ = http.SseHub.publish("event-$slug", .{ event: event.clone(), id: "", data: data.clone() }) }
@@ -117,9 +117,15 @@ priv fn picture_or_file(route: u32, req: http.Request, first: str) -> Option<htt
             .None => .Some(file(req, "${Place.files()}/$first")),
         },
         HEALTH | HEALTHZ => .Some(http.Response.ok("ok")),
-        AWARDS => .Some(if !Place.token().is_empty() && std.crypto.ct_eq(std.bytes.of_str(req.bearer() ?? ""), std.bytes.of_str(Place.token())) { leaf_awards(clock()) } else { http.Response.status(401) }),
+        AWARDS => .Some(if opens(req.bearer() ?? "", Place.lock()) { leaf_awards(clock()) } else { http.Response.status(401) }),
         _ => .None,
     }
+}
+
+priv fn opens(key: str, lock: str) -> bool {
+    let sum: Vec<u8> = Vec.filled(32, 0)
+    std.crypto.sha256_into(std.bytes.of_str(key), mut sum)
+    !key.is_empty() && std.crypto.ct_eq(std.bytes.of_str(web.hex_encode(sum)), std.bytes.of_str(lock))
 }
 
 priv fn answer(route: u32, req: http.Request, first: str, visit: pages.Visit) -> http.Response needs { Place, Door, Guild, Plans, http.SseHub, std.sys.Fs, std.sys.Clock, std.sys.Random } {
@@ -328,7 +334,7 @@ pub fn main() -> u8 fails { std.sys.IoError, http.WorkerLimitExceeded } {
         let api = setting("SITE_BACKEND", "")
         let home = setting("SITE_HOME", "https://seqwawa.com")
         let token = setting("SITE_TOKEN", "")
-        provide { http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }), Skies.Kept, http.SseHub.Memory(.{}), Place.At(args.files.clone(), stamp_of(args.files), home.clone(), setting("SITE_AWARDS_TOKEN", "")) } {
+        provide { http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }), Skies.Kept, http.SseHub.Memory(.{}), Place.At(args.files.clone(), stamp_of(args.files), home.clone(), setting("SITE_AWARDS_LOCK", "")) } {
             if api.is_empty() {
                 provide { Backend.Folder(args.guild.clone()), Hall, Door.Local(args.acting.clone()) } { serve(args)? }
             } else {
@@ -347,7 +353,7 @@ priv fn serve(args: Args) -> u8 needs { Place, Door, Guild, Plans, Crowd, Keeper
     while !Keeper.load() {
         tries += 1
         if tries == 60 { std.sys.Stdio.eprintln("the backend did not answer"); return 1 }
-        let _ = try std.tasks.sleep(std.time.millis(500))
+        std.tasks.sleep(std.time.millis(500)) catch { std.tasks.Cancelled { .. } => return 1 }
     }
     let signals = std.sys.Signals.open([.Term, .Int])?
     defer { std.sys.Signals.close(move signals) catch { _ => std.sys.Stdio.eprintln("the signal watcher did not close") } }

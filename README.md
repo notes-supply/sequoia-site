@@ -19,7 +19,7 @@ The site stores nothing itself. Events, members and results come from [the backe
 | `SITE_ACCOUNTS` | The address that says who a session belongs to |
 | `SITE_SIGN_IN`, `SITE_HOME` | Where visitors sign in, and this site's own address |
 | `SITE_FACES` | Where skins come from |
-| `SITE_AWARDS_TOKEN` | The key Leaf uses to read event rewards |
+| `SITE_AWARDS_LOCK` | SHA-256 of the key Leaf reads event rewards with |
 
 ## Where things are
 
