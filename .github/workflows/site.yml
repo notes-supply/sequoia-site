@@ -47,7 +47,9 @@ jobs:
         with:
           path: ~/blood
           key: blood-${{ hashFiles('package.lock') }}-${{ github.sha }}
-          restore-keys: blood-${{ hashFiles('package.lock') }}-
+          restore-keys: |
+            blood-${{ hashFiles('package.lock') }}-
+            blood-
       - &path
         env:
           FOUND: ${{ steps.tools.outputs.cache-hit }}
@@ -73,7 +75,9 @@ jobs:
         with:
           path: ~/blood
           key: blood-${{ hashFiles('package.lock') }}-${{ github.sha }}
-          restore-keys: blood-${{ hashFiles('package.lock') }}-
+          restore-keys: |
+            blood-${{ hashFiles('package.lock') }}-
+            blood-
       - *path
       - if: github.event_name == 'push'
         name: Build and check

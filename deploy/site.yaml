@@ -32,8 +32,8 @@ spec:
             - {name: SITE_FACES, value: "http://nmsr.sequoia.svc.cluster.local:8080"}
             - {name: SITE_SIGN_IN, value: "https://api.seqwawa.com"}
             - {name: SITE_HOME, value: "https://seqwawa.com"}
-          envFrom:
-            - secretRef: {name: site}
+            - name: SITE_TOKEN
+              valueFrom: {secretKeyRef: {name: sequoia-site-secrets, key: SEQUOIA_SITE_TOKEN}}
           startupProbe:
             httpGet: {port: http, path: /healthz}
             periodSeconds: 1
