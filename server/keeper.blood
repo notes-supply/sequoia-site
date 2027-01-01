@@ -205,7 +205,7 @@ pub layer Hall: Guild, Plans, Crowd, Keeper needs { Place, Backend, http.SseHub,
 
 priv fn run(laps: Vec<Lap>, plan: look.Plan, e: pages.Event, now: i64) -> Option<live.Race> {
     let r = race_of(laps, plan.race, plan.starts, plan.ends, now)?
-    .Some(live.Race { name: plan.word("race", r.name), feed: if r.live { e.tally.feed.clone() } else { "" }, carrier: if e.standings.rows.is_empty() { "" } else { e.standings.rows[0].who.name.clone() }, ..r })
+    .Some(live.Race { name: plan.word("race", r.name), carrier: if e.standings.rows.is_empty() { "" } else { e.standings.rows[0].who.name.clone() }, ..r })
 }
 
 priv fn boast(kept: std.sync.Mutex<Shelf>) needs { Backend, std.sys.Clock } {

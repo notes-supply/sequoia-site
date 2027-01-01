@@ -23,6 +23,7 @@ pub struct Count { pub tally: Tally = Tally {}, pub before: u32 = 0, pub hits: u
 
 pub enum News {
     Raid(str)
+    Relay(str, str)
     Hit
 }
 
@@ -32,11 +33,12 @@ priv fn start(move tally: Tally) -> Count { Count { before: tally.raids, tally: 
 priv fn settle(mut s: Count, env: web.Env, mut _c: web.Cmds<News>) { s.still = !(env.motion is .Full) }
 
 priv fn listen(s: Count, mut sub: web.Subs<News>) {
-    if !s.tally.feed.is_empty() { sub.events("feed", s.tally.feed, events: ["raid"]) { move news => if news is .Event { data, .. } { .Raid(data.clone()) } else { .Raid("") } } }
+    if !s.tally.feed.is_empty() { sub.events("feed", s.tally.feed, events: ["raid", COUNTS, RACE]) { move news => if news is .Event { name, data, .. } { if name == "raid" { .Raid(data.clone()) } else { .Relay(name.clone(), data.clone()) } } else { .Raid("") } } }
     if !s.party.is_empty() { sub.after("hit", FLIGHT, .Hit) }
 }
 
 priv fn on(mut s: Count, move news: News, mut c: web.Cmds<News>) {
+    if news is .Relay(name, data) { c.broadcast(name, data); c.skip_draw(); return }
     if news is .Raid(names) {
         if names.is_empty() { return }
         if !s.party.is_empty() { s.land(mut c) }

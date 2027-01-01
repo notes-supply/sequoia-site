@@ -1,6 +1,7 @@
 namespace live
 
 pub const TOTALS: str = "/stats/live"
+pub const COUNTS: str = "totals"
 
 @derive(Copy, Eq, Show, Default, web.Wire)
 pub struct Sum { pub n: u32 = 0, pub before: u32 = 0, pub place: u32 = 0 }
@@ -15,6 +16,7 @@ pub struct Totals {
     pub next: str = ""
     pub hits: u32 = 0
     pub still: bool = false
+    pub shared: bool = false
     pub all_before: u32 = 0
     pub today_before: u32 = 0
     pub wars_before: u32 = 0
@@ -31,7 +33,8 @@ priv fn same(move t: Totals) -> Totals { t.rest(); t }
 priv fn calm(mut t: Totals, env: web.Env, mut _c: web.Cmds<Heard>) { t.still = !(env.motion is .Full) }
 
 priv fn follow_totals(t: Totals, mut sub: web.Subs<Heard>) {
-    sub.events("totals", TOTALS, events: ["totals"]) { move news => if news is .Event { data, .. } { .Line(data.clone()) } else { .Line("") } }
+    if t.shared { sub.broadcast(COUNTS) { move line => .Line(move line) } }
+    else { sub.events("totals", TOTALS, events: [COUNTS]) { move news => if news is .Event { data, .. } { .Line(data.clone()) } else { .Line("") } } }
     if !t.next.is_empty() { sub.after("landed-${t.hits}", FLIGHT, .Landed) }
 }
 

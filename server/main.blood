@@ -101,6 +101,7 @@ pub layer Site: http.Exchange needs { Place, Door, Plans, http.SseHub, std.sys.C
         let slug = req.param(0) ?? ""
         let visit = pages.Visit { path: "", viewer: Door.viewer(session(req)), stamp: "", people: "", now: clock() }
         if seen(slug, visit).is_none() { return .Reply(http.Response.status(404)) }
+        let _ = http.SseHub.subscribe(meta.conn_id, "totals")
         web.http.sse_subscribe(meta.conn_id, "event-$slug", 15_000)
     }
     fn on_close(meta: http.RequestMeta, _reason: http.StreamCloseReason) { http.SseHub.unsubscribe_all(meta.conn_id) }
@@ -567,7 +568,7 @@ priv fn serve(args: Args) -> u8 needs { Place, Backend, Abroad, Door, Guild, Pla
             let beats = fork { keep(args.demo, over) }
             let served: Result<(), std.sys.IoError> = try {
                 provide { http.WorkerLane.FromPool(pool), Site, http.Ticker.None, http.PipeLane.None } {
-                    let (srv, handle) = http.BoundServer.bind(.{ addr: if args.open { 0 } else { http.LOOPBACK }, port: args.port, drain_ms: 1_000 })?
+                    let (srv, handle) = http.BoundServer.bind(.{ addr: if args.open { 0 } else { http.LOOPBACK }, port: args.port, max_conns: 60_000, drain_ms: 1_000 })?
                     defer handle.release()
                     std.sys.Stdio.eprintln("ready on port ${srv.port()} after ${(std.sys.Clock.now() - began) / 1_000_000} ms")
                     srv.run_on_signals(signals) catch { std.sys.IoError { kind, path } => fail std.sys.IoError { kind, path }, _ => std.sys.Stdio.eprintln("two routes share an address") }

@@ -37,7 +37,9 @@ pub fn home(front: Front, visit: Visit) -> Vec<u8> {
             }
             v.section(class: "page feats") { v =>
                 v.h2 { v => v.text("Achievements") }
-                deeds(front.glory, front.totals, visit, mut v)
+                let totals = front.totals.clone()
+                totals.shared = front.now is .Some
+                deeds(front.glory, totals, visit, mut v)
                 v.link("/achievements", class: "key") { v => v.text("All achievements") }
             }
         }

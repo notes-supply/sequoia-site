@@ -27,7 +27,6 @@ pub struct Race {
     pub times: Vec<u32> = []
     pub field: Vec<Runner> = []
     pub carrier: str = ""
-    pub feed: str = ""
     pub rival: u64 = 0
     pub at: u64 = 0
     pub lens: str = "rating"
@@ -49,6 +48,7 @@ priv const DAY: u32 = 1440
 priv const WIDE: f32 = 1000.0
 priv const HIGH: f32 = 300.0
 pub const NEAR: u64 = 3
+pub const RACE: str = "race"
 pub const LENSES: [(str, str); 4] = [("rating", "Gained"), ("lead", "Lead"), ("days", "Each day"), ("pace", "Pace")]
 
 pub fn race_app() -> web.App<Race, Move, Race> { web.App.from("race", set, draw_race, drive).listen(watch_race) }
@@ -64,7 +64,7 @@ pub fn Race.ready(move r: Race) -> Race {
 
 priv fn watch_race(r: Race, mut sub: web.Subs<Move>) {
     if r.playing { sub.every("play", std.time.millis(40), .Step) }
-    if r.live && !r.feed.is_empty() { sub.events("feed", r.feed, events: ["race"]) { move news => if news is .Event { data, .. } { .More(data.clone()) } else { .More("") } } }
+    if r.live { sub.broadcast(RACE) { move line => .More(move line) } }
 }
 
 priv fn drive(mut r: Race, move m: Move, mut c: web.Cmds<Move>) {

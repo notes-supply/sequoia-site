@@ -9,6 +9,14 @@ test "the number goes up when the raid hits the bar" {
     assert s.party.is_empty() && s.tally.raids == 11 && s.before == 10
 }
 
+test "news for the race and the counters goes on to them" {
+    let s = start(Tally { raids: 10 })
+    let c = web.Cmds.new<News>()
+    on(mut s, .Relay(RACE, "1|2,3"), mut c)
+    on(mut s, .Relay(COUNTS, "1|2|3||"), mut c)
+    assert c.host_count() == 2 && c.is_skip_draw() && s.tally.raids == 10 && s.party.is_empty()
+}
+
 test "goals stand evenly and the light runs between them" {
     let t = Tally { raids: 750, goal: 3000, tiers: [look.Tier { at: 500 }, look.Tier { at: 1000 }, look.Tier { at: 3000 }] }
     assert along(t, t.raids) == 50.0
