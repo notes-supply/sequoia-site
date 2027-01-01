@@ -57,7 +57,7 @@ a:hover > .call { color: #fff; }
 .top { position: fixed; inset: 0 0 auto; z-index: 20; height: var(--bar); background: rgb(10 11 18 / 0.74); backdrop-filter: blur(12px); }
 .top > div { height: 100%; max-width: 1280px; margin: auto; padding-inline: 24px; display: flex; align-items: center; justify-content: space-between; }
 .top nav { display: flex; align-items: center; gap: 24px; }
-.top a { display: flex; align-items: center; gap: 8px; color: #8f8c96; font-size: 16px; line-height: 1; transition: color 0.2s; }
+.top a { display: flex; align-items: center; gap: 8px; white-space: nowrap; color: #8f8c96; font-size: 16px; line-height: 1; transition: color 0.2s; }
 .top a:hover, .top a[aria-current] { color: #efece2; }
 .top .brand { gap: 10px; margin-right: 6px; color: var(--gold); font-weight: 700; }
 .logo { width: 28px; height: 28px; border-radius: 50%; }
@@ -707,14 +707,15 @@ dd { font-size: var(--title); line-height: 1.15; }
 @media (max-width: 880px) {
   .top nav:last-child .name { display: none; }
 }
+@media (max-width: 700px) {
+  .top > div { padding-inline: 16px; }
+  .top nav { gap: 14px; }
+  .top .map, .top .discord, .top .name { display: none; }
+  .top .brand { margin: 0; }
+}
 @media (max-width: 600px) {
   .page { width: calc(100% - 32px); }
   main > .page { padding-block: 48px 72px; gap: 56px; }
-  .top > div { padding-inline: 16px; }
-  .top nav { gap: 14px; }
-  .top .map, .top .discord { display: none; }
-  .top .name { display: none; }
-  .top .brand { margin: 0; }
   .scene { --art: 1; }
   .layer, .stars { width: max(100%, 420px); }
   .small .layer { width: 600px; }
@@ -771,13 +772,16 @@ dd { font-size: var(--title); line-height: 1.15; }
   .pairs, .pay, .tier, .gift { grid-template-columns: minmax(0, 1fr); }
   .gift .slot { justify-self: start; }
 }
-@media (max-width: 374px) {
+@media (max-width: 420px) {
   .top > div { padding-inline: 12px; }
-  .top nav { gap: 9px; }
+  .top nav { gap: 10px; }
 }
-@media (max-width: 340px) {
+@media (max-width: 389px) {
   .top nav { gap: 7px; }
-  .top a { font-size: 14px; }
+  .top a { font-size: 15px; }
+}
+@media (max-width: 359px) {
+  .top a { font-size: 13px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
