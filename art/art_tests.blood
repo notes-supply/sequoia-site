@@ -46,3 +46,26 @@ test "the forest floor ends in the colour of the page" {
     let woods = NIGHT.woods(300, ground, 90)
     for x in 0i32..300 { assert woods.colour(x, woods.h - 1) == ground }
 }
+
+test "stars don't gather in one row" {
+    for seed in [7u32, 41, 90] {
+        let sky = Sky { seed, ..NIGHT }.stars(420, 610, 2940, false, ABOVE)
+        let most: u32 = 0
+        for y in 0..sky.h {
+            let lit: u32 = 0
+            for x in 0..sky.w { if sky.alpha(x, y) > 60 { lit += 1 } }
+            most = std.num.max(most, lit)
+        }
+        assert most < 40
+    }
+}
+
+test "the hedge sinks into the page" {
+    let ground = Colour.of(0x0c0e17)
+    let hedge = NIGHT.hedge(300, ground)
+    for x in 0..hedge.w {
+        let last = hedge.colour(x, hedge.h - 1)
+        assert std.num.max(last.r, ground.r) - std.num.min(last.r, ground.r) < 2
+        for y in HEDGE..hedge.h { assert hedge.colour(x, y - 1).b.to_i32() - hedge.colour(x, y).b.to_i32() < 4 }
+    }
+}

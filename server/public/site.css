@@ -103,7 +103,7 @@ main :not(.scene, .page):has(:is(:hover, :focus-visible) > .tip), main :has(> .t
 @media (max-width: 2560px) { :root { --across: 1280px; } }
 @media (max-width: 1920px) { :root { --across: 960px; } }
 @media (max-width: 1440px) { :root { --across: 720px; } }
-@media (max-width: 600px) { :root { --across: 420px; } .stars { --hole: 305px; } .scene > .glints { width: max(100%, 420px); height: auto; aspect-ratio: 420 / 610; } }
+@media (max-width: 600px) { :root { --across: 420px; } .stars { --hole: 305px; } .glints { width: max(100%, 420px); height: auto; aspect-ratio: 420 / 610; } }
 .scene::after { content: ""; position: absolute; z-index: -6; inset: auto 0 0; height: calc(var(--floor) - 40px); background: linear-gradient(color-mix(in srgb, color-mix(in srgb, var(--low), var(--one) 10%), var(--ground) 58%), var(--ground) 86%); }
 .scene::before { content: ""; position: absolute; z-index: -7; inset: 0 0 calc(var(--floor) - 60px); background: var(--air); background-size: 100% calc(100% + var(--floor) - 60px); }
 .scene > * { position: relative; }
@@ -111,10 +111,12 @@ main :not(.scene, .page):has(:is(:hover, :focus-visible) > .tip), main :has(> .t
 .scene > picture { position: static; }
 .scene + * { position: relative; }
 .layer { position: absolute !important; bottom: 0; left: 50%; width: calc(var(--wide) * var(--art)); max-width: none; height: auto; transform: translateX(-50%); pointer-events: none; }
-.stars { z-index: -5 !important; bottom: calc(var(--floor) - 80px); width: calc(var(--wide) * 2); mask: radial-gradient(ellipse 400px 190px at 50% calc(100% - 730px), rgb(0 0 0 / 0.16) 62%, #000 100%) intersect, radial-gradient(ellipse 370px 220px at 50% calc(100% - var(--hole, 370px)), rgb(0 0 0 / 0.24) 60%, #000 100%); }
+.heavens, .stars, .art, .run, .lane { --into: transparent, rgb(0 0 0 / 0.05) calc(var(--over) * 0.2), rgb(0 0 0 / 0.23) calc(var(--over) * 0.4), rgb(0 0 0 / 0.55) calc(var(--over) * 0.6), rgb(0 0 0 / 0.84) calc(var(--over) * 0.8), #000 var(--over); }
+.heavens { position: absolute; z-index: -5; inset: 0; overflow: clip; pointer-events: none; }
+.stars { --over: 240px; bottom: calc(var(--floor) - 80px); width: calc(var(--wide) * 2); mask: linear-gradient(var(--into)) intersect, radial-gradient(ellipse 400px 190px at 50% calc(100% - 730px), rgb(0 0 0 / 0.16) 62%, #000 100%) intersect, radial-gradient(ellipse 370px 220px at 50% calc(100% - var(--hole, 370px)), rgb(0 0 0 / 0.24) 60%, #000 100%); }
 .twinkling { animation: twinkle 5s ease-in-out infinite alternate; }
 @keyframes twinkle { to { opacity: 0.35; } }
-.scene > .glints { position: absolute; z-index: -5; left: 50%; bottom: calc(var(--floor) - 80px); width: calc(var(--wide) * 2); height: 740px; transform: translateX(-50%); pointer-events: none; }
+.glints { position: absolute; left: 50%; bottom: calc(var(--floor) - 80px); width: calc(var(--wide) * 2); height: 740px; transform: translateX(-50%); pointer-events: none; }
 .glints i { position: absolute; left: calc(round(down, var(--a), 2px) + 1px); width: 30px; height: 30px; margin: -14px -15px; opacity: 0; background: linear-gradient(90deg, transparent, var(--c) 40% 60%, transparent) 50% 50% / 30px 2px no-repeat, linear-gradient(transparent, var(--c) 40% 60%, transparent) 50% 50% / 2px 30px no-repeat, radial-gradient(closest-side, color-mix(in srgb, var(--c) 62%, transparent), transparent) 50% 50% / 20px 20px no-repeat; animation: shine 9s ease-in-out infinite; }
 @keyframes shine { 0%, 78%, 100% { opacity: 0; transform: scale(0.4); } 89% { opacity: 0.95; transform: scale(1); } }
 .sights { z-index: -4 !important; bottom: calc(var(--floor) - 28px); }
@@ -441,7 +443,7 @@ dd { font-size: var(--title); line-height: 1.15; }
 .bag .thing { width: 60px; height: 60px; image-rendering: auto; }
 
 .painting { position: relative; height: 100vh; height: 100svh; display: grid; place-items: center; pointer-events: none; }
-.art { position: absolute; inset: 0; overflow: hidden; mask-image: linear-gradient(#000 calc(100% - 160px), transparent); }
+.art { position: absolute; inset: 0; overflow: hidden; --over: 320px; mask: linear-gradient(to top, var(--into)); }
 .canvas { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
 .art::after { content: ""; position: absolute; inset: 0; background: radial-gradient(rgb(12 14 23 / 0.3), rgb(12 14 23 / 0.75) 55%, rgb(12 14 23 / 0.95)); }
 .painting h1 { position: relative; margin-right: -0.06em; font: 700 clamp(50px, round(down, 11vw, 10px), 110px)/0.95 Minecraft; letter-spacing: 0.06em; background: linear-gradient(135deg, #f5c542, #ffd966 48%, #c49a2a); background-clip: text; color: transparent; filter: drop-shadow(0 0 18px rgb(245 197 66 / 0.22)); }
@@ -455,8 +457,10 @@ dd { font-size: var(--title); line-height: 1.15; }
 .fireflies i { position: absolute; top: 100%; width: var(--size); height: var(--size); border-radius: 50%; background: radial-gradient(closest-side, #fff0b8, rgb(245 197 66 / 0.5) 35%, transparent); animation: rise var(--time) linear var(--late) infinite; }
 @keyframes rise { 0% { transform: none; opacity: 0; } 12%, 60% { opacity: 0.85; } 34% { opacity: 0.25; } 100% { transform: translate(40px, -100vh); opacity: 0; } }
 
-.open { min-height: 1220px; margin-bottom: -210px; display: flex; flex-direction: column; align-items: center; padding: 120px 24px 0; text-align: center; --air: linear-gradient(transparent, var(--top) 34%, var(--low) calc(100% - var(--floor) - 110px), color-mix(in srgb, var(--low), var(--one) 22%) calc(100% - var(--floor) + 40px)); }
-.open .stars { mask: linear-gradient(transparent calc(100% - 740px), #000 calc(100% - 444px)) intersect, radial-gradient(ellipse 370px 210px at 50% calc(100% - 400px), rgb(0 0 0 / 0.24) 60%, #000 100%); }
+.open { min-height: 1500px; margin: -280px 0 -210px; display: flex; flex-direction: column; align-items: center; padding: 400px 24px 0; text-align: center; --air: linear-gradient(transparent, var(--top) calc(100% - var(--floor) - 450px), var(--low) calc(100% - var(--floor) - 110px), color-mix(in srgb, var(--low), var(--one) 22%) calc(100% - var(--floor) + 40px)); }
+.open:not(:has(> h1)) { min-height: 1400px; }
+.open .heavens { --over: 640px; mask: linear-gradient(var(--into)); }
+.open .stars { mask: radial-gradient(ellipse 370px 210px at 50% calc(100% - 400px), rgb(0 0 0 / 0.24) 60%, #000 100%); }
 .open > .key { margin-bottom: 180px; }
 .camp { margin-top: auto; height: calc(var(--floor) - 14px); }
 .camp ul, .camp > p { position: relative; }
@@ -470,23 +474,21 @@ dd { font-size: var(--title); line-height: 1.15; }
 :is(.camp li a, .feet)::before { content: ""; position: absolute; left: -3px; right: -3px; bottom: 0; height: 9px; --c: linear-gradient(rgb(5 6 12 / 0.36) 0 0); background: var(--c) 50% / calc(100% - 6px) 100% no-repeat, var(--c) 50% / 100% 3px no-repeat; }
 .camp .person { position: relative; --size: 3; }
 
-.tree { padding: 72px 0 96px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 38px; }
+.tree { position: relative; z-index: 1; padding: 72px 0 96px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 38px; }
 .rule { display: flex; justify-content: center; align-items: center; gap: 24px; min-width: 0; padding-inline: 24px; }
 .rule::before, .rule::after { content: ""; flex: 0 1 320px; height: 2px; background: url(/things/rule.png) 0 0 / 320px 2px no-repeat; image-rendering: pixelated; }
 .rule::before { transform: scaleX(-1); }
 .rule h2 { color: color-mix(in srgb, var(--gold) 58%, var(--ground)); font-size: 20px; letter-spacing: 0.08em; white-space: nowrap; }
 .grove { width: 46px; height: 28px; image-rendering: pixelated; }
 .rule:has(.grove) { align-items: end; gap: 0; }
-.run { overflow: clip; mask-image: linear-gradient(90deg, transparent, #000 13% 87%, transparent); }
+.run { overflow: clip; --over: 15%; mask: linear-gradient(90deg, var(--into)) intersect, linear-gradient(270deg, var(--into)); }
 .parade { display: flex; width: max-content; animation: parade 280s linear infinite; will-change: transform; }
 .strip { flex: none; width: 2315px; height: 240px; }
 @keyframes parade { to { transform: translateX(-50%); } }
 
 .branchmasters { position: relative; padding: 24px 0 72px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; text-align: center; }
 .branchmasters h2, .feats h2 { justify-self: center; margin-bottom: 26px; font-size: 32px; font-weight: 700; letter-spacing: 0.06em; background: linear-gradient(135deg, #f5c542, #ffd966 48%, #c49a2a); background-clip: text; color: transparent; }
-.lane { position: relative; overflow: clip; }
-.lane::before, .lane::after { content: ""; position: absolute; inset: 0 auto 0 0; z-index: 2; width: 9%; pointer-events: none; background: linear-gradient(90deg, #07080e, transparent); }
-.lane::after { inset: 0 0 0 auto; transform: scaleX(-1); }
+.lane { position: relative; overflow: clip; --over: 10%; mask: linear-gradient(90deg, var(--into)) intersect, linear-gradient(270deg, var(--into)); }
 .hold { cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .dragging { cursor: grabbing; }
 .dragging a { pointer-events: none; }
@@ -1189,7 +1191,8 @@ dd { font-size: var(--title); line-height: 1.15; }
   .portrait .stars { mask-image: linear-gradient(#000 calc(100% - 488px), rgb(0 0 0 / 0.15) calc(100% - 366px) calc(100% - 152px), #000); }
   .facts { grid-template-columns: repeat(2, max-content); gap: 12px 30px; }
   .year { grid-auto-columns: 15px; overflow-x: auto; padding-bottom: 8px; }
-  .open { min-height: 1140px; padding: 80px 16px 0; }
+  .open { min-height: 1420px; padding: 360px 16px 0; }
+  .open:not(:has(> h1)) { min-height: 1260px; }
   .open > .key { margin-bottom: 170px; }
   .camp ul { gap: 0 8px; }
   .camp li { padding-inline: 0; }

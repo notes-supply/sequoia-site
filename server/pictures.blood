@@ -79,7 +79,7 @@ priv fn drawn(key: str, name: str) -> Option<art.Pic> {
         if name == "stars-$w.png" { return .Some(night.stars(w, h + 50, (w * h / 80).to_u32(), false, art.ABOVE)) }
         if name == "twinkling-$w.png" { return .Some(night.twinkling(w, h + 50, false, art.ABOVE)) }
         if name == "woods-$w.png" { return .Some(night.woods(w, ground, if narrow { 74 } else { 212 })) }
-        if name == "hedge-$w.png" { return .Some(night.forest(w, 84, ground, 1.0)) }
+        if name == "hedge-$w.png" { return .Some(night.hedge(w, ground)) }
         if name == "sights-$w.png" { return .Some(if narrow { night.sights(w, h, w / 2 + 118, h * 75 / 100, 0.5) } else { night.sights(w, h, w / 2 + 226, h * 42 / 100, 1.0) }) }
     }
     .None

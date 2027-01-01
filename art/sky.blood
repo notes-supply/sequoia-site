@@ -50,7 +50,7 @@ pub fn Sky.stars(sky: Sky, w: i32, h: i32, dust: u32, steep: bool = false, above
         } else {
             std.f32.pow(r.next(), 1.25) * HORIZON
         }
-        speck(mut pic, sky, mut r, across, above + (std.num.clamp(height, 0.0, HORIZON) * h.to_f32()).to_i32())
+        if height < HORIZON { speck(mut pic, sky, mut r, across, above + (height * h.to_f32()).to_i32()) }
     }
     for index in 0..(dust.to_f32() * 0.3 * above.to_f32() / (h.to_f32() * HORIZON)).to_u32() {
         let r = Random.of(sky.seed + 311, index)
@@ -111,14 +111,14 @@ priv fn Star.of(sky: Sky, way: Way, index: u32) -> Star {
     let across = r.next()
     let height = if r.next() < 0.45 { way.middle(across) + (r.next() - 0.5) * 0.3 } else { r.next() * HORIZON * 0.92 }
     let size = r.next()
-    Star { across, height: std.num.clamp(height, 0.0, HORIZON), size, tone: sky.tone(r.next()) }
+    Star { across, height, size, tone: sky.tone(r.next()) }
 }
 
 pub fn Sky.bright(sky: Sky, most: u64) -> Vec<Star> {
     let out: Vec<Star> = []
     for index in 0u32..56 {
         let s = Star.of(sky, Way.of(sky, false), index)
-        if index % 3 != 0 && s.size >= 0.35 && std.f32.abs(s.across - 0.5) > 0.23 && out.len() < most { out.push(s) }
+        if index % 3 != 0 && s.size >= 0.35 && s.height < HORIZON && std.f32.abs(s.across - 0.5) > 0.23 && out.len() < most { out.push(s) }
     }
     out
 }
@@ -127,7 +127,7 @@ priv fn shapes(mut pic: Pic, sky: Sky, way: Way, twinkling: bool, above: i32) {
     let h = pic.h - above
     for index in 0..(pic.w * h / 4400).to_u32() {
         let s = Star.of(sky, way, index)
-        if (index % 3 == 0) == twinkling { shape(mut pic, s.size, s.tone, s.across, above + (s.height * h.to_f32()).to_i32()) }
+        if (index % 3 == 0) == twinkling && s.height < HORIZON { shape(mut pic, s.size, s.tone, s.across, above + (s.height * h.to_f32()).to_i32()) }
     }
     for index in 0..(pic.w * above / 9000).to_u32() {
         let r = Random.of(sky.seed + 523, index)
