@@ -1,0 +1,58 @@
+namespace look
+
+pub struct Standing { pub icon: str, pub name: str, pub place: u32 }
+
+priv const GUILD_BOARDS: [(str, str, str); 9] = [
+    ("guildTotalRaids", "raids", "Guild raids"), ("orphionSrGuilds", "nol", "Nexus of Light"), ("frumaSrGuilds", "twp", "The Wartorn Palace"), ("namelessSrGuilds", "tna", "The Nameless Anomaly"),
+    ("colossusSrGuilds", "tcc", "The Canyon Colossus"), ("grootslangSrGuilds", "notg", "Nest of the Grootslangs"), ("guildWars", "tower", "Wars"), ("guildTerritories", "tower", "Territories"), ("guildLevel", "other", "Guild level"),
+]
+
+priv const PLAYER_BOARDS: [(str, str, str); 24] = [
+    ("orphionSrPlayers", "nol", "Nexus of Light rating"), ("frumaSrPlayers", "twp", "Wartorn Palace rating"), ("namelessSrPlayers", "tna", "Nameless Anomaly rating"),
+    ("colossusSrPlayers", "tcc", "Canyon Colossus rating"), ("grootslangSrPlayers", "notg", "Nest of the Grootslangs rating"),
+    ("orphionCompletion", "nol", "Nexus of Light raids"), ("frumaCompletion", "twp", "Wartorn Palace raids"), ("namelessCompletion", "tna", "Nameless Anomaly raids"),
+    ("colossusCompletion", "tcc", "Canyon Colossus raids"), ("grootslangCompletion", "notg", "Nest of the Grootslangs raids"), ("warsCompletion", "tower", "Wars"), ("totalGlobalLevel", "other", "Total level"),
+    ("miningLevel", "other", "Mining"), ("woodcuttingLevel", "other", "Woodcutting"), ("farmingLevel", "other", "Farming"), ("fishingLevel", "other", "Fishing"),
+    ("alchemismLevel", "other", "Alchemism"), ("armouringLevel", "other", "Armouring"), ("cookingLevel", "other", "Cooking"), ("jewelingLevel", "other", "Jeweling"),
+    ("scribingLevel", "other", "Scribing"), ("tailoringLevel", "other", "Tailoring"), ("weaponsmithingLevel", "other", "Weaponsmithing"), ("woodworkingLevel", "other", "Woodworking"),
+]
+
+priv const NOTABLE: u32 = 500
+
+priv fn best(places: Map<str, i64>, boards: [(str, str, str)], most: u64) -> Vec<Standing> {
+    let out: Vec<Standing> = []
+    for (key, icon, name) in boards {
+        let place = places.get_cloned(key) ?? 0
+        if place > 0 && place <= NOTABLE.to_i64() { out.push(Standing { icon: icon.clone(), name: name.clone(), place: place.to_u32() }) }
+    }
+    out.sort_by { a, b => a.place.cmp(b.place) }
+    out.slice(0, std.num.min(most, out.len()))
+}
+
+pub fn guild_spots(places: Map<str, i64>) -> Vec<Standing> { best(places, GUILD_BOARDS[..], 9) }
+pub fn player_spots(places: Map<str, i64>) -> Vec<Standing> { best(places, PLAYER_BOARDS[..], 9) }
+
+pub fn at_guild(name: str) -> str {
+    let out = "/stats/guild/"
+    std.url.encode_component(mut out, name)
+    out
+}
+
+pub fn flag<M: Storable>(src: str, class: str, mut v: web.View<M>) {
+    let all = "banner $class${if src.is_empty() { " plain" } else { "" }}"
+    v.cls("span", all) { v => if !src.is_empty() { image("", src, mut v) } }
+}
+
+pub fn skin<M: Storable>(uuid: str, mut v: web.View<M>) {
+    v.el("i", class: "face") { v => v.attr("style", "--skin:url(https://nmsr.seqwawa.com/skin/$uuid)") }
+}
+
+pub fn figure<M: Storable>(uuid: str, name: str, mut v: web.View<M>) {
+    v.el("img", class: "figure") { v =>
+        v.attr("src", "/people/$uuid.png")
+        v.attr("alt", name)
+        v.attr("width", "12")
+        v.attr("height", "24")
+        v.attr("draggable", "false")
+    }
+}

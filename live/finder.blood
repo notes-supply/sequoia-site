@@ -1,17 +1,35 @@
 namespace live
 
+@derive(Eq, Show, Default, web.Wire, std.Json)
+pub struct Hits { pub players: Vec<(str, str)> = [], pub guilds: Vec<(str, str)> = [] }
+
 @derive(Eq, Show, Default, web.Wire)
-pub struct Finder { pub people: Vec<look.Person> = [], pub typed: str = "", pub at: u64 = 0, pub open: bool = false }
+pub struct Far { pub name: str = "", pub tag: str = "", pub guild: bool = false }
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Finder { pub people: Vec<look.Person> = [], pub typed: str = "", pub at: u64 = 0, pub open: bool = false, pub asked: str = "", pub far: Vec<Far> = [] }
 
 pub enum Seek {
     Typed(str)
     Key(web.KeyEvent)
     Open(bool)
     Point(u64)
+    Ask
+    Came(Result<web.Response, web.NetError>)
 }
 
-pub fn finder_app() -> web.App<Finder, Seek, Finder> { web.App.from("finder", ready, draw_finder, seek) }
+priv const ENOUGH: u64 = 2
+
+pub fn finder_app() -> web.App<Finder, Seek, Finder> { web.App.from("finder", ready, draw_finder, seek).listen(wait_finder) }
 priv fn ready(move f: Finder) -> Finder { f }
+
+priv fn wait_finder(f: Finder, mut sub: web.Subs<Seek>) {
+    let wanted = f.wanted()
+    if f.open && wanted.len() >= ENOUGH && wanted != f.asked { sub.after("ask-$wanted", std.time.millis(140), .Ask) }
+    sub.responses() { _, move r => .Came(move r) }
+}
+
+priv fn Finder.wanted(f: Finder) -> str { f.typed.trim().lower() }
 
 pub fn matching(people: Vec<look.Person>, typed: str) -> Vec<look.Person> {
     let wanted = typed.trim().lower()
@@ -24,21 +42,62 @@ pub fn matching(people: Vec<look.Person>, typed: str) -> Vec<look.Person> {
     first
 }
 
+pub struct Find { pub name: str, pub tag: str, pub guild: bool, pub who: Option<look.Person> }
+
+pub fn Finder.finds(f: Finder) -> Vec<Find> {
+    let wanted = f.wanted()
+    let near = [Find { name: p.name.clone(), tag: "", guild: false, who: .Some(p.clone()) } for p in matching(f.people, f.typed)]
+    if wanted.len() < ENOUGH { return near }
+    for one in f.far { if one.guild || !f.knows(one.name) { near.push(Find { name: one.name.clone(), tag: one.tag.clone(), guild: one.guild, who: .None }) } }
+    let out: Vec<Find> = []
+    for step in 0u32..5 { for one in near { if one.rung(wanted) == step { out.push(one.clone()) } } }
+    out
+}
+
+fn Find.rung(one: Find, wanted: str) -> u32 {
+    let name = one.name.lower()
+    if name == wanted || (one.guild && one.tag.lower() == wanted) { return 0 }
+    if !name.starts_with(wanted) { return 4 }
+    if one.who.is_some() { 1 } else if one.guild { 2 } else { 3 }
+}
+
+fn Find.href(one: Find) -> str { if one.guild { look.at_guild(one.name) } else { "/stats/player/${one.name}" } }
+
+priv fn Finder.knows(f: Finder, name: str) -> bool {
+    for p in f.people { if p.name == name { return true } }
+    false
+}
+
 priv fn seek(mut f: Finder, move s: Seek, mut c: web.Cmds<Seek>) {
     match s {
         .Typed(text) => { f.typed = text; f.at = 0; f.open = true }
         .Open(yes) => f.open = yes
         .Point(i) => { if f.at == i { c.skip_draw() } else { f.at = i } }
+        .Ask => {
+            f.asked = f.wanted()
+            let url = "/stats/search?name="
+            std.url.encode_component(mut url, f.asked)
+            let _ = c.fetch(web.Request.get(url))
+        }
+        .Came(answer) => {
+            if answer is .Ok(r) && r.status == 200 {
+                if (try std.json.decode<Hits>(std.text.from_utf8_lossy(r.body))) is .Ok(hits) {
+                    f.far = [Far { name: name.clone(), tag: tag.clone(), guild: true } for (name, tag) in hits.guilds]
+                    for (name, tag) in hits.players { f.far.push(Far { name: name.clone(), tag: tag.clone() }) }
+                }
+            }
+        }
         .Key(e) => {
-            let found = matching(f.people, f.typed)
+            let found = f.finds()
+            let all = found.len()
             match e.key {
-                "ArrowDown" => { c.prevent_default(); f.open = true; if f.at + 1 < found.len() { f.at += 1 } }
+                "ArrowDown" => { c.prevent_default(); f.open = true; if f.at + 1 < all { f.at += 1 } }
                 "ArrowUp" => { c.prevent_default(); if f.at > 0 { f.at -= 1 } }
                 "Escape" => f.open = false
-                "Enter" => if f.open && f.at < found.len() { c.prevent_default(); f.open = false; c.navigate("/stats/player/${found[f.at].name}") } else { c.skip_draw() }
+                "Enter" => if f.open && f.at < all && (f.asked == f.wanted() || f.wanted().len() < ENOUGH) { c.prevent_default(); f.open = false; c.navigate(found[f.at].href()) } else { c.skip_draw() }
                 _ => c.skip_draw()
             }
-            if f.open && f.at < found.len() { c.scroll_into_view(.Select("[data-at=\"${f.at}\"]"), web.ScrollIntoViewOptions { block: .Nearest }) }
+            if f.open && f.at < all { c.scroll_into_view(.Select("[data-at=\"${f.at}\"]"), web.ScrollIntoViewOptions { block: .Nearest }) }
         }
     }
 }
@@ -48,34 +107,48 @@ priv fn draw_finder(f: Finder, mut v: web.View<Seek>) {
         v.on(web.KEY_DOWN) { e => .Some(.Key(e.clone())) }
         v.on(web.FOCUS_IN) { _ => .Some(.Open(true)) }
         v.on(web.FOCUS_OUT) { _ => .Some(.Open(false)) }
-        v.field("name", "Find a member", f.typed, web.FieldOptions { placeholder: "Find a member", autocomplete: "off", role: "combobox", attrs: [("spellcheck", "false"), ("aria-expanded", "${f.open}"), ("aria-controls", "found")] }) { move t => .Typed(move t) }
+        v.field("name", "Find a player or guild", f.typed, web.FieldOptions { placeholder: "Find a player or guild", autocomplete: "off", role: "combobox", attrs: [("spellcheck", "false"), ("aria-expanded", "${f.open}"), ("aria-controls", "found")] }) { move t => .Typed(move t) }
         v.el("i", class: "chevron") { _ => }
         if !f.open { return }
-        let found = matching(f.people, f.typed)
+        let found = f.finds()
         v.ul(class: "found", role: "listbox") { v =>
             v.attr("id", "found")
-            for i in 0..found.len() { v.li(key: found[i].name, role: "option") { v =>
-                v.attr("data-at", "$i")
-                v.attr("aria-selected", "${i == f.at}")
-                v.on(web.POINTER_MOVE) { _ => .Some(.Point(i)) }
-                v.link("/stats/player/${found[i].name}") { v => v.attr("tabindex", "-1"); someone(found[i], f.typed, mut v) }
-            } }
-            if found.is_empty() { v.li(class: "none") { v => v.text("Nobody") } }
+            for i in 0..found.len() {
+                let one = found[i]
+                option("${if one.guild { "guild " } else { "" }}${one.name}", one.href(), i, i == f.at, { v =>
+                    if one.who is .Some(p) { return someone(p, f.typed, mut v) }
+                    v.el("i", class: if one.guild { "glyph guild" } else { "glyph" }) { _ => }
+                    v.cls("span", "call") { v => marked(one.name, f.typed, mut v) }
+                    v.cls_text("span", "soft", one.tag)
+                }, mut v)
+            }
+            if found.is_empty() { v.li(class: "none") { v => v.text(if f.wanted().len() >= ENOUGH && f.asked != f.wanted() { "Searching" } else { "Nobody" }) } }
         }
     }
 }
 
+priv fn option(key: str, href: str, at: u64, here: bool, body: (mut web.View<Seek>) -> (), mut v: web.View<Seek>) {
+    v.li(key: key, role: "option") { v =>
+        v.attr("data-at", "$at")
+        v.attr("aria-selected", "$here")
+        v.on(web.POINTER_MOVE) { _ => .Some(.Point(at)) }
+        v.link(href) { v => v.attr("tabindex", "-1"); body(mut v) }
+    }
+}
+
+priv fn marked<M: Storable>(name: str, typed: str, mut v: web.View<M>) {
+    let wanted = typed.trim()
+    let at = (try name.lower().find(wanted.lower())).ok()
+    if at is .Some(from) && !wanted.is_empty() {
+        let to = from + wanted.len()
+        v.text(name[..from])
+        v.el("mark") { v => v.text(name[from..to]) }
+        v.text(name[to..])
+    } else { v.text(name) }
+}
+
 pub fn someone<M: Storable>(p: look.Person, typed: str, mut v: web.View<M>) {
     look.face(p.name, mut v)
-    v.cls("span", "call") { v =>
-        let wanted = typed.trim()
-        let at = (try p.name.lower().find(wanted.lower())).ok()
-        if at is .Some(from) && !wanted.is_empty() {
-            let to = from + wanted.len()
-            v.text(p.name[..from])
-            v.el("mark") { v => v.text(p.name[from..to]) }
-            v.text(p.name[to..])
-        } else { v.text(p.name) }
-    }
+    v.cls("span", "call") { v => marked(p.name, typed, mut v) }
     v.cls("span", "titles") { v => look.rank(p, mut v) }
 }

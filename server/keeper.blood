@@ -14,7 +14,7 @@ pub shareable service Keeper {
     fn beat(n: u64)
 }
 
-priv struct Shelf { world: World = World {}, plans: Vec<look.Plan> = [], results: Map<str, Record> = Map.new(), races: Map<str, Vec<Lap>> = Map.new(), heroes: Map<str, Hero> = Map.new(), depths: Map<str, Depth> = Map.new(), merits: Option<Merits> = .None, got: Vec<Got> = [], boards: Vec<Standing> = [], season: Option<look.Season> = .None, count: Counted = Counted {}, drawings: Vec<Drawing> = [] }
+priv struct Shelf { world: World = World {}, plans: Vec<look.Plan> = [], results: Map<str, Record> = Map.new(), races: Map<str, Vec<Lap>> = Map.new(), heroes: Map<str, Hero> = Map.new(), depths: Map<str, Depth> = Map.new(), merits: Option<Merits> = .None, got: Vec<Got> = [], boards: Vec<Standing> = [], season: Option<look.Season> = .None, count: Counted = Counted {}, flags: Map<str, str> = Map.new(), drawings: Vec<Drawing> = [] }
 
 priv struct Stock { everyone: Option<Everyone> = .None, feed: Option<Feed> = .None, spent: Map<str, Vec<Spent>> = Map.new(), first: i64 = 0, faces: Map<str, art.Pic> = Map.new(), names: Vec<str> = [] }
 
@@ -131,6 +131,7 @@ pub layer Hall: Guild, Plans, Crowd, Keeper needs { Place, Backend, http.SseHub,
     fn ladders(who: str, own: bool) -> Vec<pages.Ladder> { kept.with { s => match s.merits { .Some(m) => ladders_of(s.world, m, who, own), .None => [] } } }
     fn earned(who: str, most: u64) -> Vec<pages.Earned> { kept.with { s => match s.merits { .Some(m) => earned_of(s.world, m, s.got, who, most), .None => [] } } }
     fn glory() -> pages.Glory { kept.with { s => honours_of(s.boards, s.season) } }
+    fn flag(id: str) -> Option<str> { kept.with { s => s.flags.get_cloned(id) } }
     fn totals() -> live.Totals { kept.with { s => s.count.totals.clone() } }
 
     fn all() -> Vec<look.Plan> { kept.with { s => s.plans.clone() } }
@@ -210,6 +211,7 @@ priv fn run(laps: Vec<Lap>, plan: look.Plan, e: pages.Event, now: i64) -> Option
 priv fn boast(kept: std.sync.Mutex<Shelf>) needs { Backend, std.sys.Clock } {
     if (try read_merits(Backend.read("/internal/site/achievements") ?? "")) is .Ok(both) { kept.with { mut s => s.merits = .Some(both.0.clone()); s.got = both.1.clone() } }
     if (try std.json.decode<Vec<Standing>>(Backend.read("/internal/site/places") ?? "")) is .Ok(all) { if !all.is_empty() { kept.with { mut s => s.boards = all.clone() } } }
+    if (try std.json.decode<Map<str, str>>(Backend.read("/internal/site/flags") ?? "")) is .Ok(all) { kept.with { mut s => s.flags = all.clone() } }
     if this_season(clock()) is .Some(now) { kept.with { mut s => s.season = .Some(now.clone()) } }
 }
 

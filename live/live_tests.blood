@@ -130,3 +130,16 @@ test "a raid lands in the block of its day" {
     on(mut s, .Hit, mut c)
     assert s.tally.nights[1].n == 3 && s.tally.nights[0].n == 3
 }
+
+test "the search puts an exact guild tag first and members before strangers" {
+    let f = Finder {
+        people: [look.Person { name: "SEQhelper" }, look.Person { name: "OldSeq" }], typed: "Seq"
+        far: [Far { name: "Sequoia", tag: "SEQ", guild: true }, Far { name: "Seqford", tag: "SQF", guild: true }, Far { name: "seqplayer" }, Far { name: "SEQhelper" }],
+    }
+    assert [one.name.clone() for one in f.finds()] == ["Sequoia", "SEQhelper", "Seqford", "seqplayer", "OldSeq"]
+}
+
+test "the search shows only members until two letters are typed" {
+    let f = Finder { people: [look.Person { name: "Acorn" }], typed: "a", far: [Far { name: "Alder", tag: "ALD", guild: true }] }
+    assert f.finds().len() == 1 && f.finds()[0].name == "Acorn"
+}

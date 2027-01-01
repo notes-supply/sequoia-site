@@ -8,12 +8,16 @@ pub shareable service Backend {
     fn owned(token: str) -> Option<str>
     fn change(token: str, what: str, body: str) -> u16
     fn choose(id: str, level: str) -> u16
+    fn ask(path: str) -> (u16, str)
+    fn sight(id: str) -> Option<Vec<u8>>
 }
 
 pub struct Places { pub api: str, pub accounts: str, pub faces: str, pub token: str }
 
 priv const SOON: http.ClientTimeout = http.ClientTimeout { connect_ms: 1_000, headers_ms: 2_000, total_ms: 3_000 }
 priv const LATER: http.ClientTimeout = http.ClientTimeout { connect_ms: 3_000, headers_ms: 20_000, total_ms: 30_000 }
+
+priv const PATIENT: http.ClientTimeout = http.ClientTimeout { connect_ms: 1_000, headers_ms: 6_000, total_ms: 7_000 }
 
 priv fn fetch(url: str, token: str, wait: http.ClientTimeout) -> Option<http.ClientResponse> needs { http.Client } {
     let bearer: Option<str> = if token.is_empty() { .None } else { .Some(token.clone()) }
@@ -28,6 +32,12 @@ pub layer Backend.Live(move at: Places): Backend needs { http.Client } {
         let options = http.RequestOptions { bearer: .Some(at.token.clone()), headers: [("Content-Type", "application/json")], timeout: .Some(SOON) }
         match try http.Client.put("${at.api}/internal/site/events/$slug", .Bytes(std.bytes.of_str(body)), options) { .Ok(answer) => answer.status, .Err(_) => 503 }
     }
+    fn ask(path: str) -> (u16, str) {
+        let bearer: Option<str> = if path.starts_with("/internal/") { .Some(at.token.clone()) } else { .None }
+        let .Ok(answer) = try http.Client.get("${at.api}$path", http.RequestOptions { bearer, timeout: .Some(PATIENT), max_response_bytes: .Some(4_000_000) }) else { return (503, "") }
+        (answer.status, (try answer.text()).ok() ?? "")
+    }
+    fn sight(id: str) -> Option<Vec<u8>> { .Some(fetch("${at.faces}/skin/$id", "", SOON)?.bytes().to_vec()) }
     fn who(token: str) -> Option<str> { (try fetch("${at.accounts}/auth/web/me", token, SOON)?.text()).ok() }
     fn skin(id: str) -> Option<Vec<u8>> { .Some(fetch("${at.faces}/skin/$id", "", LATER)?.bytes().to_vec()) }
     fn owned(token: str) -> Option<str> { (try fetch("${at.accounts}/auth/web/accounts", token, SOON)?.text()).ok() }
@@ -56,6 +66,12 @@ pub layer Backend.Folder(move at: str): Backend needs { std.sys.Fs } {
             if (try std.sys.Fs.write("$at/events.json", std.bytes.of_str(std.json.encode(next)))).is_ok() { 200 } else { 503 }
         }
     }
+    fn ask(path: str) -> (u16, str) { 
+        let held: Option<str> = (try std.sys.Fs.read("$at/${file_of(path)}")).ok().map { move raw => std.text.from_utf8_lossy(raw) }
+        let .Some(text) = held else { return (404, "") }
+        (200, text)
+     }
+    fn sight(id: str) -> Option<Vec<u8>> { (try std.sys.Fs.read("$at/skins/$id.png")).ok() }
     fn who(_token: str) -> Option<str> { .None }
     fn skin(id: str) -> Option<Vec<u8>> { (try std.sys.Fs.read("$at/skins/$id.png")).ok() }
     fn owned(_token: str) -> Option<str> { (try std.sys.Fs.read_text("$at/accounts.json")).ok() }

@@ -1,0 +1,164 @@
+namespace server
+
+pub enum Heard { Said(str), Nobody, Busy }
+
+pub shareable service Abroad {
+    fn ask(path: str, keep: i64) -> Heard
+    fn figure(id: str) -> Option<Vec<u8>>
+    fn hoist(id: str, flag: str)
+    fn flag(id: str) -> Option<str>
+}
+
+priv const MOST: u64 = 600
+priv const AT_ONCE: u64 = 3
+pub const SEATS: u64 = 6
+priv const PATIENCE: std.time.Duration = std.time.millis(2500)
+
+priv struct Larder<T: Clone + Discard> { rows: std.OrderedMap<str, (i64, T)> = std.OrderedMap.new() }
+
+priv fn Larder.recent<T: Clone>(s: Larder<T>, key: str, now: i64) -> Option<T> {
+    let (until, what) = s.rows.get_cloned(key)?
+    if until > now { .Some(what) } else { .None }
+}
+
+priv fn Larder.hold<T: Clone>(mut s: Larder<T>, key: str, until: i64, what: T) {
+    let _ = s.rows.remove(key)
+    if s.rows.len() >= MOST { let _ = s.rows.remove(s.rows.key_at(0) ?? return) }
+    s.rows.insert(key.clone(), (until, what.clone()))
+}
+
+pub layer Outside: Abroad needs { Backend, std.sys.Clock } {
+    let answers: std.sync.Mutex<Larder<Heard>> = std.sync.Mutex.new(Larder {})
+    let figures: std.sync.Mutex<Larder<Vec<u8>>> = std.sync.Mutex.new(Larder {})
+    let flags: std.sync.Mutex<Larder<str>> = std.sync.Mutex.new(Larder {})
+    let gate: std.sync.Semaphore = std.sync.Semaphore.new(AT_ONCE)
+    let seats: std.sync.Semaphore = std.sync.Semaphore.new(SEATS)
+
+    fn hoist(id: str, flag: str) { let until = clock() + 86_400; flags.with { mut s => s.hold(id, until, flag) } }
+    fn flag(id: str) -> Option<str> { let now = clock(); flags.with { s => s.recent(id, now) } }
+
+    fn ask(path: str, keep: i64) -> Heard {
+        let now = clock()
+        if answers.with({ s => s.recent(path, now) }) is .Some(found) { return found }
+        if !seats.try_acquire_one() { return .Busy }
+        defer seats.release(1)
+        if !gate.acquire_timeout(1, PATIENCE) { return .Busy }
+        defer gate.release(1)
+        if answers.with({ s => s.recent(path, now) }) is .Some(found) { return found }
+        let (status, body) = Backend.ask(path)
+        let heard: Heard = if status == 200 { .Said(body) } else if status == 404 { .Nobody } else { .Busy }
+        if !(heard is .Busy) { answers.with { mut s => s.hold(path, now + keep, heard) } }
+        heard
+    }
+
+    fn figure(id: str) -> Option<Vec<u8>> {
+        let now = clock()
+        if figures.with({ s => s.recent(id, now) }) is .Some(found) { return .Some(found) }
+        if !seats.try_acquire_one() { return .None }
+        defer seats.release(1)
+        if !gate.acquire_timeout(1, PATIENCE) { return .None }
+        defer gate.release(1)
+        let png = art.alone(pic_of(Backend.sight(id)?)?).png()
+        figures.with { mut s => s.hold(id, now + 21_600, png) }
+        .Some(png)
+    }
+}
+
+@derive(std.Json)
+priv struct Somebody {
+    uuid: str, name: str, guild: str = "", prefix: str = "", guild_rank: str = "", online: bool = false, seen: i64 = 0, known: bool = false
+    raids: Option<u32> = .None, by_raid: Map<str, u32> = Map.new(), guild_raids: Option<u32> = .None, wars: u32 = 0, hours: u32 = 0, level: u32 = 0, quests: u32 = 0
+    support: str = "", staff: str = "", crafts: Map<str, u32> = Map.new(), boards: Map<str, i64> = Map.new()
+    days: Vec<(i64, u32)> = [], past: Vec<pages.Stay> = [], joined: i64 = 0, kinds: Map<str, str> = Map.new()
+}
+
+pub fn somebody(text: str, first: i64, now: i64) -> pages.Profile fails { std.json.Bad } {
+    let p = std.json.decode<Somebody>(text)?
+    let kinds = raid_kinds(p.kinds)
+    let facts: Vec<look.Fact> = if p.raids is .Some(raids) {
+        let all = [fact("Raids", look.grouped(raids)), fact("Wars", look.grouped(p.wars)), fact("Playtime", "${look.grouped(p.hours)} h"), fact("Total level", look.grouped(p.level)), fact("Quests", look.grouped(p.quests))]
+        if p.guild_raids is .Some(n) { all.push(fact("Guild raids", look.grouped(n))) }
+        all
+    } else { [] }
+    let year: Vec<u32> = Vec.filled((now / 86_400 - first + 1).to_u64(), 0)
+    for (day, n) in p.days { if day >= 0 && day.to_u64() < year.len() { year[day.to_u64()] = n } }
+    let days = now / 86_400 - p.seen / 86_400
+    pages.Profile {
+        who: look.Person { name: p.name.clone() }, joined: "", places: [], craft: "", since: std.time.format_date(date(first)), year, facts, raids: by_raid(p.by_raid, kinds)
+        seen: if p.online { "Online" } else if p.seen == 0 { "" } else if days <= 0 { "Seen today" } else if days == 1 { "Seen yesterday" } else if days < 60 { "Seen $days days ago" } else { "Seen in ${pages.month(p.seen)}" }
+        professions: if p.crafts.is_empty() || p.raids.is_none() { [] } else { [p.crafts.get_cloned(name.lower()) ?? 0 for name in pages.PROFESSIONS] }, hidden: if p.raids.is_some() { "" } else if p.known { "Private" } else { "Unknown" }
+        titles: look.Titles { guild: p.guild_rank.clone(), support: p.support.lower().replace("+", "plus"), staff: p.staff.clone() }
+        uuid: p.uuid.clone(), guild: p.guild.clone(), prefix: p.prefix.clone(), spots: look.player_spots(p.boards)
+        past: [if s.gone == 0 && p.joined > 0 { pages.Stay { joined: p.joined, earlier: false, ..s.clone() } } else { s.clone() } for s in p.past]
+    }
+}
+
+@derive(std.Json)
+priv struct Chair { uuid: str, name: str, rank: str, joined: i64 = 0, given: i64 = 0, last: i64 = 0, raids: Option<u32> = .None, wars: Option<u32> = .None }
+
+@derive(std.Json)
+priv struct Leaf {
+    level: u32 = 0, percent: u32 = 0, territories: u32 = 0, wars: Option<u32> = .None, raids: Option<u32> = .None, created: i64 = 0, banner: Option<str> = .None
+    seasons: Vec<(u32, u32, i64)> = [], boards: Map<str, i64> = Map.new(), members: Vec<Chair> = []
+}
+
+@derive(std.Json)
+priv struct Castle {
+    uuid: str, name: str, prefix: str = "", level: Option<u32> = .None, page: Option<Leaf> = .None
+    kinds: Map<str, str> = Map.new(), days: Vec<(i64, i64, u32)> = [], online: Vec<str> = []
+}
+
+pub fn castle(text: str, by: str, now: i64) -> pages.Hall fails { std.json.Bad } {
+    let c = std.json.decode<Castle>(text)?
+    let kinds = raid_kinds(c.kinds)
+    let leaf = c.page.clone() ?? Leaf {}
+    let days: Vec<pages.Day> = []
+    if !c.days.is_empty() { for i in 0..30i64 { days.push(pages.Day { name: look.short_day(now / 86_400 - 29 + i), parts: Vec.filled(look.RAIDS.len(), 0) }) } }
+    for (day, kind, n) in c.days { if day >= 0 && day < 30 && kinds.get_cloned("$kind") is .Some(at) { days[day.to_u64()].parts[at] += n } }
+    let members = [pages.Seat { uuid: m.uuid.clone(), name: m.name.clone(), rank: m.rank.clone(), joined: m.joined, last: m.last, given: m.given, raids: m.raids, wars: m.wars, online: c.online.contains(m.uuid) } for m in leaf.members]
+    let online: u64 = 0
+    for m in members { if m.online { online += 1 } }
+    pages.Hall {
+        name: c.name.clone(), prefix: c.prefix.clone(), uuid: c.uuid.clone(), cloth: leaf.banner.clone() ?? "", flag: if leaf.banner.is_some() { "/things/flag_${c.uuid}.png" } else { "" }, level: if leaf.level > 0 { leaf.level } else { c.level ?? 0 }
+        percent: leaf.percent, territories: leaf.territories, wars: leaf.wars ?? 0, raids: leaf.raids ?? 0, founded: leaf.created, known: c.page.is_some(), spots: look.guild_spots(leaf.boards)
+        seasons: [look.Season { number, place, rating: std.num.clamp(rating, 0, 4_000_000_000).to_u32() } for (number, place, rating) in leaf.seasons], days, members, online, by: by.clone(), at: now
+    }
+}
+
+@derive(std.Json)
+priv struct Scored { guild_uuid: str, guild_name: str, prefix: Option<str> = .None, raids_gained: u32 = 0, raids_total: u32 = 0, sr_gained: i64 = 0, sr_total: i64 = 0, leaderboard_rank: u32 = 0 }
+
+@derive(std.Json)
+priv struct Scores { entries: Vec<Scored> = [] }
+
+@derive(std.Json)
+priv struct Tallied { player_uuid: str, username: Option<str> = .None, guild_name: Option<str> = .None, value: u32 = 0 }
+
+@derive(std.Json)
+priv struct Counts { data_since: Option<str> = .None, entries: Vec<Tallied> = [] }
+
+pub fn guild_ranks(text: str, ask: pages.Ask) -> pages.Ranks fails { std.json.Bad } {
+    let wars = ask.what == "wars"
+    let ever = ask.when == "all"
+    let rows: Vec<pages.Ranked> = []
+    for e in std.json.decode<Scores>(text)?.entries {
+        let value = if ever { e.raids_total } else { e.raids_gained }
+        if value == 0 { continue }
+        let notes: Vec<look.Fact> = []
+        if !wars { notes.push(fact("Rating", look.grouped(std.num.clamp(if ever { e.sr_total } else { e.sr_gained }, 0, 4_000_000_000).to_u32()))) }
+        if !ever { notes.push(fact("All time", "${look.grouped(e.raids_total)}${if e.leaderboard_rank > 0 { ", #${e.leaderboard_rank}" } else { "" }}")) }
+        rows.push(pages.Ranked { uuid: e.guild_uuid.clone(), name: e.guild_name.clone(), tag: e.prefix.clone() ?? "", flag: "/things/flag_${e.guild_uuid}.png", value, notes, home: e.prefix == .Some(US) })
+    }
+    pages.Ranks { of: "guilds", what: ask.what.clone(), when: ask.when.clone(), raid: ask.raid.clone(), unit: if wars { "wars" } else { "raids" }, since: "", rows }
+}
+
+pub fn player_ranks(text: str, ask: pages.Ask) -> pages.Ranks fails { std.json.Bad } {
+    let all = std.json.decode<Counts>(text)?
+    let rows: Vec<pages.Ranked> = []
+    for e in all.entries {
+        let guild = e.guild_name.clone() ?? ""
+        if e.username is .Some(name) { rows.push(pages.Ranked { uuid: e.player_uuid.clone(), name: name.clone(), tag: guild.clone(), flag: "", value: e.value, notes: if guild.is_empty() { [] } else { [fact("Guild", guild)] }, home: guild == "Sequoia" }) }
+    }
+    let since = if ask.what == "raids" && all.data_since is .Some(day) { named(day) } else { "" }
+    pages.Ranks { of: "players", what: ask.what.clone(), when: ask.when.clone(), raid: "", unit: if ask.what == "playtime" { "hours" } else if ask.what == "raids" { "guild raids" } else { "wars" }, since, rows }
+}

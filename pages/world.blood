@@ -1,0 +1,241 @@
+namespace pages
+
+pub struct Ranked { pub uuid: str, pub name: str, pub tag: str, pub flag: str, pub value: u32, pub notes: Vec<look.Fact>, pub home: bool }
+
+pub struct Ranks { pub of: str, pub what: str, pub when: str, pub raid: str, pub unit: str, pub since: str, pub rows: Vec<Ranked> }
+
+pub struct Seat { pub uuid: str, pub name: str, pub rank: str, pub joined: i64, pub last: i64, pub given: i64, pub raids: Option<u32>, pub wars: Option<u32>, pub online: bool }
+
+pub struct Hall {
+    pub uuid: str, pub name: str, pub prefix: str, pub flag: str, pub cloth: str, pub level: u32, pub percent: u32, pub territories: u32, pub wars: u32, pub raids: u32, pub founded: i64
+    pub seasons: Vec<look.Season>, pub spots: Vec<look.Standing>, pub days: Vec<Day>, pub members: Vec<Seat>, pub online: u64, pub by: str, pub known: bool, pub at: i64
+}
+
+@derive(std.Json)
+pub struct Stay { pub name: str, pub prefix: str = "", pub joined: i64 = 0, pub gone: i64 = 0, pub earlier: bool = false }
+
+fn Stay.said(s: Stay) -> str {
+    match (s.gone == 0, s.earlier) {
+        (true, true) => "Since before ${month(s.joined)}", (true, false) => "Since ${month(s.joined)}", (false, true) => "Until ${month(s.gone)}",
+        _ => if month(s.joined) == month(s.gone) { month(s.gone) } else { "${month(s.joined)} to ${month(s.gone)}" },
+    }
+}
+
+priv const SCOPES: [Choice; 3] = [Choice { key: "/stats", name: "Sequoia" }, Choice { key: "/stats/guilds", name: "Guilds" }, Choice { key: "/stats/players", name: "Players" }]
+priv const SPANS: [Choice; 4] = [Choice { key: "1d", name: "1 day" }, Choice { key: "7d", name: "7 days" }, Choice { key: "30d", name: "30 days" }, Choice { key: "all", name: "All time" }]
+priv const GUILD_WHATS: [Choice; 2] = [Choice { key: "raids", name: "Raids" }, Choice { key: "wars", name: "Wars" }]
+priv const PLAYER_WHATS: [Choice; 3] = [Choice { key: "raids", name: "Guild raids" }, Choice { key: "wars", name: "Wars" }, Choice { key: "playtime", name: "Playtime" }]
+pub const BYS: [Choice; 5] = [Choice { key: "raids", name: "Raids" }, Choice { key: "wars", name: "Wars" }, Choice { key: "xp", name: "XP" }, Choice { key: "joined", name: "Joined" }, Choice { key: "seen", name: "Last seen" }]
+
+pub fn scopes(here: str, mut v: web.View<()>) { v.nav(class: "scopes", label: "Stats of") { v => for c in SCOPES { choice(c, c.key, c.key == here, mut v) } } }
+
+pub fn month(at: i64) -> str { let d = look.moment(at).date; "${std.time.month_long(d.month)} ${d.year}" }
+
+pub fn short(n: i64) -> str {
+    for (unit, name) in [(1_000_000_000_000i64, "T"), (1_000_000_000, "B"), (1_000_000, "M"), (1_000, "K")] {
+        if n >= unit { let tenths = n * 10 / unit; return if tenths >= 100 || tenths % 10 == 0 { "${tenths / 10}$name" } else { "${tenths / 10}.${tenths % 10}$name" } }
+    }
+    "$n"
+}
+
+pub fn rankings(r: Ranks, people: Vec<look.Person>, visit: Visit) -> Vec<u8> {
+    let guilds = r.of == "guilds"
+    let title = if guilds { "Wynncraft guild rankings" } else { "Wynncraft player rankings" }
+    let line = if guilds { "The top 100 Wynncraft guilds by raids and wars, today, this week, this month and all time." } else { "The top 100 Wynncraft players by guild raids, wars and playtime." }
+    let base = "/stats/${r.of}"
+    web.page_bytes(head("$title, Sequoia", line, true, visit)) { v =>
+        top(visit, mut v)
+        v.main { v =>
+            look.scene(DUSK, art.Colour.of(0xffe9a8), visit.stamp, "podium", "", { v =>
+                v.div(class: "seek") { v => scopes(base, mut v); find("", people, visit, mut v) }
+                v.ol(class: "stumps") { v => for at in [1u64, 0, 2] { if r.rows.get_view(at) is .Some(row) { on_top(row, at + 1, guilds, r.unit, mut v) } } }
+            }, mut v)
+            v.div(class: "page board") { v =>
+                v.nav(class: "whats", label: "What to count") { v =>
+                    if guilds { for c in GUILD_WHATS { choice(c, "$base?what=${c.key}&when=${r.when}", c.key == r.what, mut v) } } else { for c in PLAYER_WHATS { choice(c, "$base?what=${c.key}&when=${r.when}", c.key == r.what, mut v) } }
+                }
+                v.nav(class: "whens", label: "When") { v => for c in SPANS {
+                    let named = if c.key == "all" && !r.since.is_empty() { Choice { key: "all", name: "Since ${r.since}" } } else { c.clone() }
+                    choice(named, "$base?what=${r.what}&when=${c.key}${if r.raid.is_empty() { "" } else { "&raid=${r.raid}" }}", c.key == r.when, mut v)
+                } }
+                v.section { v =>
+                    if r.rows.is_empty() { v.p(class: "soft") { v => v.text("Nothing here right now") } }
+                    v.ol(class: "race abroad") { v => for i in 0..r.rows.len() { ranked(r.rows[i], i + 1, r, mut v) } }
+                    look.more(r.rows.len(), live.SHOWN, mut v)
+                }
+                v.section(class: "beside") { v => gathered(r, mut v) }
+            }
+        }
+        foot(visit, mut v)
+    }
+}
+
+priv fn link_of(r: Ranked, guilds: bool) -> str { if guilds { look.at_guild(r.name) } else { "/stats/player/${r.name}" } }
+
+priv fn on_top(r: Ranked, place: u64, guilds: bool, unit: str, mut v: web.View<()>) {
+    let class = "place-$place"
+    let href = link_of(r, guilds)
+    v.li(class: class) { v =>
+        v.link(href) { v =>
+            v.cls_text("b", "number", look.grouped(r.value))
+            v.cls_text("span", "call", r.name)
+            v.cls_text("span", "titles soft", r.tag)
+            if guilds { look.flag(r.flag, "hung", mut v) } else { look.figure(r.uuid, r.name, mut v) }
+        }
+        look.image("stump", "/things/stump-${place}.png", mut v)
+        noted(r, place, unit, mut v)
+    }
+}
+
+priv fn noted(r: Ranked, place: u64, unit: str, mut v: web.View<()>) {
+    look.tip(r.name, { v =>
+        v.p(class: "main") { v => v.text("#$place, ${look.grouped(r.value)} $unit") }
+        for f in r.notes { v.p { v => v.span { v => v.text(f.name) }; v.cls_text("b", "value", f.value) } }
+    }, mut v)
+}
+
+priv fn ranked(r: Ranked, place: u64, all: Ranks, mut v: web.View<()>) {
+    let guilds = all.of == "guilds"
+    let class = "${if place > live.SHOWN { "far" } else { "" }}${if r.home { " you" } else { "" }}"
+    let href = link_of(r, guilds)
+    v.li(class: class) { v =>
+        v.cls_text("span", "place", "$place")
+        if guilds { look.flag(r.flag, "face", mut v) } else { look.skin(r.uuid, mut v) }
+        v.link(href, class: "who") { v => v.cls_text("span", "call", r.name); v.cls_text("span", "soft", r.tag) }
+        v.cls_text("b", "value", look.grouped(r.value))
+        bar(r.value, all.rows[0].value, if all.raid.is_empty() { "one" } else { all.raid.clone() }, mut v)
+        noted(r, place, all.unit, mut v)
+    }
+}
+
+priv fn bar(n: u32, most: u32, class: str, mut v: web.View<()>) {
+    v.div(class: "blocks") { v => v.el("i", class: class) { v => v.attr("style", "width:${n.to_f32() * 100.0 / std.num.max(1, most).to_f32()}%") } }
+}
+
+priv fn gathered(r: Ranks, mut v: web.View<()>) {
+    if r.of == "guilds" {
+        if r.what != "raids" { return }
+        v.ul(class: "kinds") { v => for raid in look.RAIDS {
+            let here = r.raid == raid.key
+            let class = if here { "${raid.key} chosen" } else { raid.key.clone() }
+            v.li(class: class) { v => v.link("/stats/guilds?what=raids&when=${r.when}&raid=${if here { "" } else { raid.key }}") { v => look.thing("raid_${raid.key}.png", mut v); v.span { v => v.text(raid.name) } } }
+        } }
+        return
+    }
+    let guilds: Vec<(str, str, u32)> = []
+    for row in r.rows {
+        if row.tag.is_empty() { continue }
+        let at: Option<u64> = .None
+        for i in 0..guilds.len() { if guilds[i].0 == row.tag { at = .Some(i) } }
+        if at is .Some(i) { guilds[i].2 += 1 } else { guilds.push((row.tag.clone(), row.flag.clone(), 1)) }
+    }
+    guilds.sort_by { a, b => b.2.cmp(a.2) }
+    if guilds.is_empty() { return }
+    v.h3 { v => v.text("Top 100 by guild") }
+    v.ul(class: "kinds craft homes") { v => for i in 0..std.num.min(10, guilds.len()) {
+        let (name, _, n) = guilds[i]
+        v.li { v => v.link(look.at_guild(name)) { v =>
+            v.span { v => v.text(name) }
+            v.el("i") { v => v.attr("style", "width:${n.to_f32() * 100.0 / guilds[0].2.to_f32()}%") }
+            v.cls_text("b", "value", "$n")
+        } }
+    } }
+}
+
+pub fn hall(h: Hall, running: u32, people: Vec<look.Person>, visit: Visit) -> Vec<u8> {
+    let tagged = if h.prefix.is_empty() { h.name.clone() } else { "${h.name} [${h.prefix}]" }
+    let line = "$tagged, Wynncraft guild, level ${h.level}. ${h.members.len()} members, ${look.grouped(h.raids)} guild raids, ${look.grouped(h.wars)} wars."
+    web.page_bytes(head("$tagged, Wynncraft guild", line, false, visit)) { v =>
+        top(visit, mut v)
+        v.main { v =>
+            look.scene(DUSK, art.Colour.of(0xffe9a8), visit.stamp, "portrait hall", "", { v =>
+                v.h1 { v => v.text(h.name) }
+                v.p(class: "titles") { v =>
+                    if !h.prefix.is_empty() { v.span { v => v.text(h.prefix) } }
+                    if h.online > 0 { v.cls_text("span", "soft", "${h.online} online") }
+                }
+                v.dl(class: "facts") { v =>
+                    if h.level > 0 { fact(look.Fact { name: "Level", value: "${h.level}" }, mut v) }
+                    if h.known {
+                        fact(look.Fact { name: "Members", value: "${h.members.len()}" }, mut v)
+                        fact(look.Fact { name: "Guild raids", value: look.grouped(h.raids) }, mut v)
+                        fact(look.Fact { name: "Wars", value: look.grouped(h.wars) }, mut v)
+                        if h.territories > 0 { fact(look.Fact { name: "Territories", value: "${h.territories}" }, mut v) }
+                        if h.founded > 0 { fact(look.Fact { name: "Founded", value: month(h.founded) }, mut v) }
+                    }
+                }
+                v.div(class: "feet party") { v =>
+                    look.flag(h.flag, "great", mut v)
+                    for m in h.members { if m.rank == "owner" { look.figure(m.uuid, m.name, mut v) } }
+                }
+            }, mut v)
+            v.div(class: "page") { v =>
+                if !h.spots.is_empty() { v.section { v => v.h2 { v => v.text("Leaderboards") }; spots(h.spots, mut v) } }
+                v.section(class: "pair") { v =>
+                    if h.seasons.len() > 1 { v.div { v => v.h2 { v => v.text("Seasons") }; season_bars(h.name, h.seasons, running, mut v) } }
+                    if !h.days.is_empty() { v.div { v => v.h2 { v => v.text("Members' raids each day") }; chart(h.days, "raids", mut v) } }
+                }
+                if !h.members.is_empty() { v.section { v => roster(h, mut v) } }
+            }
+        }
+        foot(visit, mut v)
+    }
+}
+
+pub fn spots(all: Vec<look.Standing>, mut v: web.View<()>) {
+    v.ol(class: "crests spots") { v => for s in all { v.li(class: if s.place == 1 { "first-place" } else { "" }) { v =>
+        look.icon(s.icon, mut v)
+        v.cls_text("b", "rank-now", "#${look.grouped(s.place)}")
+        v.cls_text("span", "name", s.name)
+    } } }
+}
+
+priv fn Seat.worth(m: Seat, by: str) -> i64 { match by { "wars" => (m.wars ?? 0).to_i64(), "xp" => m.given, "joined" => -m.joined, "seen" => if m.online { 9_000_000_000 } else { m.last }, _ => (m.raids ?? 0).to_i64() } }
+
+priv fn Seat.says(m: Seat, by: str, now: i64) -> str {
+    match by {
+        "wars" => if m.wars is .Some(n) { look.grouped(n) } else { "Private" }, "xp" => short(m.given), "joined" => month(m.joined),
+        "seen" => if m.online { "Online" } else if m.last == 0 { "Private" } else { look.ago(now - m.last) },
+        _ => if m.raids is .Some(n) { look.grouped(n) } else { "Private" },
+    }
+}
+
+priv fn roster(h: Hall, mut v: web.View<()>) {
+    let all = h.members.clone()
+    all.sort_by { a, b => b.worth(h.by).cmp(a.worth(h.by)) }
+    let counted = h.by == "raids" || h.by == "wars" || h.by == "xp"
+    let most = std.num.max(1, all[0].worth(h.by))
+    let now = h.at
+    v.div(class: "ends") { v =>
+        v.h2 { v => v.attr("id", "members"); v.text("Members") }
+        v.nav(class: "whens", label: "Order") { v => for c in BYS { choice(c, "${look.at_guild(h.name)}?by=${c.key}#members", c.key == h.by, mut v) } }
+    }
+    v.ol(class: "race abroad seats") { v => for i in 0..all.len() {
+        let m = all[i]
+        v.li(class: if i >= live.SHOWN { "far" } else { "" }) { v =>
+            v.cls_text("span", "place", "${i + 1}")
+            look.skin(m.uuid, mut v)
+            v.link("/stats/player/${m.name}", class: "who") { v =>
+                v.cls_text("span", "call", m.name)
+                v.cls("span", "soft") { v => v.text(look.step(look.GUILD_RANKS[..], m.rank)); stars(m.rank, mut v) }
+                if m.online { v.el("i", class: "lamp") { v => v.attr("title", "Online") } }
+            }
+            v.cls_text("b", "value", m.says(h.by, now))
+            if counted { bar((m.worth(h.by) * 10_000 / most).to_u32(), 10_000, "one", mut v) }
+            look.tip(m.name, { v =>
+                v.p(class: "main") { v => v.text(look.step(look.GUILD_RANKS[..], m.rank)) }
+                for c in BYS { v.p { v => v.span { v => v.text(c.name) }; v.cls_text("b", "value", m.says(c.key, now)) } }
+            }, mut v)
+        }
+    } }
+    look.more(all.len(), live.SHOWN, mut v)
+}
+
+pub fn nowhere(what: str, name: str, busy: bool, people: Vec<look.Person>, visit: Visit) -> Vec<u8> {
+    let said = if busy { "Wynncraft is busy. Try again in a minute." } else if what == "guild" { "No guild is called $name." } else { "No player is called $name." }
+    web.page_bytes(web.Head { noindex: true, ..head("Stats, Sequoia", "Stats of Wynncraft players and guilds.", true, visit) }) { v =>
+        top(visit, mut v)
+        v.main { v => look.scene(DUSK, art.Colour.of(0xffe9a8), visit.stamp, "podium", "", { v => v.div(class: "seek") { v => scopes("", mut v); find(said, people, visit, mut v) } }, mut v) }
+        foot(visit, mut v)
+    }
+}

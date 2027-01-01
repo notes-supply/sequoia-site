@@ -78,6 +78,13 @@ priv const CHANGE: u32 = 42
 priv const OLD_SETTINGS: u32 = 43
 priv const OLD_LOG: u32 = 44
 priv const TOTALS: u32 = 45
+priv const GUILDS: u32 = 46
+priv const PLAYERS: u32 = 47
+priv const HALL: u32 = 48
+priv const SEARCH: u32 = 49
+priv const WORLD: u32 = 50
+priv const WORLD_PART: u32 = 51
+priv const WORLD_ONE: u32 = 52
 
 priv const PAGE: http.RoutePolicy = http.RoutePolicy { body_plan: .Worker { max_bytes: .Some(600_000) } }
 
@@ -99,7 +106,7 @@ pub layer Site: http.Exchange needs { Place, Door, Plans, http.SseHub, std.sys.C
     fn on_close(meta: http.RequestMeta, _reason: http.StreamCloseReason) { http.SseHub.unsubscribe_all(meta.conn_id) }
 }
 
-pub layer Desk: http.WorkerHandler needs { Place, Backend, Door, Guild, Plans, Crowd, Skies, http.SseHub, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+pub layer Desk: http.WorkerHandler needs { Place, Backend, Abroad, Door, Guild, Plans, Crowd, Skies, http.SseHub, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
         let first = req.param(0) ?? ""
         if picture_or_file(meta.route_id, req, first) is .Some(answer) { return .Reply(settled(move answer)) }
@@ -113,7 +120,9 @@ pub layer Desk: http.WorkerHandler needs { Place, Backend, Door, Guild, Plans, C
 
 priv const POSTS: [(str, u32); 5] = [("/manage/events/save", SAVE), ("/manage/raffle", ROLL), ("/manage/events/remove", REMOVE), ("/manage/events/preview", PREVIEW), ("/settings/{what}", CHANGE)]
 
-priv const PATHS: [(str, u32); 34] = [
+priv const PATHS: [(str, u32); 41] = [
+    ("/stats/guilds", GUILDS), ("/stats/players", PLAYERS), ("/stats/guild/{name}", HALL), ("/stats/search", SEARCH),
+    ("/statistics/global", WORLD), ("/statistics/global/{part}", WORLD_PART), ("/statistics/global/{part}/{name}", WORLD_ONE),
     ("/achievements", ACHIEVEMENTS), ("/settings", SETTINGS), ("/account/settings", OLD_SETTINGS), ("/manage/log", LOG), ("/manage/development/audit", OLD_LOG),
     ("/", HOME), ("/events", EVENTS), ("/events/{slug}", EVENT), ("/events/{slug}/raffle", DRAW), ("/stats", STATS), ("/stats/find", FIND), ("/stats/player/{name}", PLAYER),
     ("/guild", GUILD), ("/services", SERVICES), ("/legal", LEGAL), ("/licenses", LICENSES), ("/manage", MANAGE), ("/manage/events", MANAGE_EVENTS), ("/manage/events/new", NEW), ("/manage/events/{slug}", EDIT), ("/manage/events/{slug}/export", EXPORT), ("/manage/access", ACCESS),
@@ -121,20 +130,23 @@ priv const PATHS: [(str, u32); 34] = [
     ("/robots.txt", ROBOTS), ("/sitemap.xml", SITEMAP), ("/api/events/active", ACTIVE), ("/internal/v1/events/awards", AWARDS),
 ]
 
-priv fn picture_or_file(route: u32, req: http.Request, first: str) -> Option<http.Response> needs { Place, Guild, Plans, Crowd, Skies, std.sys.Fs, std.sys.Clock } {
+priv fn picture_or_file(route: u32, req: http.Request, first: str) -> Option<http.Response> needs { Place, Guild, Plans, Crowd, Skies, Abroad, std.sys.Fs, std.sys.Clock } {
     match route {
         SKY => match Skies.picture(first, req.param(1) ?? "") {
             .Some(png) => .Some(forever(http.Response.bytes(200, png).with_content_type("image/png"))),
             .None => .Some(http.Response.status(404)),
         },
         PEOPLE => .Some(people(first)),
+        THINGS if first.starts_with("flag_") => .Some(match flag_of(first.replace("flag_", "").replace(".png", "")) {
+            .Some(png) => day(http.Response.bytes(200, std.enc.base64_decode_vec(std.bytes.of_str(png), .Standard) ?? []).with_content_type("image/png")),
+            .None => http.Response.status(404),
+        }),
         THINGS => .Some(thing(req, first)),
         ASSETS => match web.http.serve_runtime(req, first) {
             .Some(script) => .Some(script),
-            .None if first == "rules.json" => .Some(file(req, "${Place.files()}/rules.json").with_content_type("application/speculationrules+json")),
             .None => .Some(file(req, "${Place.files()}/$first")),
         },
-        ROBOTS => .Some(http.Response.text(200, "User-agent: *\nDisallow: /statistics/global/players/\nDisallow: /statistics/global/guilds/\nSitemap: ${Place.home()}/sitemap.xml\n")),
+        ROBOTS => .Some(http.Response.text(200, "User-agent: *\nDisallow: /stats/search\nSitemap: ${Place.home()}/sitemap.xml\n")),
         SITEMAP => .Some(http.Response.text(200, pages.sitemap()).with_content_type("application/xml")),
         HEALTH | HEALTHZ => .Some(http.Response.ok("ok")),
         AWARDS => .Some(if !Place.token().is_empty() && std.crypto.ct_eq(std.bytes.of_str(req.bearer() ?? ""), std.bytes.of_str(Place.token())) { leaf_awards(clock()) } else { http.Response.status(401) }),
@@ -142,7 +154,7 @@ priv fn picture_or_file(route: u32, req: http.Request, first: str) -> Option<htt
     }
 }
 
-priv fn answer(route: u32, req: http.Request, first: str, visit: pages.Visit) -> http.Response needs { Place, Backend, Door, Guild, Plans, http.SseHub, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+priv fn answer(route: u32, req: http.Request, first: str, visit: pages.Visit) -> http.Response needs { Place, Backend, Abroad, Door, Guild, Plans, http.SseHub, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     let query = std.text.from_utf8_lossy(req.query())
     let staff = visit.may("events")
     match route {
@@ -163,8 +175,17 @@ priv fn answer(route: u32, req: http.Request, first: str, visit: pages.Visit) ->
         PLAYER => player_page(req, first, visit),
         FIND => {
             let name = (web.query(query, "name") ?? "").trim()
-            web.http.see_other(if name.is_empty() { "/stats" } else { "/stats/player/$name" })
+            web.http.see_other(if name.is_empty() { "/stats" } else { way_to(name) })
         }
+        SEARCH => match Abroad.ask(named_path("/internal/site/search?name=", (web.query(query, "name") ?? "").trim().lower()), 300) {
+            .Said(found) => http.Response.text(200, found).with_content_type("application/json").with_header("Cache-Control", "public, max-age=300"),
+            _ => http.Response.status(503),
+        },
+        GUILDS | PLAYERS => page(req, ranks_page(route == GUILDS, query, visit)),
+        HALL => hall_page(req, first, pick(query, "by", "raids", ["raids", "wars", "xp", "joined", "seen"]), visit),
+        WORLD => moved("/stats/guilds"),
+        WORLD_PART => moved(if first == "players" { "/stats/players" } else { "/stats/guilds" }),
+        WORLD_ONE => moved(if first == "guilds" { look.at_guild(req.param(1) ?? "") } else { named_path("/stats/player/", req.param(1) ?? "") }),
         GUILD => page(req, pages.guild(Guild.holders(), Guild.catalog(), Guild.online().len(), visit)),
         SERVICES => page(req, pages.services(visit)),
         LEGAL => page(req, pages.privacy(std.sys.Fs.read_text("${Place.files()}/legal.txt") ?? "", visit)),
@@ -326,15 +347,92 @@ priv fn export(plan: look.Plan) -> str needs { Guild } {
     out
 }
 
-priv fn player_page(req: http.Request, name: str, visit: pages.Visit) -> http.Response needs { Guild } {
-    match Guild.profile(name) {
-        .Some(p) => page(req, pages.player(p, Guild.holders(), Guild.catalog(), Guild.ladders(p.who.name, p.who.name == visit.name()), visit)),
-        .None => page(req, pages.nobody(name, Guild.roll(), visit)),
+priv fn moved(to: str) -> http.Response { http.Response.status(308).with_header("Location", to).with_header("Cache-Control", "public, max-age=86400") }
+
+priv fn named_path(start: str, name: str) -> str {
+    let out = start.clone()
+    std.url.encode_component(mut out, name)
+    out
+}
+
+priv fn way_to(name: str) -> str needs { Guild, Abroad } {
+    if Guild.profile(name) is .Some(p) { return "/stats/player/${p.who.name}" }
+    if Abroad.ask(named_path("/internal/site/search?name=", name.lower()), 300) is .Said(text) {
+        if (try std.json.decode<live.Hits>(text)) is .Ok(found) {
+            for (player, _) in found.players { if std.text.eq_ignore_ascii_case(player, name) { return "/stats/player/$player" } }
+            for (guild, prefix) in found.guilds { if std.text.eq_ignore_ascii_case(guild, name) || std.text.eq_ignore_ascii_case(prefix, name) { return look.at_guild(guild) } }
+        }
+    }
+    named_path("/stats/player/", name)
+}
+
+priv fn pick(query: str, key: str, usual: str, all: Vec<str>) -> str {
+    let asked = web.query(query, key) ?? ""
+    if all.contains(asked) { asked } else { usual.clone() }
+}
+
+priv fn ranks_page(guilds: bool, query: str, visit: pages.Visit) -> Vec<u8> needs { Guild, Abroad } {
+    let ask = pages.Ask { what: pick(query, "what", "raids", if guilds { ["raids", "wars"] } else { ["raids", "wars", "playtime"] }), when: pick(query, "when", "7d", ["1d", "7d", "30d", "all"]), raid: "", you: "" }
+    if guilds && ask.what == "raids" { ask.raid = pick(query, "raid", "", [r.key.clone() for r in look.RAIDS]) }
+    let path = if !guilds { "/public/global/player-rankings?metric=${ask.what}&range=${ask.when}" }
+        else if ask.what == "wars" { "/public/global/guild-war-rankings?range=${ask.when}" }
+        else { "/public/global/guild-raid-rankings?range=${ask.when}${if ask.raid.is_empty() { "" } else { "&raid=${if ask.raid == "twp" { "wtp" } else { ask.raid.clone() }}" }}" }
+    if Abroad.ask(path, 120) is .Said(text) {
+        if (try { if guilds { guild_ranks(text, ask)? } else { player_ranks(text, ask)? } }) is .Ok(r) {
+            let ranks = r.clone()
+            for i in 0..ranks.rows.len() { if guilds && Guild.flag(ranks.rows[i].uuid).is_none() { ranks.rows[i].flag = "" } }
+            return pages.rankings(ranks, Guild.roll(), visit)
+        }
+    }
+    pages.rankings(pages.Ranks { of: if guilds { "guilds" } else { "players" }, what: ask.what.clone(), when: ask.when.clone(), raid: ask.raid.clone(), unit: "", since: "", rows: [] }, Guild.roll(), visit)
+}
+
+priv fn absent(req: http.Request, what: str, name: str, busy: bool, visit: pages.Visit) -> http.Response needs { Guild } {
+    let answer = page(req, pages.nowhere(what, name, busy, Guild.roll(), visit))
+    answer.status = if busy { 503 } else { 404 }
+    if busy { answer.with_header("Retry-After", "60") } else { answer }
+}
+
+priv fn hall_page(req: http.Request, name: str, by: str, visit: pages.Visit) -> http.Response needs { Guild, Abroad } {
+    match Abroad.ask(named_path("/internal/site/guild?name=", name), 300) {
+        .Said(text) => {
+            let .Ok(h) = try castle(text, by, visit.now) else { return absent(req, "guild", name, true, visit) }
+            if h.name != name { return moved(look.at_guild(h.name)) }
+            if !h.cloth.is_empty() { Abroad.hoist(h.uuid, h.cloth) }
+            let running = match Guild.glory().season { .Some(s) => s.number, .None => 0 }
+            page(req, pages.hall(h, running, Guild.roll(), visit))
+        }
+        .Nobody => absent(req, "guild", name, false, visit),
+        .Busy => absent(req, "guild", name, true, visit),
+    }
+}
+
+priv fn player_page(req: http.Request, name: str, visit: pages.Visit) -> http.Response needs { Guild, Abroad } {
+    if Guild.profile(name) is .Some(p) {
+        if p.who.name != name { return moved("/stats/player/${p.who.name}") }
+        return page(req, pages.player(p, Guild.holders(), Guild.catalog(), Guild.ladders(p.who.name, p.who.name == visit.name()), visit))
+    }
+    let first = first_day(visit.now)
+    match Abroad.ask(named_path("/internal/site/player?from=${std.time.format_date(date(first))}&name=", name), 300) {
+        .Said(text) => {
+            let .Ok(p) = try somebody(text, first, visit.now) else { return absent(req, "player", name, true, visit) }
+            if p.who.name != name { return moved("/stats/player/${p.who.name}") }
+            page(req, pages.player(p, [], Guild.catalog(), [], visit))
+        }
+        .Nobody => absent(req, "player", name, false, visit),
+        .Busy => absent(req, "player", name, true, visit),
     }
 }
 
 priv fn page(req: http.Request, move markup: Vec<u8>) -> http.Response {
-    web.http.html_bytes_response(200, move markup, .Island, web.http.accepts_gzip(req)).with_header("Speculation-Rules", "\"/assets/rules.json\"")
+    skinned(web.http.html_bytes_response(200, move markup, .Island, web.http.accepts_gzip(req)))
+}
+
+priv const SKINS: str = "https://nmsr.seqwawa.com"
+
+priv fn skinned(move answer: http.Response) -> http.Response {
+    let policy = answer.header("Content-Security-Policy") ?? ""
+    answer.with_header("Content-Security-Policy", policy.replace("img-src 'self'", "img-src 'self' $SKINS"))
 }
 
 priv fn forever(move answer: http.Response) -> http.Response { answer.with_header("Cache-Control", "public, max-age=31536000, immutable") }
@@ -345,7 +443,14 @@ priv fn picture(pic: art.Pic) -> http.Response { forever(http.Response.bytes(200
 
 priv fn day(move answer: http.Response) -> http.Response { answer.with_header("Cache-Control", "public, max-age=86400") }
 
-priv fn people(name: str) -> http.Response needs { Crowd } {
+priv fn flag_of(id: str) -> Option<str> needs { Guild, Abroad } { if Guild.flag(id) is .Some(known) { .Some(known) } else { Abroad.flag(id) } }
+
+priv fn people(name: str) -> http.Response needs { Crowd, Abroad } {
+    let id = name.replace(".png", "")
+    if id.len() == 36 && (try std.Uuid.parse(id)).is_ok() {
+        if Abroad.figure(id) is .Some(png) { return day(http.Response.bytes(200, png).with_content_type("image/png")) }
+        return http.Response.bytes(200, art.alone(art.made_up(id)).png()).with_content_type("image/png").with_header("Cache-Control", "no-store")
+    }
     if Crowd.sheet(name.replace(".png", "")) is .Some(sheet) && name.ends_with(".png") { return forever(http.Response.bytes(200, sheet).with_content_type("image/png")) }
     if Crowd.places(name.replace(".css", "")) is .Some(places) && name.ends_with(".css") { return forever(http.Response.text(200, places).with_content_type("text/css; charset=utf-8")) }
     http.Response.status(404)
@@ -377,7 +482,7 @@ priv fn thing(req: http.Request, name: str) -> http.Response needs { Place, std.
     }
 }
 
-priv const PACKED: [str; 6] = ["site.css", "live.wasm", "desk.wasm", "license.txt", "OFL-Inter.txt", "rules.json"]
+priv const PACKED: [str; 6] = ["site.css", "live.wasm", "desk.wasm", "license.txt", "OFL-Inter.txt", "go.js"]
 
 priv fn pack(files: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     for name in PACKED {
@@ -413,18 +518,18 @@ pub fn main() -> u8 fails { std.sys.IoError, http.WorkerLimitExceeded } {
         let token = setting("SITE_TOKEN", "")
         provide { http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }), Skies.Kept, http.SseHub.Memory(.{}), Place.At(args.files.clone(), stamp_of(args.files), home.clone(), token.clone()) } {
             if api.is_empty() {
-                provide { Backend.Folder(args.guild.clone()), Hall, Door.Local(args.acting.clone()) } { serve(args)? }
+                provide { Backend.Folder(args.guild.clone()), Outside, Hall, Door.Local(args.acting.clone()) } { serve(args)? }
             } else {
                 let places = Places { api: api.clone(), accounts: setting("SITE_ACCOUNTS", api), faces: setting("SITE_FACES", ""), token: token.clone() }
-                provide { Backend.Live(move places), Hall, Door.Live(setting("SITE_SIGN_IN", "https://api.seqwawa.com"), home.clone()) } { serve(args)? }
+                provide { Backend.Live(move places), Outside, Hall, Door.Live(setting("SITE_SIGN_IN", "https://api.seqwawa.com"), home.clone()) } { serve(args)? }
             }
         }
     }
 }
 
-priv const DESKS: u64 = 4
+priv const DESKS: u64 = 2 * SEATS
 
-priv fn serve(args: Args) -> u8 needs { Place, Backend, Door, Guild, Plans, Crowd, Keeper, Skies, http.SseHub, std.tasks.Tasks, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { std.sys.IoError, http.WorkerLimitExceeded } {
+priv fn serve(args: Args) -> u8 needs { Place, Backend, Abroad, Door, Guild, Plans, Crowd, Keeper, Skies, http.SseHub, std.tasks.Tasks, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { std.sys.IoError, http.WorkerLimitExceeded } {
     let began = std.sys.Clock.now()
     let tries: u32 = 0
     while !Keeper.load() {

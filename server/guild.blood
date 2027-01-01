@@ -19,6 +19,7 @@ pub shareable service Guild {
     fn earned(who: str, most: u64) -> Vec<pages.Earned>
     fn glory() -> pages.Glory
     fn totals() -> live.Totals
+    fn flag(id: str) -> Option<str>
 }
 
 priv fn viewer_of(s: World, who: str) -> Option<pages.Viewer> {

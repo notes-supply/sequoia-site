@@ -22,7 +22,7 @@ pub fn stats(b: Board, visit: Visit) -> Vec<u8> {
         top(visit, mut v)
         v.main { v =>
             look.scene(DUSK, art.Colour.of(0xffe9a8), visit.stamp, "podium", "", { v =>
-                find("", b.people, visit, mut v)
+                v.div(class: "seek") { v => scopes("/stats", mut v); find("", b.people, visit, mut v) }
                 v.ol(class: "stumps") { v =>
                     for at in [1u64, 0, 2] { if b.scores.get_view(at) is .Some(score) { on_stump(score, at + 1, b.unit, b.today, mut v) } }
                 }
@@ -166,15 +166,16 @@ priv fn kinds(b: Board, mut v: web.View<()>) {
 }
 
 pub fn player(p: Profile, all: Vec<Holder>, catalog: look.Catalog, ladders: Vec<Ladder>, visit: Visit) -> Vec<u8> {
-    let name = "${p.who.name}, Sequoia"
-    let line = "${p.who.name}, ${p.who.rank} in Sequoia."
+    let away = !p.uuid.is_empty()
+    let name = if away { "${p.who.name}, Wynncraft player" } else { "${p.who.name}, Sequoia" }
+    let line = if !away { "${p.who.name}, ${p.who.rank} in Sequoia." } else { "${p.who.name}${if p.guild.is_empty() { "" } else { " of ${p.guild}" }}, Wynncraft player. ${std.text.join(["${f.value} ${f.name.lower()}" for f in p.facts], ", ")}" }
     web.page_bytes(head(name, line, false, visit)) { v =>
         top(visit, mut v)
         v.main { v =>
             look.scene(GROVE, art.Colour.of(0xd9ffc4), visit.stamp, "portrait", "", { v =>
                 v.h1 { v => v.text(p.who.name) }
                 v.p(class: "titles") { v =>
-                    look.rank(p.who, mut v)
+                    if !away { look.rank(p.who, mut v) } else if !p.guild.is_empty() { v.link(look.at_guild(p.guild)) { v => v.text(p.guild) } }
                     v.cls_text("span", "soft", p.seen)
                 }
                 v.dl(class: "facts") { v =>
@@ -182,36 +183,40 @@ pub fn player(p: Profile, all: Vec<Holder>, catalog: look.Catalog, ladders: Vec<
                     if p.facts.is_empty() { fact(look.Fact { name: "Stats", value: p.hidden.clone() }, mut v) }
                     if !p.joined.is_empty() { fact(look.Fact { name: "Joined Sequoia", value: p.joined.clone() }, mut v) }
                 }
-                v.div(class: "feet") { v => look.standing(p.who.name, mut v) }
+                v.div(class: "feet") { v => if away { look.figure(p.uuid, p.who.name, mut v) } else { look.standing(p.who.name, mut v) } }
             }, mut v)
             v.div(class: "page") { v =>
-                v.section { v =>
-                    v.h2 { v => v.text("Titles") }
+                if !p.spots.is_empty() { v.section { v => v.h2 { v => v.text("Leaderboards") }; spots(p.spots, mut v) } }
+                if !away || !p.guild.is_empty() || !p.titles.support.is_empty() { v.section { v =>
+                    v.h2 { v => v.text(if away { "Ranks" } else { "Titles" }) }
                     titles(p, catalog, mut v)
-                }
-                v.section { v =>
+                } }
+                if !away { v.section { v =>
                     v.h2 { v => v.text("Honours") }
                     shelves(p.titles, all, mut v)
-                }
+                } }
                 if p.hidden.is_empty() && !ladders.is_empty() { v.section { v =>
                     v.h2 { v => v.text("Achievements") }
                     v.div(class: "ladders") { v => for l in ladders { if !l.craft && l.level > 0 { ladder(l, visit, mut v) } } }
                 } }
-                if p.hidden.is_empty() { v.section(class: "pair") { v =>
-                    v.div { v =>
+                if p.hidden.is_empty() || !p.past.is_empty() { v.section(class: "pair") { v =>
+                    if p.hidden.is_empty() { v.div { v =>
                         v.h2 { v => v.text("Raids") }
                         by_kind(p.raids, mut v)
-                    }
-                    v.div { v =>
+                    } }
+                    if !away { v.div { v =>
                         v.h2 { v => v.text("Place in the guild") }
                         places(p.places, mut v)
-                    }
+                    } } else if !p.past.is_empty() { v.div { v =>
+                        v.h2 { v => v.text("Guilds") }
+                        stays(p.past, mut v)
+                    } }
                 } }
                 if !p.professions.is_empty() {
                     v.section { v =>
                         v.div(class: "ends") { v =>
                             v.h2 { v => v.text("Professions") }
-                            v.p(class: "soft") { v => v.text("${look.grouped(total(p.professions))} levels, ${p.craft}") }
+                            v.p(class: "soft") { v => v.text("${look.grouped(total(p.professions))} levels${if p.craft.is_empty() { "" } else { ", ${p.craft}" }}") }
                         }
                         v.ul(class: "trades") { v => for i in 0..p.professions.len() { trade(PROFESSIONS[i], p.professions[i], mut v) } }
                     }
@@ -221,6 +226,13 @@ pub fn player(p: Profile, all: Vec<Holder>, catalog: look.Catalog, ladders: Vec<
         }
         foot(visit, mut v)
     }
+}
+
+priv fn stays(all: Vec<Stay>, mut v: web.View<()>) {
+    v.ol(class: "stays") { v => for s in all { v.li { v =>
+        v.link(look.at_guild(s.name)) { v => v.text(s.name); v.cls_text("span", "soft", s.prefix) }
+        v.cls_text("span", "soft", s.said())
+    } } }
 }
 
 priv fn places(all: Vec<Places>, mut v: web.View<()>) {

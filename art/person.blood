@@ -17,6 +17,8 @@ pub const CELL_W: i32 = PERSON_W
 pub const CELL_H: i32 = PERSON_H + 10
 pub const ACROSS: i32 = 32
 
+pub fn alone(skin: Pic) -> Pic { stand(cut(skin)) }
+
 pub fn person(skin: Pic) -> Pic {
     let parts = cut(skin)
     let pic = Pic.new(CELL_W, CELL_H)

@@ -16,7 +16,7 @@ pub fn Visit.hidden(visit: Visit) -> bool {
 
 pub fn sitemap() -> str {
     let out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">"
-    for path in ["/", "/guild", "/stats", "/achievements", "/services", "/services/bagshop", "/services/tower-calc", "/news", "/statistics/global/rankings", "/legal", "/licenses"] { out.push("<url><loc>$HOME$path</loc></url>") }
+    for path in ["/", "/guild", "/stats", "/stats/guilds", "/stats/players", "/achievements", "/services", "/services/bagshop", "/services/tower-calc", "/news", "/legal", "/licenses"] { out.push("<url><loc>$HOME$path</loc></url>") }
     "$out</urlset>"
 }
 
@@ -27,7 +27,7 @@ pub fn head(title: view str, line: view str, moving: bool, visit: Visit) -> web.
         styles: ["/assets/site.css?${visit.stamp}", "/people/${visit.people}.css"],
         preload_fonts: ["/assets/minecraft.woff2?2", "/assets/minecraft-bold.woff2?2", "/assets/inter.woff2?2"],
         icons: web.Icons { png32: "/things/logo.png" },
-        more: if moving { [crowd(visit), web.Head.Tag.link("canonical", "$HOME${visit.path}"), web.Head.Tag.script("/assets/blood-boot-prod.min.js?${visit.stamp}", true)] } else { [crowd(visit), web.Head.Tag.link("canonical", "$HOME${visit.path}")] },
+        more: if moving { [crowd(visit), web.Head.Tag.link("canonical", "$HOME${visit.path}"), web.Head.Tag.script("/assets/go.js?${visit.stamp}", true), web.Head.Tag.script("/assets/blood-boot-prod.min.js?${visit.stamp}", true)] } else { [crowd(visit), web.Head.Tag.link("canonical", "$HOME${visit.path}"), web.Head.Tag.script("/assets/go.js?${visit.stamp}", true)] },
     }
 }
 

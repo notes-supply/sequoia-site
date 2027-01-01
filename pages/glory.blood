@@ -68,24 +68,33 @@ pub fn deeds(g: Glory, totals: live.Totals, visit: Visit, mut v: web.View<()>) {
 
 priv fn seasons(g: Glory, mut v: web.View<()>) {
     let last = look.SEASONS[look.SEASONS.len() - 1].number
-    let all = [(s.clone(), false) for s in look.SEASONS]
-    if g.season is .Some(s) { if s.number > last { all.push((s.clone(), true)) } }
+    let all = [s.clone() for s in look.SEASONS]
+    let running: u32 = 0
+    if g.season is .Some(s) { if s.number > last { all.push(s.clone()); running = s.number } }
+    season_bars("Sequoia", all, running, mut v)
+}
+
+pub fn season_bars(name: str, all: Vec<look.Season>, running: u32, mut v: web.View<()>) {
     let most: u32 = 1
-    for (s, _) in all { most = std.num.max(most, s.rating) }
-    v.div(class: "days") { v => for (s, running) in all {
-        let said = "Season ${s.number}: #${s.place}, ${look.grouped(s.rating)}"
+    for s in all { most = std.num.max(most, s.rating) }
+    let (first, last) = (all[0].number, all[all.len() - 1].number)
+    v.div(class: "days") { v => for number in first..last + 1 {
+        let found: Option<look.Season> = .None
+        for s in all { if s.number == number { found = .Some(s.clone()) } }
+        let s = found ?? look.Season { number }
+        let said = if s.place == 0 { "Season $number" } else { "Season $number: #${s.place}, ${look.grouped(s.rating)}" }
         v.div(class: "day", role: "img", label: said, tab: .Yes) { v =>
-            v.div(class: "pile") { v => v.el("i", class: if s.place == 1 { "one" } else { "lost" }) { v => v.attr("style", "height:${std.num.max(2.0, s.rating.to_f32() * 100.0 / most.to_f32())}%") } }
-            look.tip("Season ${s.number}", { v =>
-                v.p(class: "main") { v => v.text(if running { "#${s.place} now" } else { "#${s.place}" }) }
-                v.p { v => v.span { v => v.text("Sequoia") }; v.cls_text("b", "value", look.grouped(s.rating)) }
-                v.p { v => v.span { v => v.text(s.rival) }; v.cls_text("b", "value", look.grouped(s.theirs)) }
+            v.div(class: "pile") { v => if s.rating > 0 { v.el("i", class: if s.place == 1 { "one" } else { "lost" }) { v => v.attr("style", "height:${std.num.max(2.0, s.rating.to_f32() * 100.0 / most.to_f32())}%") } } }
+            look.tip("Season $number", { v =>
+                v.p(class: "main") { v => v.text(if s.rating == 0 { "Not placed" } else if s.place == 0 { "Unranked" } else if number == running { "#${s.place} now" } else { "#${s.place}" }) }
+                if s.rating > 0 { v.p { v => v.span { v => v.text(name) }; v.cls_text("b", "value", look.grouped(s.rating)) } }
+                if !s.rival.is_empty() { v.p { v => v.span { v => v.text(s.rival) }; v.cls_text("b", "value", look.grouped(s.theirs)) } }
             }, mut v)
         }
     } }
     v.div(class: "ends soft") { v =>
-        v.span { v => v.text("Season ${all[0].0.number}") }
-        v.span { v => v.text("Season ${all[all.len() - 1].0.number}") }
+        v.span { v => v.text("Season $first") }
+        v.span { v => v.text("Season $last") }
     }
 }
 

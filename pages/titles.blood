@@ -9,7 +9,7 @@ pub fn titles(p: Profile, catalog: look.Catalog, mut v: web.View<()>) {
             line("Sequoia rank", "/guild#ranks", { v => rungs(catalog.ranks, t.rank, mut v) }, mut v)
         }
         if !t.guild.is_empty() {
-            line("In-game rank", "/guild#in-the-game", { v =>
+            line(if p.guild.is_empty() { "In-game rank" } else { p.guild.clone() }, if p.guild.is_empty() { "/guild#in-the-game" } else { look.at_guild(p.guild) }, { v =>
                 v.text(look.step(look.GUILD_RANKS[..], t.guild))
                 stars(t.guild, mut v)
             }, mut v)

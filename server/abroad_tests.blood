@@ -1,0 +1,31 @@
+namespace server
+
+priv const RAID_IDS: str = r#""kinds":{"5":"Orphion's Nexus of Light","7":"The Wartorn Palace"}"#
+
+test "a player who hides their stats shows none of them" {
+    let p = somebody("{\"uuid\":\"1\",\"name\":\"Acorn\",\"known\":true,\"crafts\":{\"mining\":80},$RAID_IDS}", 20_000, 20_010 * 86_400)?
+    assert p.facts.is_empty() && p.hidden == "Private" && p.professions.is_empty() && p.past.is_empty() && p.year.len() == 11
+}
+
+test "a player's raids and days land where they belong" {
+    let p = somebody("{\"uuid\":\"1\",\"name\":\"Acorn\",\"guild\":\"Oak\",\"raids\":9,\"by_raid\":{\"7\":4,\"5\":5},\"days\":[[2,3],[99,1]],\"joined\":1700000000,\"past\":[{\"name\":\"Oak\",\"joined\":1790000000,\"earlier\":true},{\"name\":\"Elm\",\"joined\":1780000000,\"gone\":1785000000}],$RAID_IDS}", 20_000, 20_010 * 86_400)?
+    assert p.raids[0] == 5 && p.raids[1] == 4 && p.year[2] == 3 && pages.total(p.year) == 3
+    assert p.past[0].joined == 1_700_000_000 && !p.past[0].earlier && p.past[1].gone == 1_785_000_000
+}
+
+test "a guild nobody has read yet still has a page" {
+    let h = castle("{\"uuid\":\"1\",\"name\":\"Oak\",\"prefix\":\"OAK\",\"level\":7,\"page\":null,\"days\":[],$RAID_IDS}", "raids", 20_010 * 86_400)?
+    assert !h.known && h.level == 7 && h.members.is_empty() && h.flag.is_empty()
+}
+
+test "a guild's members, seasons and raids are read" {
+    let h = castle("{\"uuid\":\"1\",\"name\":\"Oak\",\"page\":{\"level\":9,\"banner\":\"eA==\",\"seasons\":[[3,1,500]],\"boards\":{\"guildWars\":4},\"members\":[{\"uuid\":\"a\",\"name\":\"Acorn\",\"rank\":\"owner\",\"raids\":6},{\"uuid\":\"b\",\"name\":\"Burr\",\"rank\":\"recruit\"}]},\"days\":[[29,7,4],[40,7,1]],\"online\":[\"b\"],$RAID_IDS}", "raids", 20_010 * 86_400)?
+    assert h.online == 1 && h.members[1].online && h.members[1].raids.is_none() && h.days[29].parts[1] == 4 && h.flag == "/things/flag_1.png" && h.seasons[0].place == 1 && h.spots[0].place == 4
+}
+
+test "rankings use what was gained, or the total for all time" {
+    let text = "{\"entries\":[{\"guild_uuid\":\"1\",\"guild_name\":\"Oak\",\"prefix\":\"SEQ\",\"raids_gained\":3,\"raids_total\":90},{\"guild_uuid\":\"2\",\"guild_name\":\"Elm\",\"raids_gained\":0,\"raids_total\":50}]}"
+    let week = guild_ranks(text, pages.Ask { what: "raids", when: "7d", raid: "", you: "" })?
+    assert week.rows.len() == 1 && week.rows[0].value == 3 && week.rows[0].home
+    assert guild_ranks(text, pages.Ask { what: "raids", when: "all", raid: "", you: "" })?.rows[1].value == 50
+}
