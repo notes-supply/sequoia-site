@@ -221,7 +221,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .two { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 72px !important; align-items: start; }
 .lone { max-width: 760px; }
 .stack { display: grid; gap: 64px; }
-.climb { display: grid; grid-template-columns: minmax(60px, auto) auto auto auto 1fr auto; column-gap: 16px; }
+.climb { display: grid; grid-template-columns: auto auto auto auto 1fr auto; column-gap: 16px; }
 .climb > li { position: relative; display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; margin: 0 2px 14px 44px; padding: 14px 18px 15px; background: #11141f; box-shadow: 0 -2px #232840, 0 2px #232840, -2px 0 #232840, 2px 0 #232840; }
 .climb .got { background: color-mix(in srgb, var(--one) 9%, #11141f); box-shadow: 0 -2px var(--one), 0 2px var(--one), -2px 0 var(--one), 2px 0 var(--one); }
 .climb .at { padding-right: 8px; font-size: var(--title); line-height: 1; }
@@ -1019,6 +1019,15 @@ dd { font-size: var(--title); line-height: 1.15; }
 }
 @media (min-width: 1900px) { .desk { --s: 0.65; width: min(1840px, 100% - 64px); } }
 
+@media (min-width: 1001px) and (max-width: 1190px) {
+  .two .climb { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .two .climb ul { grid-column: 2; grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
+  .two .climb ul li, .two .climb ul li:only-child { grid-template-columns: 40px 1fr; gap: 12px; align-items: center; }
+  .two .climb .slot { width: 40px; height: 40px; padding: 4px; }
+  .two .climb .slot .count { right: 3px; bottom: 2px; font-size: 13px; }
+  .two .holders { grid-column: 3; }
+}
+
 @media (max-width: 1000px) {
   .two, .board, .pair { grid-template-columns: minmax(0, 1fr); }
   .whens { justify-content: flex-start; }
@@ -1056,7 +1065,7 @@ dd { font-size: var(--title); line-height: 1.15; }
   .marks li { display: grid; grid-template-columns: 64px 1fr; gap: 14px; color: #b9b5c6; }
   .marks .got { color: var(--two); }
   .beam:has(.post) { margin-bottom: 68px; }
-  .climb { grid-template-columns: minmax(44px, auto) minmax(0, 1fr); }
+  .climb { grid-template-columns: auto minmax(0, 1fr); }
   .climb > li { row-gap: 12px; padding-inline: 14px; }
   .climb ul { grid-column: 2; grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
   .climb ul li, .climb ul li:only-child { grid-template-columns: 40px 1fr; gap: 12px; align-items: center; }
