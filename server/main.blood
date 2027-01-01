@@ -322,7 +322,13 @@ priv fn people(name: str) -> http.Response needs { Crowd } {
     http.Response.status(404)
 }
 
-priv fn file(req: http.Request, path: str) -> http.Response needs { std.sys.Fs } { web.http.serve_file_request(req, path, false) }
+priv const TYPES: [(str, str); 4] = [(".webp", "image/webp"), (".avif", "image/avif"), (".jpg", "image/jpeg"), (".txt", "text/plain; charset=utf-8")]
+
+priv fn file(req: http.Request, path: str) -> http.Response needs { std.sys.Fs } {
+    let answer = web.http.serve_file_request(req, path, false)
+    if answer.status == 200 { for (end, kind) in TYPES { if path.ends_with(end) { return answer.with_content_type(kind) } } }
+    answer
+}
 
 priv fn thing(req: http.Request, name: str) -> http.Response needs { Place, std.sys.Fs } {
     match name {
