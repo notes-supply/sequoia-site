@@ -32,10 +32,10 @@ pub fn icon_name(key: str) -> str {
 
 priv const SHAPE: str = "{display:inline-block;width:1.3em;height:1.3em;margin:0 0.08em;vertical-align:-0.28em;overflow:hidden;text-indent:200%;white-space:nowrap;background:center/contain no-repeat;image-rendering:auto}"
 
-pub fn icon_rules() -> str {
+pub fn icon_rules(stamp: str) -> str {
     let all = std.text.join([".i-${i.key}" for i in ICONS], ",")
     let out = ":is($all)$SHAPE"
-    for i in ICONS { out.push(".i-${i.key}{background-image:url(/things/${i.art})${if i.art.ends_with(".svg") || i.art.starts_with("raid_") { ";image-rendering:pixelated" } else { "" }}}") }
+    for i in ICONS { out.push(".i-${i.key}{background-image:url(/things/${i.art}?$stamp)${if i.art.ends_with(".svg") || i.art.starts_with("raid_") { ";image-rendering:pixelated" } else { "" }}}") }
     out
 }
 

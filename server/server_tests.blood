@@ -1,0 +1,10 @@
+namespace server
+
+test "a missing picture is never kept by a cache" {
+    assert settled(http.Response.status(404).with_header("Cache-Control", "public, max-age=86400")).header("Cache-Control") == .Some("no-store")
+    assert settled(http.Response.status(200).with_header("Cache-Control", "public, max-age=86400")).header("Cache-Control") == .Some("public, max-age=86400")
+}
+
+test "an icon gets a new address with every version" {
+    assert look.icon_rules("7").contains("url(/things/le.webp?7)")
+}

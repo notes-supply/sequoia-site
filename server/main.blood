@@ -94,12 +94,12 @@ pub layer Site: http.Exchange needs { Place, Door, Plans, http.SseHub, std.sys.C
 pub layer Desk: http.WorkerHandler needs { Place, Door, Guild, Plans, Crowd, Skies, http.SseHub, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
         let first = req.param(0) ?? ""
-        if picture_or_file(meta.route_id, req, first) is .Some(answer) { return .Reply(move answer) }
+        if picture_or_file(meta.route_id, req, first) is .Some(answer) { return .Reply(settled(move answer)) }
         let visit = pages.Visit {
             path: std.text.from_utf8_lossy(req.path()), viewer: Door.viewer(if meta.route_id == ACTIVE && req.bearer().is_some() { req.bearer() ?? "" } else { session(req) }),
             stamp: Place.stamp(), people: Crowd.key(), now: clock(),
         }
-        .Reply(answer(meta.route_id, req, first, visit))
+        .Reply(settled(answer(meta.route_id, req, first, visit)))
     }
 }
 
@@ -312,6 +312,8 @@ priv fn page(req: http.Request, move markup: Vec<u8>) -> http.Response {
 
 priv fn forever(move answer: http.Response) -> http.Response { answer.with_header("Cache-Control", "public, max-age=31536000, immutable") }
 
+pub fn settled(move answer: http.Response) -> http.Response { if answer.status >= 400 { answer.with_header("Cache-Control", "no-store") } else { answer } }
+
 priv fn picture(pic: art.Pic) -> http.Response { forever(http.Response.bytes(200, pic.png()).with_content_type("image/png")) }
 
 priv fn day(move answer: http.Response) -> http.Response { answer.with_header("Cache-Control", "public, max-age=86400") }
@@ -367,6 +369,8 @@ priv fn pack(files: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
 priv fn stamp_of(files: str) -> str needs { std.sys.Fs } {
     let sum = FIRST
     for name in PACKED { sum = hash(std.sys.Fs.read("$files/$name") ?? [], sum) }
+    for i in look.ICONS { sum = hash(std.sys.Fs.read("$files/things/${i.art}") ?? [], sum) }
+    sum = hash(std.sys.Fs.read("$files/preview.jpg") ?? [], sum)
     "$sum"
 }
 

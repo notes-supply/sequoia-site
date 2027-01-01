@@ -92,7 +92,7 @@ priv fn known(kept: std.sync.Mutex<Shelf>, slug: str) -> bool { kept.with { s =>
 
 priv fn newest(r: Record) -> u64 { if r.latest.is_empty() { 0 } else { r.latest[r.latest.len() - 1].0 } }
 
-pub layer Hall: Guild, Plans, Crowd, Keeper needs { Backend, http.SseHub, std.sys.Clock, std.tasks.Tasks } {
+pub layer Hall: Guild, Plans, Crowd, Keeper needs { Place, Backend, http.SseHub, std.sys.Clock, std.tasks.Tasks } {
     let kept: std.sync.Mutex<Shelf> = std.sync.Mutex.new(Shelf {})
     let back: std.sync.Mutex<Stock> = std.sync.Mutex.new(Stock {})
 
@@ -170,7 +170,7 @@ pub layer Hall: Guild, Plans, Crowd, Keeper needs { Backend, http.SseHub, std.sy
     }
 }
 
-priv fn refresh(kept: std.sync.Mutex<Shelf>, back: std.sync.Mutex<Stock>, whole: bool) -> bool needs { Backend, std.sys.Clock, std.tasks.Tasks } {
+priv fn refresh(kept: std.sync.Mutex<Shelf>, back: std.sync.Mutex<Stock>, whole: bool) -> bool needs { Place, Backend, std.sys.Clock, std.tasks.Tasks } {
     let now = clock()
     let .Some(plans) = read_plans() else { return false }
     let results = kept.with { s => s.results.clone() }
@@ -184,7 +184,7 @@ priv fn refresh(kept: std.sync.Mutex<Shelf>, back: std.sync.Mutex<Stock>, whole:
         let .Some(world) = stock.world(now) else { return false }
         meet(mut stock, world.people, whole)
         let names = everybody(world.people, plans, results)
-        let drawing: Option<Drawing> = if whole || names != stock.names { .Some(gather(names, stock.faces)) } else { .None }
+        let drawing: Option<Drawing> = if whole || names != stock.names { .Some(gather(names, stock.faces, Place.stamp())) } else { .None }
         stock.names = names
         kept.with { mut s =>
             s.world = move world

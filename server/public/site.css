@@ -771,6 +771,14 @@ dd { font-size: var(--title); line-height: 1.15; }
   .pairs, .pay, .tier, .gift { grid-template-columns: minmax(0, 1fr); }
   .gift .slot { justify-self: start; }
 }
+@media (max-width: 374px) {
+  .top > div { padding-inline: 12px; }
+  .top nav { gap: 9px; }
+}
+@media (max-width: 340px) {
+  .top nav { gap: 7px; }
+  .top a { font-size: 14px; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

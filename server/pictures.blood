@@ -8,10 +8,10 @@ pub shareable service Crowd {
 
 pub struct Drawing { pub key: str, pub sheet: Vec<u8>, pub places: str }
 
-pub fn gather(names: Vec<str>, faces: Map<str, art.Pic>) -> Drawing {
+pub fn gather(names: Vec<str>, faces: Map<str, art.Pic>, stamp: str) -> Drawing {
     let seen: std.Set<str> = std.Set.new()
     let pics: Vec<art.Pic> = [art.made_up("nobody")]
-    let rules = look.icon_rules()
+    let rules = look.icon_rules(stamp)
     for name in names {
         if seen.contains(name) || !plain(name) { continue }
         seen.insert(name.clone())
