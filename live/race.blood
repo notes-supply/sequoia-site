@@ -203,7 +203,7 @@ priv fn track<M: Storable>(r: Race, mut v: web.View<M>) {
         for back in 0..r.field.len() {
             let i = r.field.len() - 1 - back
             let g = r.field[i]
-            let kind = if g.home { "flag us" } else if i == r.rival { "flag them" } else { "flag" }
+            let kind = if g.home { "runner us" } else if i == r.rival { "runner them" } else { "runner" }
             v.div(key: g.prefix, class: kind) { v =>
                 v.attr("style", "transform:translateX(${g.rating[r.at].to_f32() * 100.0 / most.to_f32()}cqw)")
                 v.el("i", class: "pole") { _ => }
