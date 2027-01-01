@@ -1,5 +1,4 @@
 Workspace {
-    toolchain: "0.0.28"
     members: ["art", "look", "live", "boot", "desk", "pages", "server"]
     grants: [
         Grant { via: ["http", "tls"], source: .Blood, caps: [.Fs] }

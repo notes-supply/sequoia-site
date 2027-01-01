@@ -8,6 +8,6 @@ Package {
         Dep { name: "art" }
         Dep { name: "look" }
         Dep { name: "live" }
-        Dep { name: "web", source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "cef52fbe5b28745252310d5677163b10eb4e50b2", path: "pkg/web" } }
+        Dep { name: "web", source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "6584f92cfdea503d8c436a8d6c6c21040738aab4", path: "pkg/web" } }
     ]
 }
