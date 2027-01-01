@@ -7,13 +7,27 @@ priv const DOORS: [Door; 3] = [
     Door { name: "Discord", href: "https://discord.gg/seq", icon: "discord" },
 ]
 
+pub const HOME: str = "https://seqwawa.com"
+
+pub fn Visit.hidden(visit: Visit) -> bool {
+    for start in ["/manage", "/stats/player/", "/stats/find"] { if visit.path.starts_with(start) { return true } }
+    visit.path.ends_with("/raffle")
+}
+
+pub fn sitemap() -> str {
+    let out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">"
+    for path in ["/", "/guild", "/stats", "/services", "/services/bagshop", "/services/tower-calc", "/news", "/statistics/global/rankings", "/legal", "/licenses"] { out.push("<url><loc>$HOME$path</loc></url>") }
+    "$out</urlset>"
+}
+
 pub fn head(title: view str, line: view str, moving: bool, visit: Visit) -> web.Head {
     web.Head {
-        title, description: line, color_scheme: "dark", theme_color: "#0c0e17",
+        title, description: line, noindex: visit.hidden(), color_scheme: "dark",
+        social: web.Social { card: .LargeImage, site_name: "Sequoia", image: "$HOME/assets/preview.jpg", image_width: 1200, image_height: 630, image_alt: "Sequoia" }, theme_color: "#0c0e17",
         styles: ["/assets/site.css?${visit.stamp}", "/people/${visit.people}.css"],
         preload_fonts: ["/assets/minecraft.woff2", "/assets/minecraft-bold.woff2", "/assets/inter.woff2"],
         icons: web.Icons { png32: "/things/logo.png" },
-        more: if moving { [crowd(visit), web.Head.Tag.script("/assets/blood-boot-prod.min.js?${visit.stamp}", true)] } else { [crowd(visit)] },
+        more: if moving { [crowd(visit), web.Head.Tag.link("canonical", "$HOME${visit.path}"), web.Head.Tag.script("/assets/blood-boot-prod.min.js?${visit.stamp}", true)] } else { [crowd(visit), web.Head.Tag.link("canonical", "$HOME${visit.path}")] },
     }
 }
 
@@ -83,8 +97,9 @@ priv fn account(visit: Visit, mut v: web.View<()>) {
         v.attr("popovertarget", "account")
         look.face(me.who.name, mut v)
         v.cls_text("span", "name", me.who.name)
+        v.el("i", class: "chevron") { _ => }
     }
-    v.div(id: "account", class: "menu") { v =>
+    v.div(id: "account", class: "menu from-right") { v =>
         v.attr("popover", "")
         v.link("/stats/player/${me.who.name}") { v => v.text("Your page") }
         v.link("/achievements") { v => v.text("Achievements") }

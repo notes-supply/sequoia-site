@@ -4,7 +4,7 @@ namespace live
 pub struct Row { pub who: look.Person = look.Person {}, pub value: u32 = 0, pub before: u32 = 0, pub rose: bool = false, pub you: bool = false }
 
 @derive(Eq, Show, Default, web.Wire)
-pub struct Standings { pub rows: Vec<Row> = [], pub tiers: Vec<look.Tier> = [], pub icon: str = "", pub total: u32 = 0, pub unit: str = "raids" }
+pub struct Standings { pub rows: Vec<Row> = [], pub tiers: Vec<look.Tier> = [], pub icon: str = "raids", pub total: u32 = 0, pub unit: str = "raids", pub rate: u64 = 0, pub per: u32 = 1 }
 
 pub enum Word { Raid(str) }
 
@@ -89,7 +89,7 @@ priv fn row<M: Storable>(s: Standings, i: u64, place: u64, mut v: web.View<M>) {
         look.face(r.who.name, mut v)
         look.named(r.who, mut v)
         v.cls("span", "score") { v =>
-            if r.value != r.before { v.el("img", key: drop, class: "drop") { v => v.attr("src", "/things/${s.icon}"); v.attr("alt", "") } }
+            if r.value != r.before { v.span(key: drop, class: "drop") { v => look.icon(s.icon, mut v) } }
             number(r.value, r.before, mut v)
             if r.value != r.before { strike(r.value, mut v) }
         }
@@ -105,21 +105,31 @@ priv fn Standings.most(s: Standings) -> u32 {
 }
 
 priv fn about<M: Storable>(r: Row, s: Standings, mut v: web.View<M>) {
-    let le: u32 = 0
-    for tier in s.tiers { for reward in tier.rewards { if r.value >= tier.at && reward.item == "le" { le += reward.count } } }
+    let (le, leaf): (u64, u64) = (0, 0)
+    let things: Vec<str> = []
+    for tier in s.tiers { if r.value >= tier.at { for reward in tier.rewards { match reward.item {
+        "le" => le += reward.count.to_u64() * 4096,
+        "eb" => le += reward.count.to_u64() * 64,
+        "leaf" => leaf += reward.count.to_u64(),
+        _ => things.push(reward.said()),
+    } } } }
+    let paid = look.earned(r.value, s.rate, s.per)
     look.tip(r.who.name, { v =>
-        v.p(class: "main") { v => v.text(if s.unit == "raids" { "In ${look.share(r.value, s.total)} of all raids" } else { "${look.share(r.value, s.total)} of all ${s.unit}" }) }
-        if le > 0 { v.p { v => v.text("$le LE") } }
-        for tier in s.tiers {
-            for reward in tier.rewards {
-                if r.value < tier.at || reward.item == "le" { continue }
-                v.p { v => v.text(reward.said()) }
-            }
+        v.p(class: "main") { v => v.text("${look.share(r.value, s.total)} of all ${s.unit}") }
+        v.dl(class: "earned") { v =>
+            if paid > 0 { line(if s.unit == "raids" { "Raids" } else { "Wars" }, look.money(paid), false, mut v) }
+            if le > 0 { line("Rewards", look.money(le), false, mut v) }
+            if paid > 0 && le > 0 { line("Together", look.money(paid + le), true, mut v) }
+            if leaf > 0 { line("Leaf", "${look.grouped(leaf.to_u32())}:leaf:", false, mut v) }
         }
-        for tier in s.tiers {
-            if r.value >= tier.at { continue }
-            v.p { v => v.text("${look.grouped(tier.at - r.value)} to the next reward") }
-            break
-        }
+        for thing in things { v.p { v => look.rich(thing, mut v) } }
+        for tier in s.tiers { if r.value < tier.at { v.p(class: "soft") { v => v.text("${look.grouped(tier.at - r.value)} to the next reward") }; break } }
     }, mut v)
+}
+
+priv fn line<M: Storable>(name: str, what: str, sum: bool, mut v: web.View<M>) {
+    v.div(class: if sum { "sum" } else { "" }) { v =>
+        v.dt { v => v.text(name) }
+        v.dd { v => look.rich(what, mut v) }
+    }
 }

@@ -25,7 +25,7 @@ pub fn Event.as_if(e: Event, plan: look.Plan) -> Event {
     let of = if plan.goal() == 0 { e.tally.raids } else { plan.goal() * 11 / 20 }
     out.plan = plan.clone()
     out.tally = live.Tally { raids: of, goal: plan.goal(), unit: plan.unit(), icon: plan.icon(), tiers: plan.goals.clone() }
-    out.standings = live.Standings { tiers: plan.tiers.clone(), icon: plan.icon(), unit: plan.short_unit(), total: of, rows: [live.Row { value: scaled(r.value, best, top), before: scaled(r.value, best, top), ..r.clone() } for r in e.standings.rows] }
+    out.standings = live.Standings { tiers: plan.tiers.clone(), icon: plan.icon(), unit: plan.short_unit(), total: of, rate: plan.rate(), per: plan.per, rows: [live.Row { value: scaled(r.value, best, top), before: scaled(r.value, best, top), ..r.clone() } for r in e.standings.rows] }
     out.mine = scaled(e.mine, best, top)
     let days = std.num.min(e.nights.len().to_i64(), std.num.max(1, (plan.ends - plan.starts) / 86_400))
     out.nights = [Day { name: look.short_day(plan.starts / 86_400 + i), parts: [scaled(e.nights[i.to_u64()].parts[0], of, std.num.max(1, e.tally.raids))] } for i in 0..days]
@@ -36,25 +36,28 @@ pub fn Event.as_if(e: Event, plan: look.Plan) -> Event {
 priv fn scaled(n: u32, to: u32, from: u32) -> u32 { (n.to_u64() * to.to_u64() / from.to_u64()).to_u32() }
 
 pub fn event(e: Event, pools: Vec<Pool>, note: str, visit: Visit) -> Vec<u8> {
-    let name = "${e.plan.name}, Sequoia"
+    let name = "${look.plain(e.plan.name)}, Sequoia"
     let several = !e.plan.tiers.is_empty() || !e.nights.is_empty() || !e.teams.is_empty()
-    web.page_bytes(head(name, e.plan.about, e.plan.stage(visit.now) != .Over, visit)) { v =>
+    web.page_bytes(head(name, look.plain(e.plan.about), e.plan.stage(visit.now) != .Over, visit)) { v =>
         top(visit, mut v)
         v.main { v =>
             if !note.is_empty() { v.p(class: "example") { v => v.text(note) } }
             stage(e, visit, "tall", { _ => }, mut v)
             v.div(class: if several { "page two" } else { "page lone" }) { v =>
-                v.attr("style", "--one:${e.plan.sky().accent.css()};--two:${art.Colour.parse(e.plan.second).css()}")
+                v.attr("style", "--one:${e.plan.sky().accent.css()};--ink-one:${e.plan.sky().accent.ink().css()};--two:${art.Colour.parse(e.plan.second).ink().css()}")
                 if several { v.div(class: "stack") { v =>
                     if !e.plan.tiers.is_empty() { v.section { v => climb(e, visit, mut v) } }
                     if !e.teams.is_empty() { v.section { v => teams(e, mut v) } }
                     if !e.nights.is_empty() { v.section { v =>
-                        v.h2 { v => v.text(if e.plan.counts == "wars" { "War points each day" } else { "Raids each day" }) }
+                        v.h2 { v => look.rich(e.plan.word("days", if e.plan.counts == "wars" { "War points each day" } else { "Raids each day" }), mut v) }
                         chart(e.nights, e.plan.short_unit(), mut v)
                     } }
                 } }
                 v.section { v =>
-                    v.h2 { v => v.text("Standings") }
+                    v.div(class: "ends") { v =>
+                        v.h2 { v => look.rich(e.plan.word("standings", "Standings"), mut v) }
+                        if e.plan.rate() > 0 { v.p(class: "soft") { v => look.rich(e.plan.pay(), mut v) } }
+                    }
                     if e.standings.rows.is_empty() { v.p(class: "soft") { v => v.text("Nobody yet") } }
                     else if e.live(visit.now) { v.mount(live.standings_app().with(e.standings.clone()), src: visit.wasm(), build_id: visit.stamp, class: "standings") }
                     else { v.div(class: "standings") { v => live.standings(e.standings, mut v) } }
@@ -70,6 +73,7 @@ pub fn event(e: Event, pools: Vec<Pool>, note: str, visit: Visit) -> Vec<u8> {
 pub fn Visit.wasm(visit: Visit) -> str { "/assets/live.wasm?${visit.stamp}" }
 
 pub fn stage(e: Event, visit: Visit, class: str, after: (mut web.View<()>) -> (), mut v: web.View<()>) {
+    look.own_style(e.plan, mut v)
     look.scene(e.plan.sky(), art.Colour.parse(e.plan.second), visit.stamp, class, e.plan.slug, { v =>
         hero(e, visit, class != "open", mut v)
         after(mut v)
@@ -81,10 +85,10 @@ pub fn stage(e: Event, visit: Visit, class: str, after: (mut web.View<()>) -> ()
 }
 
 pub fn hero(e: Event, visit: Visit, told: bool, mut v: web.View<()>) {
-    v.h1(class: "lit-name") { v => v.attr("style", "view-transition-name:name-${e.plan.slug}"); v.text(e.plan.name) }
+    v.h1(class: "lit-name") { v => v.attr("style", "view-transition-name:name-${e.plan.slug}"); look.rich(e.plan.name, mut v) }
     let stage = e.plan.stage(visit.now)
     when(e.plan, stage is .Over, visit, mut v)
-    if told && !e.plan.about.is_empty() { v.p(class: "prose") { v => v.text(e.plan.about) } }
+    if told && !e.plan.about.is_empty() { v.p(class: "prose") { v => look.rich(e.plan.about, mut v) } }
     match stage {
         .Soon => {}
         .Live => v.mount(live.tally_app().with(e.tally.clone()), src: visit.wasm(), build_id: visit.stamp, class: "tally"),
@@ -98,15 +102,15 @@ priv fn when(p: look.Plan, over: bool, visit: Visit, mut v: web.View<()>) {
     v.mount(live.clock_app().with(clock), src: visit.wasm(), build_id: visit.stamp, class: "when")
 }
 
-priv fn card(e: Event, visit: Visit, mut v: web.View<()>) {
+pub fn card(e: Event, visit: Visit, mut v: web.View<()>) {
     let p = e.plan
     v.link("/events/${p.slug}", class: "card") { v =>
         look.scene(p.sky(), art.Colour.parse(p.second), visit.stamp, "small", p.slug, { v =>
-            v.h3(class: "lit-name") { v => v.attr("style", "view-transition-name:name-${p.slug}"); v.text(p.name) }
+            v.h3(class: "lit-name") { v => v.attr("style", "view-transition-name:name-${p.slug}"); look.rich(p.name, mut v) }
             v.p(class: "when") { v => v.text(if !p.published { "Draft" } else if p.stage(visit.now) is .Soon { "Starts in ${look.left(p.starts - visit.now)}" } else { look.span(p.starts, p.ends) }) }
             if e.standings.rows.get_view(0) is .Some(best) {
                 v.p(class: "result") { v => v.text(best.who.name) }
-                v.p(class: "result soft") { v => v.text("${look.grouped(e.tally.raids)} ${p.short_unit()} together") }
+                v.p(class: "result soft") { v => v.text("${look.grouped(e.tally.raids)} ${look.plain(p.unit())}") }
                 look.standing(best.who.name, mut v)
             }
         }, mut v)
@@ -114,7 +118,7 @@ priv fn card(e: Event, visit: Visit, mut v: web.View<()>) {
 }
 
 priv fn climb(e: Event, visit: Visit, mut v: web.View<()>) {
-    v.h2 { v => v.text("Rewards") }
+    v.h2 { v => look.rich(e.plan.word("rewards", "Rewards"), mut v) }
     v.ol(class: "climb") { v =>
         let from: u32 = 0
         for i in 0..e.plan.tiers.len() {
@@ -133,7 +137,7 @@ priv fn rung(e: Event, tier: look.Tier, from: u32, next: u32, visit: Visit, mut 
         v.cls_text("b", "at", look.grouped(tier.at))
         v.ul { v => for reward in tier.rewards { v.li { v =>
             look.slot(reward, mut v)
-            v.span { v => v.text(reward.what) }
+            v.span { v => look.rich(reward.what, mut v) }
         } } }
         holders(e.standings.rows, tier.at, next, mut v)
     }
@@ -155,7 +159,7 @@ priv fn holders(rows: Vec<live.Row>, at: u32, next: u32, mut v: web.View<()>) {
 }
 
 priv fn teams(e: Event, mut v: web.View<()>) {
-    v.h2 { v => v.text("Best teams") }
+    v.h2 { v => look.rich(e.plan.word("teams", "Best teams"), mut v) }
     v.ol(class: "teams") { v => for team in e.teams { v.li(tab: .Yes) { v =>
         v.attr("style", "--share:${team.raids.to_f32() * 100.0 / std.num.max(1, e.teams[0].raids).to_f32()}%")
         v.div(class: "four") { v => for name in team.names { look.standing(name, mut v) } }
@@ -175,17 +179,17 @@ priv fn extras(p: look.Plan, mut v: web.View<()>) {
     if p.rules.is_empty() && p.gifts.is_empty() && p.builds.is_empty() && p.note.is_empty() { return }
     v.div(class: "page extras") { v =>
         if !p.gifts.is_empty() || !p.note.is_empty() { v.section { v =>
-            v.h2 { v => v.text("Prizes from members") }
-            v.dl(class: "terms") { v => for g in p.gifts { v.div { v => v.dt { v => v.text(g.from) }; v.dd { v => v.text(g.what) } } } }
-            if !p.note.is_empty() { v.p(class: "soft") { v => v.text(p.note) } }
+            v.h2 { v => look.rich(p.word("prizes", "Prizes from members"), mut v) }
+            v.dl(class: "terms") { v => for g in p.gifts { v.div { v => v.dt { v => v.text(g.from) }; v.dd { v => look.rich(g.what, mut v) } } } }
+            if !p.note.is_empty() { v.p(class: "soft") { v => look.rich(p.note, mut v) } }
         } }
         if !p.builds.is_empty() { v.section { v =>
-            v.h2 { v => v.text("Suggested team") }
-            v.dl(class: "terms") { v => for b in p.builds { v.div { v => v.dt { v => v.text(b.role) }; v.dd { v => v.text(b.what) } } } }
+            v.h2 { v => look.rich(p.word("team", "Suggested team"), mut v) }
+            v.dl(class: "terms") { v => for b in p.builds { v.div { v => v.dt { v => v.text(b.role) }; v.dd { v => look.rich(b.what, mut v) } } } }
         } }
         if !p.rules.is_empty() { v.section { v =>
-            v.h2 { v => v.text("Rules") }
-            v.ul(class: "said") { v => for r in p.rules { v.li { v => v.text(r) } } }
+            v.h2 { v => look.rich(p.word("rules", "Rules"), mut v) }
+            v.ul(class: "said") { v => for r in p.rules { v.li { v => look.rich(r, mut v) } } }
         } }
     }
 }

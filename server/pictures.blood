@@ -11,7 +11,7 @@ pub struct Drawing { pub key: str, pub sheet: Vec<u8>, pub places: str }
 pub fn gather(names: Vec<str>, faces: Map<str, art.Pic>) -> Drawing {
     let seen: std.Set<str> = std.Set.new()
     let pics: Vec<art.Pic> = [art.made_up("nobody")]
-    let rules = ""
+    let rules = look.icon_rules()
     for name in names {
         if seen.contains(name) || !plain(name) { continue }
         seen.insert(name.clone())

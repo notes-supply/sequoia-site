@@ -91,3 +91,27 @@ test "every ticket can win and nobody wins twice" {
     assert left.len() == 1 && left[0].name == "Rowan" && left[0].tickets == 2
     assert plan.pool(raffle, 0, [(look.Person { name: "Hazel" }, 50)]).len() == 1
 }
+
+test "icons stand in text, and times and unknown words stay text" {
+    assert look.plain("This starts at 0.5:le: + base") == "This starts at 0.5 LE + base"
+    assert look.plain("2:31 - 24 :le:") == "2:31 - 24 LE"
+    assert look.plain("at 12:30:45") == "at 12:30:45"
+    assert look.plain(":tna::tna:") == "Nameless Anomaly Nameless Anomaly"
+}
+
+test "pay is counted in emeralds" {
+    let p = look.Plan { paid: "0,5", coin: "le" }
+    assert p.rate() == 2048 && p.pay() == "0,5:le: per raid"
+    assert look.money(look.earned(3, p.rate(), p.per)) == "1:le: 32:eb:"
+    let wars = look.Plan { paid: "2", counts: "wars", per: 100 }
+    assert look.money(look.earned(40_908, wars.rate(), wars.per)) == "818:le: 10:eb:" && wars.pay() == "2:le: per 100 war points"
+    assert look.Plan { paid: "much" }.rate() == 0 && look.money(70) == "1:eb: 6:em:"
+}
+
+test "own words and own icons" {
+    let p = look.Plan { counts: "nol", words: [look.Word { key: "goal", text: "NoLs" }] }
+    assert p.unit() == "NoLs" && p.word("rules", "Rules") == "Rules" && look.Plan { counts: "nol" }.unit() == "Nexus of Light raids"
+    assert look.Own { key: "wings", data: "data:image/png;base64,iVBORw0KGgo=" }.is_sound()
+    assert !look.Own { key: "wings", data: "data:image/png;base64,x);}body{display:none" }.is_sound()
+    assert !look.Own { key: "a b", data: "data:image/png;base64,iVBORw0KGgo=" }.is_sound() && !look.Own { key: "a", data: "https://elsewhere.example/a.png" }.is_sound()
+}

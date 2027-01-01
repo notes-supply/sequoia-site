@@ -28,14 +28,14 @@ pub fn find(all: Vec<Title>, key: str) -> Title {
     Title {}
 }
 
-pub struct Step { pub key: str, pub name: str, pub stars: u32 }
+pub struct Step { pub key: str, pub name: str, pub stars: u32, pub colour: str = "" }
 pub const GUILD_RANKS: [Step; 6] = [
     Step { key: "owner", name: "Owner", stars: 5 }, Step { key: "chief", name: "Chief", stars: 4 }, Step { key: "strategist", name: "Strategist", stars: 3 },
     Step { key: "captain", name: "Captain", stars: 2 }, Step { key: "recruiter", name: "Recruiter", stars: 1 }, Step { key: "recruit", name: "Recruit", stars: 0 },
 ]
 pub const SUPPORT: [Step; 5] = [
-    Step { key: "champion", name: "Champion", stars: 0 }, Step { key: "heroplus", name: "HERO+", stars: 0 }, Step { key: "hero", name: "HERO", stars: 0 },
-    Step { key: "vipplus", name: "VIP+", stars: 0 }, Step { key: "vip", name: "VIP", stars: 0 },
+    Step { key: "champion", name: "Champion", stars: 0, colour: "#ffff55" }, Step { key: "heroplus", name: "HERO+", stars: 0, colour: "#bc3c7c" }, Step { key: "hero", name: "HERO", stars: 0, colour: "#aa00aa" },
+    Step { key: "vipplus", name: "VIP+", stars: 0, colour: "#55ffff" }, Step { key: "vip", name: "VIP", stars: 0, colour: "#00aa00" },
 ]
 
 pub fn step(all: [Step], key: str) -> str {

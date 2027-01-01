@@ -44,7 +44,7 @@ priv fn event_of(s: World, r: Record, plan: look.Plan, you: str) -> pages.Event 
     let e = pages.Event {
         plan: plan.clone(), mine: 0, nights: [pages.Day { name: named(day), parts: [n] } for (day, n) in r.nights], teams: [pages.Team { names: names.clone(), raids: n } for (names, n) in r.teams],
         tally: live.Tally { goal: plan.goal(), raids: r.total, unit: plan.unit(), icon: plan.icon(), feed: "/events/${plan.slug}/live", tiers: plan.goals.clone() },
-        standings: live.Standings { tiers: plan.tiers.clone(), total: r.total, icon: plan.icon(), unit: plan.short_unit() },
+        standings: live.Standings { tiers: plan.tiers.clone(), total: r.total, icon: plan.icon(), unit: plan.short_unit(), rate: plan.rate(), per: plan.per },
     }
     for (_, name, value) in r.standings {
         if name == you { e.mine = value }

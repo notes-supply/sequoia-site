@@ -120,6 +120,26 @@ pub fn Pic.outline(mut p: Pic, c: Colour) {
     }
 }
 
+pub fn Pic.smaller(p: Pic, wide: i32, high: i32) -> Pic {
+    let out = Pic.new(std.num.max(1, wide), std.num.max(1, high))
+    for y in 0..out.h { for x in 0..out.w {
+        let (left, right, top, bottom) = (x * p.w / out.w, (x + 1) * p.w / out.w, y * p.h / out.h, (y + 1) * p.h / out.h)
+        let sum: [u32; 4] = [0, 0, 0, 0]
+        let seen: u32 = 0
+        for j in top..std.num.max(bottom, top + 1) { for i in left..std.num.max(right, left + 1) {
+            let at = ((j * p.w + i) * 4).to_u64()
+            let solid = p.px[at + 3].to_u32()
+            for k in 0u64..3 { sum[k] += p.px[at + k].to_u32() * solid }
+            sum[3] += solid
+            seen += 1
+        } }
+        let to = ((y * out.w + x) * 4).to_u64()
+        for k in 0u64..3 { out.px[to + k] = (sum[k] / std.num.max(1, sum[3])).to_u8() }
+        out.px[to + 3] = (sum[3] / seen).to_u8()
+    } }
+    out
+}
+
 pub fn Pic.png(p: Pic) -> Vec<u8> {
     image.png_encode(image.Image { w: p.w.to_u32(), h: p.h.to_u32(), pixels: p.px.clone() }) ?? []
 }

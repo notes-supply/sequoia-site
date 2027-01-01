@@ -35,7 +35,7 @@ priv struct Awards { awards: Vec<Award> }
 
 priv const WEEK: i64 = 7 * 86_400
 
-priv fn said(rewards: Vec<look.Reward>) -> str { std.text.join([if r.count > 1 { "${look.grouped(r.count)} ${r.what}" } else { r.what.clone() } for r in rewards], " + ") }
+priv fn said(rewards: Vec<look.Reward>) -> str { std.text.join([if r.count > 1 { "${look.grouped(r.count)} ${look.plain(r.what)}" } else { look.plain(r.what) } for r in rewards], " + ") }
 
 priv fn leaf_of(tier: look.Tier) -> u32 {
     let sum: u32 = 0
@@ -61,11 +61,11 @@ pub fn active_events(move viewer: Option<pages.Viewer>, home: str, now: i64) -> 
         let raid: Option<str> = .None
         for one in look.RAIDS { if one.key == plan.counts { raid = .Some(if one.key == "nol" { "Orphion's Nexus of Light" } else { one.name.clone() }) } }
         out.push(Active {
-            slug: plan.slug.clone(), name: plan.name.clone(), tagline: plan.line.clone(), url: "$home/events/${plan.slug}", status: if live_now { "live" } else { "upcoming" },
+            slug: plan.slug.clone(), name: plan.name.clone(), tagline: look.plain(plan.line), url: "$home/events/${plan.slug}", status: if live_now { "live" } else { "upcoming" },
             starts: std.time.format_rfc3339(look.stamp(plan.starts)), ends: std.time.format_rfc3339(look.stamp(plan.ends)),
             theme: Theme { sky: [plan.top.clone(), plan.low.clone()], accent: "#${art.Colour.parse(plan.accent).ink().hex()}", second: "#${art.Colour.parse(plan.second).ink().hex()}", star: plan.star.clone() },
             icon: if raid.is_none() { .None } else { .Some("https://api.seqwawa.com/assets/raid-icons/raid_icon_${if plan.counts == "twp" { "wtp" } else { plan.counts }}_transparent.png") }, raid,
-            goal: if plan.goals.is_empty() { .None } else { .Some(Goal { label: look.capital(plan.unit()), current: r.total, target: plan.goal(), milestones: [Mark { at: t.at, unlock: said(t.rewards), label: .None } for t in plan.goals] }) },
+            goal: if plan.goals.is_empty() { .None } else { .Some(Goal { label: look.plain(look.capital(plan.unit())), current: r.total, target: plan.goal(), milestones: [Mark { at: t.at, unlock: said(t.rewards), label: .None } for t in plan.goals] }) },
             unit: plan.short_unit(), you, top: [Top { username: name.clone(), uuid: id.clone(), count: n } for (id, name, n) in board.slice(0, std.num.min(10, board.len()))],
         })
     }

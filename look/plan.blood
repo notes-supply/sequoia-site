@@ -6,21 +6,6 @@ pub const RAIDS: [Raid; 5] = [
     Raid { name: "The Canyon Colossus", key: "tcc" }, Raid { name: "Nest of the Grootslangs", key: "notg" },
 ]
 
-pub struct Item { pub key: str, pub name: str, pub art: str }
-pub const ITEMS: [Item; 18] = [
-    Item { key: "other", name: "Something else", art: "scroll.svg" }, Item { key: "le", name: "LE", art: "le.svg" }, Item { key: "leaf", name: "Leaf", art: "leaf.svg" },
-    Item { key: "payout", name: "Extra payout", art: "le.svg" }, Item { key: "nol_bronze", name: "Bronze NoL badge", art: "nol_bronze.png" },
-    Item { key: "nol_silver", name: "Silver NoL badge", art: "nol_silver.png" }, Item { key: "nol_gold", name: "Gold NoL badge", art: "nol_gold.png" },
-    Item { key: "tcc", name: "TCC badge", art: "tcc.png" }, Item { key: "wtp_bronze", name: "Bronze WTP badge", art: "wtp_bronze.png" },
-    Item { key: "wtp_silver", name: "Silver WTP badge", art: "wtp_silver.png" }, Item { key: "wtp_gold", name: "Gold WTP badge", art: "wtp_gold.png" },
-    Item { key: "role", name: "Discord role", art: "rank.svg" }, Item { key: "colour", name: "Custom role colour", art: "spark.svg" }, Item { key: "ticket", name: "Raffle ticket", art: "key.svg" },
-    Item { key: "crate", name: "Crates", art: "crate.svg" }, Item { key: "credit", name: "Store credit", art: "credit.svg" }, Item { key: "pet", name: "Pet", art: "pet.svg" }, Item { key: "party", name: "Party item", art: "cracker.svg" },
-]
-pub fn item(key: str) -> Item {
-    for i in ITEMS { if i.key == key { return Item { key: i.key.clone(), name: i.name.clone(), art: i.art.clone() } } }
-    item("other")
-}
-
 @derive(Eq, Show, Default, web.Wire, std.Json)
 pub struct Gift { pub from: str = "", pub what: str = "" }
 
@@ -43,6 +28,14 @@ pub struct Raffle {
     pub ranks: Vec<str> = []
     pub won: Vec<Won> = []
 }
+
+@derive(Eq, Show, Default, web.Wire, std.Json)
+pub struct Word { pub key: str = "", pub text: str = "" }
+
+pub const WORDS: [(str, str); 9] = [
+    ("goal", "What is counted"), ("standings", "Standings"), ("rewards", "Rewards"), ("teams", "Best teams"), ("days", "Raids each day"),
+    ("raffles", "Raffles"), ("prizes", "Prizes from members"), ("team", "Suggested team"), ("rules", "Rules"),
+]
 
 @derive(Eq, Show, Default, web.Wire, std.Json)
 pub struct Plan {
@@ -73,6 +66,12 @@ pub struct Plan {
     pub raffles: Vec<Raffle> = []
     pub once: bool = true
     pub quiet: bool = false
+    pub face: str = ""
+    pub paid: str = ""
+    pub coin: str = "le"
+    pub per: u32 = 1
+    pub words: Vec<Word> = []
+    pub icons: Vec<Own> = []
 }
 
 pub const SHOW: i64 = 12
@@ -121,18 +120,33 @@ pub fn Plan.sky(p: Plan) -> art.Sky {
     }
 }
 
+pub fn Plan.word(p: Plan, key: str, usual: str) -> str {
+    for w in p.words { if w.key == key && !w.text.trim().is_empty() { return w.text.clone() } }
+    usual.clone()
+}
+
 pub fn Plan.unit(p: Plan) -> str {
-    if p.counts == "wars" { return "war points" }
-    for raid in RAIDS { if raid.key == p.counts { return "${raid.name.replace("The ", "")} raids" } }
-    "raids"
+    let usual = if p.counts == "wars" { "war points" } else { "raids" }
+    for raid in RAIDS { if raid.key == p.counts { usual = "${raid.name.replace("The ", "")} raids" } }
+    p.word("goal", usual)
 }
 
 pub fn Plan.short_unit(p: Plan) -> str { if p.counts == "wars" { "war points" } else { "raids" } }
 
-pub fn Plan.icon(p: Plan) -> str {
-    for raid in RAIDS { if raid.key == p.counts { return "raid_${raid.key}.png" } }
-    if p.counts == "wars" { "tower.svg" } else { "raid_nol.png" }
+pub fn Plan.icon(p: Plan) -> str { if !p.face.is_empty() { p.face.clone() } else if p.counts == "wars" { "tower" } else { p.counts.clone() } }
+
+pub fn Plan.rate(p: Plan) -> u64 {
+    let n = std.num.parse_f64(p.paid.trim().replace(",", ".")) ?? 0.0
+    if !(n > 0.0 && n < 100_000.0) { return 0 }
+    (n * (match p.coin { "le" => 4096.0, "eb" => 64.0, _ => 1.0 }) + 0.5).to_u64()
 }
+
+pub fn Plan.pay(p: Plan) -> str {
+    if p.rate() == 0 { return "" }
+    "${p.paid.trim()}:${p.coin}: ${if p.per == 1 { if p.counts == "wars" { "per war point" } else { "per raid" } } else { "per ${grouped(p.per)} ${p.short_unit()}" }}"
+}
+
+pub fn earned(value: u32, rate: u64, per: u32) -> u64 { value.to_u64() * rate / std.num.max(1, per).to_u64() }
 
 pub fn Plan.goal(p: Plan) -> u32 { if p.goals.is_empty() { 0 } else { p.goals[p.goals.len() - 1].at } }
 
@@ -140,7 +154,7 @@ pub fn Plan.faults(p: Plan) -> Vec<str> {
     let out: Vec<str> = []
     if p.name.trim().is_empty() { out.push("Give the event a name.") }
     if p.name.len() > 60 { out.push("The name is too long.") }
-    if p.about.len() > 1200 { out.push("The text is too long.") }
+    if p.about.len() > 2400 { out.push("The text is too long.") }
     if p.starts == 0 || p.ends == 0 { out.push("Choose when it starts and ends.") } else if p.ends <= p.starts { out.push("It has to end after it starts.") }
     for (tiers, whose) in [(p.goals.clone(), "guild"), (p.tiers.clone(), "member")] {
         let last: u32 = 0
@@ -157,6 +171,9 @@ pub fn Plan.faults(p: Plan) -> Vec<str> {
             if empty { out.push("The $whose reward at ${grouped(tier.at)} needs a name."); break }
         }
     }
+    if !p.paid.trim().is_empty() && p.rate() == 0 { out.push("What is paid needs a number.") }
+    if p.per == 0 { out.push("What is paid needs a number of raids.") }
+    for o in p.icons { if !o.is_sound() { out.push("The icon ${o.key} can't be used."); break } }
     for r in p.raffles {
         if r.prize.trim().is_empty() { out.push("Every raffle needs a prize."); break }
         if r.places == 0 || r.places > 50 { out.push("${r.prize} needs 1 to 50 winners."); break }

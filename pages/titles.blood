@@ -9,7 +9,7 @@ pub fn titles(p: Profile, catalog: look.Catalog, mut v: web.View<()>) {
             line("Sequoia rank", "/guild#ranks", { v => rungs(catalog.ranks, t.rank, mut v) }, mut v)
         }
         if !t.guild.is_empty() {
-            line("Rank in the game", "/guild#in-the-game", { v =>
+            line("In-game rank", "/guild#in-the-game", { v =>
                 v.text(look.step(look.GUILD_RANKS[..], t.guild))
                 stars(t.guild, mut v)
             }, mut v)
@@ -18,7 +18,7 @@ pub fn titles(p: Profile, catalog: look.Catalog, mut v: web.View<()>) {
         if !t.branches.is_empty() {
             line("Branches", "/guild#branches", { v => v.div(class: "chips") { v => for b in t.branches { chip(look.find(catalog.branches, b.key), if b.trainee { "In training" } else { "" }, mut v) } } }, mut v)
         }
-        if !t.support.is_empty() { line("Wynncraft rank", "", { v => v.text(look.step(look.SUPPORT[..], t.support)) }, mut v) }
+        if !t.support.is_empty() { line("Wynncraft rank", "", { v => for s in look.SUPPORT { if s.key == t.support { v.span { v => v.attr("style", "color:${art.Colour.parse(s.colour).ink().css()}"); v.text(s.name) } } } }, mut v) }
         if !t.staff.is_empty() { line("Wynncraft staff", "", { v => v.text(t.staff) }, mut v) }
         if !t.extras.is_empty() { line("Also", "", { v => v.div(class: "chips") { v => for key in t.extras { chip(look.find(catalog.extras, key), "", mut v) } } }, mut v) }
     }
@@ -80,22 +80,22 @@ pub fn shelves(t: look.Titles, all: Vec<Holder>, mut v: web.View<()>) {
 priv fn held_by(all: Vec<Holder>, series: str, tier: str) -> str {
     let n: u32 = 0
     for h in all { if h.titles.holds(series, tier) { n += 1 } }
-    if n == 1 { "1 member has it" } else { "$n members have it" }
+    if n == 1 { "1 member" } else { "$n members" }
 }
 
 pub fn guild(all: Vec<Holder>, catalog: look.Catalog, online: u64, visit: Visit) -> Vec<u8> {
-    web.page_bytes(head("Guild, Sequoia", "Ranks, branches and badges in Sequoia.", false, visit)) { v =>
+    web.page_bytes(head("Guild, Sequoia", "Members, ranks, branches and badges of Sequoia, a Wynncraft guild.", false, visit)) { v =>
         top(visit, mut v)
         v.main { v =>
             brow("The guild", "${all.len()} members, $online online", GROVE, visit, mut v)
             v.div(class: "page paper roll") { v =>
-                contents(["Ranks", "In the game", "Branches", "Leadership", "Honours"], ["ranks", "in-the-game", "branches", "leadership", "honours"], mut v)
+                contents(["Ranks", "In-game ranks", "Branches", "Leadership", "Honours"], ["ranks", "in-the-game", "branches", "leadership", "honours"], mut v)
                 v.el("article") { v =>
                     group("ranks", "Ranks", { v => for r in catalog.ranks {
                         let them = [h.who.clone() for h in all if h.titles.rank == r.key]
                         if !them.is_empty() { row(r, them, mut v) }
                     } }, mut v)
-                    group("in-the-game", "In the game", { v => for s in look.GUILD_RANKS {
+                    group("in-the-game", "In-game ranks", { v => for s in look.GUILD_RANKS {
                         row(look.Title { name: "${s.name} ${"★".repeat(s.stars.to_u64())}" }, [h.who.clone() for h in all if h.titles.guild == s.key], mut v)
                     } }, mut v)
                     group("branches", "Branches", { v => for b in catalog.branches {

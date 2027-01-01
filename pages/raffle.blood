@@ -27,7 +27,7 @@ pub fn raffles(e: Event, pools: Vec<Pool>, visit: Visit, mut v: web.View<()>) {
     if pools.is_empty() { return }
     v.section(id: "raffles", class: "page draws") { v =>
         v.div(class: "ends") { v =>
-            v.h2 { v => v.text("Raffles") }
+            v.h2 { v => look.rich(e.plan.word("raffles", "Raffles"), mut v) }
             if !e.plan.quiet || visit.may("events") { v.link("/events/${e.plan.slug}/raffle", class: "key quiet") { v => v.text("Watch the draw") } }
         }
         v.ul { v => for pool in pools {
@@ -36,7 +36,7 @@ pub fn raffles(e: Event, pools: Vec<Pool>, visit: Visit, mut v: web.View<()>) {
             v.li { v =>
                 look.slot(look.Reward { item: r.item.clone(), what: "", count: 1 }, mut v)
                 v.div { v =>
-                    v.h3 { v => v.text(r.prize) }
+                    v.h3 { v => look.rich(r.prize, mut v) }
                     v.p(class: "soft") { v => v.text("${if r.places == 1 { "1 winner" } else { "${r.places} winners" }}. ${entry(r, e.plan.short_unit())}") }
                     mine(pool, visit.name(), mut v)
                     if !won.is_empty() { v.div(class: "crowd") { v => for w in won { v.link("/stats/player/${w.name}", class: "won") { v =>
@@ -65,13 +65,13 @@ pub fn stage_page(e: Event, pools: Vec<Pool>, at: u64, running: Option<look.Won>
         winner: match running { .Some(w) => w.name.clone(), .None => "" }, tickets: match running { .Some(w) => w.tickets, .None => 0 },
         seed: match running { .Some(w) => (w.at % 100_000).to_u32() + w.place, .None => 1 }, late: match running { .Some(w) => ((visit.now - w.at) * 1000).to_u32(), .None => 0 },
     }
-    let title = "${r.prize}, ${e.plan.name}"
+    let title = "${look.plain(r.prize)}, ${look.plain(e.plan.name)}"
     web.page_bytes(head(title, "", true, visit)) { v =>
         top(visit, mut v)
         v.main { v =>
             look.scene(e.plan.sky(), art.Colour.parse(e.plan.second), visit.stamp, "tall stage", "", { v =>
                 v.p(class: "when") { v => v.link("/events/${e.plan.slug}") { v => v.text(e.plan.name) } }
-                v.h1(class: "lit-name") { v => v.text(r.prize) }
+                v.h1(class: "lit-name") { v => look.rich(r.prize, mut v) }
                 v.p(class: "when") { v => v.text(match running { .Some(w) => "Winner ${w.place + 1} of ${r.places}", .None => "${look.grouped(all_of(pool.tickets))} tickets, ${pool.tickets.len()} members" }) }
                 v.mount(live.draw_app().with(draw.clone()), src: visit.wasm(), build_id: visit.stamp, class: "draw")
             }, mut v)
@@ -95,7 +95,7 @@ priv fn lot(e: Event, pool: Pool, here: bool, visit: Visit, mut v: web.View<()>)
     v.section(class: if here { "lot here" } else { "lot" }) { v =>
         v.link("/events/${e.plan.slug}/raffle?raffle=${r.key}") { v =>
             look.slot(look.Reward { item: r.item.clone(), what: "", count: 1 }, mut v)
-            v.h3 { v => v.text(r.prize) }
+            v.h3 { v => look.rich(r.prize, mut v) }
         }
         v.ol { v => for place in 0..r.places { v.li { v =>
             let who: Option<str> = .None

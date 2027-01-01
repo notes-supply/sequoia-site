@@ -10,19 +10,24 @@ pub struct Desk {
     pub swaps: u32 = 0
     pub real: Vec<str> = []
     pub awake: bool = false
+    pub aim: Option<Aim> = .None
+    pub trouble: str = ""
 }
 
-@derive(Copy)
-pub enum Slot { Name, Line, About, Rules, Note, Counts, Starts, Ends, Top, Low, Accent, Second, Star, Sign, Guest }
+@derive(Copy, Eq, Show, web.Wire)
+pub enum Slot { Name, Line, About, Rules, Note, Counts, Starts, Ends, Top, Low, Accent, Second, Star, Sign, Guest, Paid, Coin, Per }
 
-@derive(Copy)
+@derive(Copy, Eq, Show, web.Wire)
+pub enum Aim { Face, Gift(Spot), What(Spot), Raffle(u64), Prize(u64), Given(u64), Built(u64), Text(Slot), Word(u64) }
+
+@derive(Copy, Eq, Show, web.Wire)
 pub struct Spot { pub mine: bool, pub tier: u64, pub gift: u64 }
 
 @derive(Copy)
 pub enum Row { Gift, Build, Raffle }
 
 @derive(Copy)
-pub enum Cell { First, Second, Prize, Item, Places, Per, Least }
+pub enum Cell { First, Second, Prize, Places, Per, Least }
 
 @derive(Copy)
 pub enum Flag { Public, Once, Quiet }
@@ -42,9 +47,14 @@ pub enum Edit {
     At(Spot, str)
     Give(Spot)
     Take(Spot)
-    Item(Spot, str)
     What(Spot, str)
     Count(Spot, str)
+    Word(u64, str)
+    Open(Aim)
+    Choose(str)
+    Picked
+    Read(Result<Vec<web.FileData>, web.FileError>)
+    Forget(u64)
 }
 
 priv struct Palette { name: str, tones: [str; 5] }
@@ -71,6 +81,7 @@ priv fn Desk.ask(s: Desk, mut c: web.Cmds<Edit>) {
 priv fn wait(s: Desk, mut sub: web.Subs<Edit>) {
     if s.wet { sub.after("paint", std.time.millis(260), .Paint) }
     sub.intl("real") { move r => .Real(move r) }
+    sub.files("own") { move r => .Read(move r) }
 }
 
 priv fn number_in(text: str) -> u32 { std.num.parse_u32(text.replace(",", "").replace(".", "").replace(" ", "")) ?? 0 }
@@ -95,7 +106,6 @@ priv fn edit(mut s: Desk, move e: Edit, mut c: web.Cmds<Edit>) {
             .Gift => if cell is .First { s.plan.gifts[at].from = text } else { s.plan.gifts[at].what = text }
             .Build => if cell is .First { s.plan.builds[at].role = text } else { s.plan.builds[at].what = text }
             .Raffle => match cell {
-                .Item => s.plan.raffles[at].item = text
                 .Places => s.plan.raffles[at].places = number_in(text)
                 .Per => s.plan.raffles[at].per = number_in(text)
                 .Least => s.plan.raffles[at].least = number_in(text)
@@ -132,6 +142,9 @@ priv fn edit(mut s: Desk, move e: Edit, mut c: web.Cmds<Edit>) {
                 .Star => s.plan.star = text
                 .Sign => s.plan.sign = text
                 .Guest => s.plan.guest = text
+                .Paid => s.plan.paid = text
+                .Coin => s.plan.coin = text
+                .Per => s.plan.per = number_in(text)
             }
         }
         .More(mine) => {
@@ -152,10 +165,18 @@ priv fn edit(mut s: Desk, move e: Edit, mut c: web.Cmds<Edit>) {
             s.swaps += 1
             s.change(at) { mut t => t.rewards = [t.rewards[i].clone() for i in 0..t.rewards.len() if i != at.gift] }
         }
-        .Item(at, key) => s.change(at) { mut t =>
-            if t.rewards[at.gift].what.is_empty() || t.rewards[at.gift].what == look.item(t.rewards[at.gift].item).name { t.rewards[at.gift].what = look.item(key).name }
-            t.rewards[at.gift].item = key.clone()
+        .Word(i, text) => s.say(look.WORDS[i].0, text)
+        .Open(aim) => { s.aim = .Some(aim); s.trouble = ""; c.show_popover(web.Id.root().child("icons")) }
+        .Picked => c.read_files("own", .Select("input[type=file]"), web.ReadFilesOptions { max_bytes: 4_000_000, max_files: 1 })
+        .Read(files) => match files {
+            .Ok(all) => if !all.is_empty() { match shrunk(all[0]) {
+                .Some(own) => { let key = own.key.clone(); s.plan.icons = [o.clone() for o in s.plan.icons if o.key != key]; s.plan.icons.push(own); s.choose(key); c.hide_popover(web.Id.root().child("icons")) }
+                .None => s.trouble = "That picture can't be read"
+            } }
+            .Err(_) => s.trouble = "That file is too large"
         }
+        .Choose(key) => { s.choose(key); c.hide_popover(web.Id.root().child("icons")) }
+        .Forget(i) => { s.swaps += 1; s.plan.icons = [s.plan.icons[j].clone() for j in 0..s.plan.icons.len() if j != i] }
         .What(at, text) => s.change(at) { mut t => t.rewards[at.gift].what = text.clone() }
         .Count(at, text) => s.change(at) { mut t => t.rewards[at.gift].count = number_in(text) }
     }
@@ -170,6 +191,52 @@ priv fn Desk.change(mut s: Desk, at: Spot, f: (mut look.Tier) -> ()) {
     s.put(at.mine, tiers)
 }
 
+priv fn Desk.say(mut s: Desk, key: str, text: str) {
+    s.plan.words = [w.clone() for w in s.plan.words if w.key != key]
+    if !text.trim().is_empty() { s.plan.words.push(look.Word { key: key.clone(), text: text.clone() }) }
+}
+
+priv fn Desk.choose(mut s: Desk, key: str) {
+    let .Some(aim) = s.aim else { return }
+    s.swaps += 1
+    match aim {
+        .Face => s.plan.face = key.clone()
+        .Gift(at) => s.change(at) { mut t =>
+            if t.rewards[at.gift].what.is_empty() || t.rewards[at.gift].what == look.icon_name(t.rewards[at.gift].item) { t.rewards[at.gift].what = look.icon_name(key) }
+            t.rewards[at.gift].item = key.clone()
+        }
+        .What(at) => s.change(at) { mut t => t.rewards[at.gift].what.push(":$key:") }
+        .Raffle(i) => s.plan.raffles[i].item = key.clone()
+        .Prize(i) => s.plan.raffles[i].prize.push(":$key:")
+        .Given(i) => s.plan.gifts[i].what.push(":$key:")
+        .Built(i) => s.plan.builds[i].what.push(":$key:")
+        .Word(i) => { let word = look.WORDS[i].0.clone(); let now = s.plan.word(word, if word == "goal" { s.plan.unit() } else { look.WORDS[i].1.clone() }); s.say(word, "$now:$key:") }
+        .Text(slot) => match slot {
+            .Name => s.plan.name.push(":$key:")
+            .Line => s.plan.line.push(":$key:")
+            .About => s.plan.about.push(":$key:")
+            .Note => s.plan.note.push(":$key:")
+            .Rules => if s.plan.rules.is_empty() { s.plan.rules.push(":$key:") } else { s.plan.rules[s.plan.rules.len() - 1].push(":$key:") }
+            _ => {}
+        }
+    }
+}
+
+priv const LARGEST: i32 = 64
+
+priv fn shrunk(f: web.FileData) -> Option<look.Own> {
+    let read = (try image.decode(f.bytes, image.Caps.default())).ok()?
+    let from = art.Pic { w: read.w.to_i32(), h: read.h.to_i32(), px: read.pixels.clone() }
+    let most = std.num.max(from.w, from.h)
+    let small = if most <= LARGEST { from } else { from.smaller(from.w * LARGEST / most, from.h * LARGEST / most) }
+    let key = ""
+    for c in std.bytes.of_str(f.name.lower().split(".")[0]) { if key.len() == 24 { break } else if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') { key.push_byte(c) } else if !key.is_empty() && !key.ends_with("_") { key.push("_") } }
+    if key.ends_with("_") { key = key[0..key.len() - 1].clone() }
+    if !look.is_key(key) { key = "own" }
+    if look.icon_name(key) != key.replace("_", " ") { key = "${key}_own" }
+    .Some(look.Own { key, data: "data:image/png;base64,${std.enc.base64_str(small.png(), .Standard)}" })
+}
+
 priv fn sample(p: look.Plan) -> live.Count {
     let goal = p.goal()
     let raids: u32 = if goal > 0 { goal / 2 } else { 1200 }
@@ -178,10 +245,11 @@ priv fn sample(p: look.Plan) -> live.Count {
 
 priv fn draw_editor(s: Desk, mut v: web.View<Edit>) {
     let p = s.plan
+    look.own_style(p, mut v)
     look.scene(s.shown.sky(), art.Colour.parse(s.shown.second), s.stamp, "tall", "", { v =>
-        v.h1(class: "lit-name") { v => v.text(if p.name.is_empty() { "Your event" } else { p.name.clone() }) }
+        v.h1(class: "lit-name") { v => look.rich(if p.name.is_empty() { "Your event" } else { p.name.clone() }, mut v) }
         v.p(class: "when") { v => v.text(if p.ends > p.starts { look.span(p.starts, p.ends) } else { "No dates yet" }) }
-        if !p.about.is_empty() { v.p(class: "prose") { v => v.text(p.about) } }
+        if !p.about.is_empty() { v.p(class: "prose") { v => look.rich(p.about, mut v) } }
         v.div(class: "tally") { v => live.tally(sample(p), mut v) }
         v.div(class: "leaders") { v => live.leaders(live.Standings { rows: s.rows.clone() }, mut v) }
     }, mut v)
@@ -196,6 +264,7 @@ priv fn draw_editor(s: Desk, mut v: web.View<Edit>) {
         raffles(s, mut v)
         pairs(s, .Gift, Words { title: "Prizes from members", left: "Who gives it", right: "What", add: "Add a prize" }, mut v)
         pairs(s, .Build, Words { title: "Suggested team", left: "Role", right: "Build", add: "Add a role" }, mut v)
+        texts(s, mut v)
         let faults = p.faults()
         v.div(class: "save") { v =>
             v.p(class: "soft") { v => v.text(if faults.is_empty() { "" } else { faults[0].clone() }) }
@@ -213,6 +282,7 @@ priv fn draw_editor(s: Desk, mut v: web.View<Edit>) {
             }
         }
     }
+    icons(s, mut v)
 }
 
 priv fn box(label: str, mut v: web.View<Edit>, body: (mut web.View<Edit>) -> ()) {
@@ -222,26 +292,124 @@ priv fn box(label: str, mut v: web.View<Edit>, body: (mut web.View<Edit>) -> ())
     }
 }
 
+priv fn written(label: str, slot: Slot, s: Desk, mut v: web.View<Edit>, body: (mut web.View<Edit>) -> ()) {
+    v.div(class: "box") { v =>
+        v.span { v => v.text(label) }
+        v.div(class: "with-icon") { v => body(mut v); add_icon(.Text(slot), s, mut v) }
+    }
+}
+
+priv fn aimed(s: Desk, aim: Aim) -> str { if s.aim == .Some(aim) { " aimed" } else { "" } }
+
+priv fn add_icon(aim: Aim, s: Desk, mut v: web.View<Edit>) {
+    let class = "drop-down${aimed(s, aim)}"
+    v.el("button", class: class, label: "Add an icon") { v =>
+        v.attr("type", "button")
+        v.attr("title", "Add an icon")
+        v.on_click(.Open(aim))
+        look.icon("em", mut v)
+        v.el("i", class: "chevron") { _ => }
+    }
+}
+
+priv fn picture(key: str, count: u32, aim: Aim, s: Desk, mut v: web.View<Edit>) {
+    let class = "drop-down large${aimed(s, aim)}"
+    v.el("button", class: class, label: "Choose an icon") { v =>
+        v.attr("type", "button")
+        v.attr("title", look.icon_name(key))
+        v.on_click(.Open(aim))
+        look.slot(look.Reward { item: key.clone(), what: "", count }, mut v)
+        v.el("i", class: "chevron") { _ => }
+    }
+}
+
+priv fn cross(edit: Edit, mut v: web.View<Edit>) {
+    v.el("button", class: "cross", label: "Remove") { v =>
+        v.attr("type", "button")
+        v.attr("title", "Remove")
+        v.on_click(edit.clone())
+        v.el("i") { _ => }
+    }
+}
+
+priv fn icons(s: Desk, mut v: web.View<Edit>) {
+    v.div(key: "icons", class: "menu picker") { v =>
+        v.attr("popover", "")
+        v.div(class: "icons") { v =>
+            for o in s.plan.icons { one_icon(o.key, mut v) }
+            for i in look.ICONS { one_icon(i.key, mut v) }
+        }
+        v.el("label", class: "own") { v =>
+            v.text(if s.trouble.is_empty() { "Add your own" } else { s.trouble.clone() })
+            v.el("input", label: "Add your own") { v => v.attr("type", "file"); v.attr("accept", "image/png,image/jpeg,image/webp"); v.on_change { move _t => .Picked } }
+        }
+    }
+}
+
+priv fn one_icon(key: str, mut v: web.View<Edit>) {
+    v.el("button", key: key, label: look.icon_name(key)) { v =>
+        v.attr("type", "button")
+        v.attr("title", "${look.icon_name(key)}  :$key:")
+        v.on_click(.Choose(key.clone()))
+        look.icon(key, mut v)
+    }
+}
+
+priv fn texts(s: Desk, mut v: web.View<Edit>) {
+    v.section { v =>
+        v.h2 { v => v.text("Texts") }
+        v.div(class: "pairs") { v => for i in 0..look.WORDS.len() {
+            let (key, usual) = look.WORDS[i]
+            let now = s.plan.word(key, "")
+            let shown = if key == "goal" { look.Plan { words: [], ..s.plan.clone() }.unit() } else { usual.clone() }
+            v.div(class: "box") { v =>
+                v.span { v => v.text(usual) }
+                v.div(class: "with-icon") { v =>
+                    v.field("word-$key", usual, now, web.FieldOptions { placeholder: shown }) { move t => .Word(i, move t) }
+                    add_icon(.Word(i), s, mut v)
+                }
+            }
+        } }
+        if !s.plan.icons.is_empty() {
+            v.h3 { v => v.text("Your icons") }
+            v.div(class: "mine") { v => for i in 0..s.plan.icons.len() { v.div(key: s.plan.icons[i].key) { v =>
+                look.icon(s.plan.icons[i].key, mut v)
+                v.text(":${s.plan.icons[i].key}:")
+                cross(.Forget(i), mut v)
+            } } }
+        }
+    }
+}
+
 priv fn words(s: Desk, mut v: web.View<Edit>) {
     let p = s.plan
     v.section { v =>
         v.h2 { v => v.text("Event") }
-        box("Name", mut v) { v => v.field("name", "Name", p.name, web.FieldOptions { placeholder: "Play the Saviour" }) { move t => .Text(.Name, move t) } }
-        box("One line", mut v) { v => v.field("line", "One line", p.line) { move t => .Text(.Line, move t) } }
-        box("Text", mut v) { v => v.field("about", "Text", p.about, web.FieldOptions { kind: .Area }) { move t => .Text(.About, move t) } }
+        written("Name", .Name, s, mut v) { v => v.field("name", "Name", p.name, web.FieldOptions { placeholder: "Play the Saviour" }) { move t => .Text(.Name, move t) } }
+        written("One line", .Line, s, mut v) { v => v.field("line", "One line", p.line) { move t => .Text(.Line, move t) } }
+        written("Text", .About, s, mut v) { v => v.field("about", "Text", p.about, web.FieldOptions { kind: .Area }) { move t => .Text(.About, move t) } }
         box("Counts", mut v) { v => v.select(label: "Counts") { v =>
             v.on_change { move t => .Text(.Counts, move t) }
             v.option("raids", "All raids", p.counts == "raids")
             for raid in look.RAIDS { v.option(raid.key, raid.name, p.counts == raid.key) }
             v.option("wars", "War points", p.counts == "wars")
         } }
+        v.div(class: "pay") { v =>
+            v.div(class: "box") { v => v.span { v => v.text("Icon") }; picture(p.icon(), 1, .Face, s, mut v) }
+            box("Paid", mut v) { v => v.field("paid", "Paid", p.paid, web.FieldOptions { inputmode: "decimal", placeholder: "0" }) { move t => .Text(.Paid, move t) } }
+            box("In", mut v) { v => v.select(label: "Currency") { v =>
+                v.on_change { move t => .Text(.Coin, move t) }
+                for (key, name) in [("le", "LE"), ("eb", "Emerald blocks"), ("em", "Emeralds")] { v.option(key, name, p.coin == key) }
+            } }
+            box(if p.counts == "wars" { "For this many war points" } else { "For this many raids" }, mut v) { v => v.field("per", "For this many", "${p.per}", web.FieldOptions { inputmode: "numeric" }) { move t => .Text(.Per, move t) } }
+        }
         v.div(class: "pairs") { v => for (label, slot, at, i) in [("Starts, UTC", Slot.Starts, p.starts, 0u64), ("Ends, UTC", Slot.Ends, p.ends, 1)] {
             box(label, mut v) { v =>
                 v.el("input", label: label) { v => v.attr("type", "datetime-local"); v.attr("value", look.typed(at)); v.on_change { move t => .Text(slot, move t) } }
                 if s.real.len() == 2 && at > 0 { v.cls_text("span", "soft", "${s.real[i]} for you") }
             }
         } }
-        box("Rules, one on each line", mut v) { v => v.field("rules", "Rules", std.text.join(p.rules, "\n"), web.FieldOptions { kind: .Area }) { move t => .Text(.Rules, move t) } }
+        written("Rules, one on each line", .Rules, s, mut v) { v => v.field("rules", "Rules", std.text.join(p.rules, "\n"), web.FieldOptions { kind: .Area }) { move t => .Text(.Rules, move t) } }
         flag("Visible outside the guild", p.public, .Public, mut v)
     }
 }
@@ -303,10 +471,10 @@ priv fn rewards(s: Desk, mine: bool, mut v: web.View<Edit>) {
                     v.text(unit)
                 }
                 v.div(class: "gifts") { v =>
-                    for j in 0..tiers[i].rewards.len() { gift(tiers[i].rewards[j], Spot { mine, tier: i, gift: j }, tiers[i].rewards.len() > 1, mut v) }
+                    for j in 0..tiers[i].rewards.len() { gift(tiers[i].rewards[j], Spot { mine, tier: i, gift: j }, tiers[i].rewards.len() > 1, s, mut v) }
                     v.el("button", class: "plain") { v => v.attr("type", "button"); v.on_click(.Give(at)); v.text("Add another here") }
                 }
-                v.el("button", class: "plain drop-it", label: "Remove this reward") { v => v.attr("type", "button"); v.on_click(.Less(at)); v.text("Remove") }
+                cross(.Less(at), mut v)
             }
         }
         v.el("button", class: "key quiet") { v => v.attr("type", "button"); v.on_click(.More(mine)); v.text("Add a reward") }
@@ -328,14 +496,11 @@ priv fn raffles(s: Desk, mut v: web.View<Edit>) {
             let r = s.plan.raffles[i]
             let row = "raffle-$i-${s.swaps}"
             v.div(key: row, class: "tier lottery") { v =>
-                look.slot(look.Reward { item: r.item.clone(), what: "", count: 1 }, mut v)
+                picture(r.item, 1, .Raffle(i), s, mut v)
                 v.div(class: "gifts") { v =>
-                    v.div(class: "pairs") { v =>
+                    v.div(class: "with-icon") { v =>
                         v.field("prize", "Prize", r.prize, web.FieldOptions { placeholder: "Prize" }) { move t => .Fill(.Raffle, i, .Prize, move t) }
-                        v.select(label: "Picture") { v =>
-                            v.on_change { move t => .Fill(.Raffle, i, .Item, move t) }
-                            for item in look.ITEMS { v.option(item.key, item.name, item.key == r.item) }
-                        }
+                        add_icon(.Prize(i), s, mut v)
                     }
                     v.div(class: "threes") { v => for (label, cell, n) in [("Winners", Cell.Places, r.places), ("$unit for one ticket", Cell.Per, r.per), ("$unit needed to take part", Cell.Least, r.least)] {
                         v.el("label", class: "goal") { v =>
@@ -345,7 +510,7 @@ priv fn raffles(s: Desk, mut v: web.View<Edit>) {
                     } }
                     if !r.won.is_empty() { v.p(class: "soft") { v => v.text("${r.won.len()} drawn") } }
                 }
-                if r.won.is_empty() { v.el("button", class: "plain") { v => v.attr("type", "button"); v.on_click(.Drop(.Raffle, i)); v.text("Remove") } }
+                if r.won.is_empty() { cross(.Drop(.Raffle, i), mut v) }
             }
         }
         v.el("button", class: "key quiet") { v => v.attr("type", "button"); v.on_click(.Add(.Raffle)); v.text("Add a raffle") }
@@ -367,25 +532,27 @@ priv fn pairs(s: Desk, row: Row, w: Words, mut v: web.View<Edit>) {
             let key = "$title-$i-${s.swaps}"
             v.div(key: key, class: "couple") { v =>
                 v.field("left", left, all[i].0, web.FieldOptions { placeholder: left }) { move t => .Fill(row, i, .First, move t) }
-                v.field("right", right, all[i].1, web.FieldOptions { placeholder: right }) { move t => .Fill(row, i, .Second, move t) }
-                v.el("button", class: "plain") { v => v.attr("type", "button"); v.on_click(.Drop(row, i)); v.text("Remove") }
+                v.div(class: "with-icon") { v =>
+                    v.field("right", right, all[i].1, web.FieldOptions { placeholder: right }) { move t => .Fill(row, i, .Second, move t) }
+                    add_icon(if row is .Gift { .Given(i) } else { .Built(i) }, s, mut v)
+                }
+                cross(.Drop(row, i), mut v)
             }
         }
-        if row is .Gift && !all.is_empty() { v.field("note", "Note", s.plan.note, web.FieldOptions { placeholder: "A note under the prizes" }) { move t => .Text(.Note, move t) } }
+        if row is .Gift && !all.is_empty() { v.div(class: "with-icon") { v => v.field("note", "Note", s.plan.note, web.FieldOptions { placeholder: "A note under the prizes" }) { move t => .Text(.Note, move t) }; add_icon(.Text(.Note), s, mut v) } }
         v.el("button", class: "key quiet") { v => v.attr("type", "button"); v.on_click(.Add(row)); v.text(w.add) }
     }
 }
 
-priv fn gift(r: look.Reward, at: Spot, several: bool, mut v: web.View<Edit>) {
+priv fn gift(r: look.Reward, at: Spot, several: bool, s: Desk, mut v: web.View<Edit>) {
     let key = "gift-${at.gift}"
     v.div(key: key, class: "gift") { v =>
-        look.slot(r, mut v)
+        picture(r.item, 1, .Gift(at), s, mut v)
         v.field("count", "How many", "${r.count}", web.FieldOptions { inputmode: "numeric", class: "few-digits" }) { move t => .Count(at, move t) }
-        v.select(label: "Picture") { v =>
-            v.on_change { move t => .Item(at, move t) }
-            for item in look.ITEMS { v.option(item.key, item.name, item.key == r.item) }
+        v.div(class: "with-icon") { v =>
+            v.field("what", "Name", r.what, web.FieldOptions { placeholder: "Name" }) { move t => .What(at, move t) }
+            add_icon(.What(at), s, mut v)
         }
-        v.field("what", "Name", r.what, web.FieldOptions { placeholder: "Name" }) { move t => .What(at, move t) }
-        if several { v.el("button", class: "plain", label: "Remove") { v => v.attr("type", "button"); v.on_click(.Take(at)); v.text("Remove") } }
+        if several { cross(.Take(at), mut v) }
     }
 }

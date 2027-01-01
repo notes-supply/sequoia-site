@@ -1,20 +1,25 @@
 namespace pages
 
+priv const GUILD: str = "{\"@context\":\"https://schema.org\",\"@type\":\"Organization\",\"name\":\"Sequoia\",\"alternateName\":\"SEQ\",\"url\":\"https://seqwawa.com\",\"logo\":\"https://seqwawa.com/things/logo.png\",\"sameAs\":[\"https://discord.gg/seq\",\"https://github.com/SequoiaWynncraft\"]}"
+
 pub fn home(front: Front, visit: Visit) -> Vec<u8> {
-    web.page_bytes(head("Sequoia", "Sequoia, a Wynncraft guild.", true, visit)) { v =>
+    let line = "Sequoia (SEQ) is a guild on Wynncraft, the Minecraft MMORPG, with ${front.members} members. Raids, wars, events and stats."
+    let first = head("Sequoia, a Wynncraft guild", line, true, visit)
+    first.more.push(web.Head.Tag { kind: "script", attrs: [("type", "application/ld+json")], body: GUILD })
+    web.page_bytes(first) { v =>
         top(visit, mut v)
         v.main(class: "front") { v =>
             v.section(class: "painting") { v =>
                 v.div(class: "art") { v => v.el("picture") { v =>
                     v.el("source") { v => v.attr("media", "(max-width: 600px)"); v.attr("srcset", "/assets/hero-tall.avif?${visit.stamp}") }
-                    v.el("img", class: "canvas") { v => v.attr("src", "/assets/hero.avif?${visit.stamp}"); v.attr("alt", ""); v.attr("fetchpriority", "high") }
+                    v.el("img", class: "canvas") { v => v.attr("src", "/assets/hero.avif?${visit.stamp}"); v.attr("alt", "Painting of a figure with golden butterfly wings before stained glass"); v.attr("fetchpriority", "high") }
                 } }
                 fireflies(mut v)
                 v.h1 { v => v.text("Sequoia") }
             }
             v.section(class: "tree") { v =>
                 v.div(class: "rule") { v => v.h2 { v => v.text("The Sequoian Tree") } }
-                v.div(class: "run") { v => v.div(class: "parade") { v => for _ in 0u32..4 { v.el("img", class: "strip") { v => v.attr("src", "/assets/tree.avif?${visit.stamp}"); v.attr("alt", ""); v.attr("loading", "lazy") } } } }
+                v.div(class: "run") { v => v.div(class: "parade") { v => for i in 0u32..4 { v.el("img", class: "strip") { v => v.attr("src", "/assets/tree.avif?${visit.stamp}"); v.attr("alt", if i == 0 { "Drawing of Sequoia's members" } else { "" }); v.attr("loading", "lazy") } } } }
                 v.div(class: "rule") { v => look.image("grove", "/things/grove.png", mut v) }
             }
             match front.now {

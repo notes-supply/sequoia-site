@@ -6,7 +6,7 @@ pub fn scene<M: Storable>(sky: art.Sky, second: art.Colour, stamp: str, class: s
     let near = if small { "forest" } else { "woods" }
     let named = if name.is_empty() { "" } else { ";view-transition-name:sky-$name" }
     v.section(class: all) { v =>
-        v.attr("style", "--top:${sky.top.css()};--low:${sky.low.css()};--one:${sky.accent.css()};--two:${second.css()}$named")
+        v.attr("style", "--top:${sky.top.css()};--low:${sky.low.css()};--one:${sky.accent.css()};--ink-one:${sky.accent.ink().css()};--two:${second.ink().css()}$named")
         layer("stars", sky, "stars", small, stamp, mut v)
         layer("stars twinkling", sky, "twinkling", small, stamp, mut v)
         if !(sky.sign is .None && sky.guest is .None) { layer("sights", sky, "sights", small, stamp, mut v) }

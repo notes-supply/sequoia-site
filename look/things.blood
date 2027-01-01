@@ -92,7 +92,7 @@ pub fn Reward.said(r: Reward) -> str { if r.count > 1 { "${grouped(r.count)} ${r
 
 pub fn slot<M: Storable>(r: Reward, mut v: web.View<M>) {
     v.cls("span", "slot") { v =>
-        thing(item(r.item).art, mut v)
+        icon(r.item, mut v)
         if r.count > 1 { v.cls_text("b", "count", grouped(r.count)) }
     }
 }

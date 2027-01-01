@@ -1,0 +1,113 @@
+namespace look
+
+pub struct Icon { pub key: str, pub name: str, pub art: str }
+pub const ICONS: [Icon; 51] = [
+    Icon { key: "le", name: "LE", art: "le.webp" }, Icon { key: "eb", name: "Emerald block", art: "eb.webp" }, Icon { key: "em", name: "Emerald", art: "em.webp" },
+    Icon { key: "leaf", name: "Leaf", art: "leaf.svg" }, Icon { key: "aspect", name: "Aspect", art: "aspect.webp" }, Icon { key: "crate", name: "Crate", art: "crate.svg" },
+    Icon { key: "credit", name: "Store credit", art: "credit.svg" }, Icon { key: "ticket", name: "Raffle ticket", art: "key.svg" }, Icon { key: "role", name: "Discord role", art: "rank.svg" },
+    Icon { key: "colour", name: "Role colour", art: "spark.svg" }, Icon { key: "pet", name: "Pet", art: "pet.svg" }, Icon { key: "party", name: "Party item", art: "cracker.svg" },
+    Icon { key: "tower", name: "War tower", art: "tower.svg" }, Icon { key: "other", name: "Scroll", art: "scroll.svg" },
+    Icon { key: "raids", name: "All raids", art: "raids.png" }, Icon { key: "nol", name: "Nexus of Light", art: "raid_nol.png" }, Icon { key: "twp", name: "Wartorn Palace", art: "raid_twp.png" },
+    Icon { key: "tna", name: "Nameless Anomaly", art: "raid_tna.png" }, Icon { key: "tcc", name: "Canyon Colossus", art: "raid_tcc.png" }, Icon { key: "notg", name: "Nest of the Grootslangs", art: "raid_notg.png" },
+    Icon { key: "anni", name: "Annihilation", art: "anni.png" }, Icon { key: "nol_bronze", name: "Bronze NoL badge", art: "nol_bronze.png" }, Icon { key: "nol_silver", name: "Silver NoL badge", art: "nol_silver.png" },
+    Icon { key: "nol_gold", name: "Gold NoL badge", art: "nol_gold.png" }, Icon { key: "wtp_bronze", name: "Bronze WTP badge", art: "wtp_bronze.png" }, Icon { key: "wtp_silver", name: "Silver WTP badge", art: "wtp_silver.png" },
+    Icon { key: "wtp_gold", name: "Gold WTP badge", art: "wtp_gold.png" }, Icon { key: "wtp_diamond", name: "Diamond WTP badge", art: "wtp_diamond.png" }, Icon { key: "tcc_badge", name: "TCC badge", art: "tcc.png" },
+    Icon { key: "bronze_insignia", name: "Bronze insignia", art: "insignia_bronze.png" }, Icon { key: "silver_insignia", name: "Silver insignia", art: "insignia_silver.png" }, Icon { key: "gold_insignia", name: "Gold insignia", art: "insignia_gold.png" },
+    Icon { key: "diamond_insignia", name: "Diamond insignia", art: "insignia_diamond.png" }, Icon { key: "warrior", name: "Warrior", art: "warrior.webp" }, Icon { key: "archer", name: "Archer", art: "archer.webp" },
+    Icon { key: "mage", name: "Mage", art: "mage.webp" }, Icon { key: "assassin", name: "Assassin", art: "assassin.webp" }, Icon { key: "shaman", name: "Shaman", art: "shaman.webp" },
+    Icon { key: "one_star", name: "One star", art: "one_star.webp" }, Icon { key: "two_stars", name: "Two stars", art: "two_stars.webp" }, Icon { key: "three_stars", name: "Three stars", art: "three_stars.webp" },
+    Icon { key: "good_three_stars", name: "Good three stars", art: "good_three_stars.webp" }, Icon { key: "four_stars", name: "Four stars", art: "four_stars.webp" }, Icon { key: "five_stars", name: "Five stars", art: "five_stars.webp" },
+    Icon { key: "special_five_stars", name: "Special five stars", art: "special_five_stars.webp" }, Icon { key: "verdant", name: "Verdant", art: "verdant.webp" }, Icon { key: "new", name: "New", art: "new.webp" },
+    Icon { key: "bm", name: "Branchmaster", art: "bm.webp" }, Icon { key: "cat_love", name: "Cat love", art: "cat_love.webp" }, Icon { key: "cat_facepalm", name: "Cat facepalm", art: "cat_facepalm.webp" },
+    Icon { key: "steam_happy", name: "Steam happy", art: "steam_happy.webp" },
+]
+
+@derive(Eq, Show, Default, web.Wire, std.Json)
+pub struct Own { pub key: str = "", pub data: str = "" }
+
+pub fn icon_name(key: str) -> str {
+    for i in ICONS { if i.key == key { return i.name.clone() } }
+    key.replace("_", " ")
+}
+
+priv const SHAPE: str = "{display:inline-block;width:1.3em;height:1.3em;margin:0 0.08em;vertical-align:-0.28em;overflow:hidden;text-indent:200%;white-space:nowrap;background:center/contain no-repeat;image-rendering:auto}"
+
+pub fn icon_rules() -> str {
+    let all = std.text.join([".i-${i.key}" for i in ICONS], ",")
+    let out = ":is($all)$SHAPE"
+    for i in ICONS { out.push(".i-${i.key}{background-image:url(/things/${i.art})${if i.art.ends_with(".svg") || i.art.starts_with("raid_") { ";image-rendering:pixelated" } else { "" }}}") }
+    out
+}
+
+pub fn Plan.own_rules(p: Plan) -> str {
+    let out = ""
+    for o in p.icons { if o.is_sound() { out.push(".i-${o.key}$SHAPE.i-${o.key}{background-image:url(${o.data})}") } }
+    out
+}
+
+pub fn own_style<M: Storable>(p: Plan, mut v: web.View<M>) { if !p.icons.is_empty() { v.el("style") { v => v.text(p.own_rules()) } } }
+
+pub fn is_key(key: str) -> bool {
+    let letters: u64 = 0
+    for c in std.bytes.of_str(key) {
+        if c >= 'a' && c <= 'z' { letters += 1 } else if !((c >= '0' && c <= '9') || c == '_') { return false }
+    }
+    letters > 0 && key.len() <= 32
+}
+
+pub fn Own.is_sound(o: Own) -> bool {
+    let Result.Ok(code) = try o.data.strip_prefix("data:image/png;base64,") else { return false }
+    for c in std.bytes.of_str(code) { if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '+' || c == '/' || c == '=') { return false } }
+    is_key(o.key) && code.len() <= 16_000
+}
+
+pub fn icon<M: Storable>(key: str, mut v: web.View<M>) {
+    let class = "i i-${if is_key(key) { key } else { "other" }}"
+    v.el("i", class: class) { _ => }
+}
+
+priv fn pieces(text: str) -> Vec<(str, bool)> {
+    let out: Vec<(str, bool)> = []
+    let parts = text.split(":")
+    let plain = ""
+    let i: u64 = 0
+    while i < parts.len() {
+        if i > 0 && i + 1 < parts.len() && is_key(parts[i]) {
+            if !plain.is_empty() { out.push((plain.clone(), false)); plain = "" }
+            out.push((parts[i].clone(), true))
+            plain.push(parts[i + 1])
+            i += 2
+            continue
+        }
+        if i > 0 { plain.push(":") }
+        plain.push(parts[i])
+        i += 1
+    }
+    if !plain.is_empty() { out.push((plain, false)) }
+    out
+}
+
+pub fn rich<M: Storable>(text: str, mut v: web.View<M>) {
+    for (piece, is_icon) in pieces(text) {
+        if !is_icon { v.text(piece); continue }
+        let class = "i-$piece"
+        v.cls_text("span", class, ":$piece:")
+    }
+}
+
+pub fn plain(text: str) -> str {
+    let out = ""
+    for (piece, is_icon) in pieces(text) {
+        if is_icon { if !out.is_empty() && !out.ends_with(" ") { out.push(" ") }; out.push(icon_name(piece)) } else { out.push(piece) }
+    }
+    out
+}
+
+pub fn money(emeralds: u64) -> str {
+    let (le, eb, em) = (emeralds / 4096, emeralds / 64 % 64, emeralds % 64)
+    let out: Vec<str> = []
+    if le > 0 { out.push("${grouped(le.to_u32())}:le:") }
+    if eb > 0 { out.push("$eb:eb:") }
+    if em > 0 && le == 0 { out.push("$em:em:") }
+    if out.is_empty() { "0:em:" } else { std.text.join(out, " ") }
+}

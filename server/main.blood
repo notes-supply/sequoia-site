@@ -67,8 +67,10 @@ priv const SERVICES: u32 = 33
 priv const REMOVE: u32 = 34
 priv const EXPORT: u32 = 35
 priv const PREVIEW: u32 = 36
+priv const ROBOTS: u32 = 37
+priv const SITEMAP: u32 = 38
 
-priv const PAGE: http.RoutePolicy = http.RoutePolicy { body_plan: .Worker { max_bytes: .Some(200_000) } }
+priv const PAGE: http.RoutePolicy = http.RoutePolicy { body_plan: .Worker { max_bytes: .Some(600_000) } }
 
 pub layer Site: http.Exchange needs { Place, Door, Plans, http.SseHub, std.sys.Clock } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
@@ -101,11 +103,11 @@ pub layer Desk: http.WorkerHandler needs { Place, Door, Guild, Plans, Crowd, Ski
     }
 }
 
-priv const PATHS: [(str, u32); 27] = [
+priv const PATHS: [(str, u32); 29] = [
     ("/", HOME), ("/events", EVENTS), ("/events/{slug}", EVENT), ("/events/{slug}/raffle", DRAW), ("/stats", STATS), ("/stats/find", FIND), ("/stats/player/{name}", PLAYER),
     ("/guild", GUILD), ("/services", SERVICES), ("/legal", LEGAL), ("/licenses", LICENSES), ("/manage", MANAGE), ("/manage/events", MANAGE_EVENTS), ("/manage/events/new", NEW), ("/manage/events/{slug}", EDIT), ("/manage/events/{slug}/export", EXPORT), ("/manage/access", ACCESS),
     ("/sign-in", SIGN_IN), ("/sign-out", SIGN_OUT), ("/sky/{slug}/{file}", SKY), ("/people/{file}", PEOPLE), ("/things/{file}", THINGS), ("/assets/{file}", ASSETS), ("/health", HEALTH), ("/healthz", HEALTHZ),
-    ("/api/events/active", ACTIVE), ("/internal/v1/events/awards", AWARDS),
+    ("/robots.txt", ROBOTS), ("/sitemap.xml", SITEMAP), ("/api/events/active", ACTIVE), ("/internal/v1/events/awards", AWARDS),
 ]
 
 priv fn picture_or_file(route: u32, req: http.Request, first: str) -> Option<http.Response> needs { Place, Guild, Plans, Crowd, Skies, std.sys.Fs, std.sys.Clock } {
@@ -121,6 +123,8 @@ priv fn picture_or_file(route: u32, req: http.Request, first: str) -> Option<htt
             .None if first == "rules.json" => .Some(file(req, "${Place.files()}/rules.json").with_content_type("application/speculationrules+json")),
             .None => .Some(file(req, "${Place.files()}/$first")),
         },
+        ROBOTS => .Some(http.Response.text(200, "User-agent: *\nDisallow: /manage\nDisallow: /statistics/global/players/\nDisallow: /statistics/global/guilds/\nSitemap: ${Place.home()}/sitemap.xml\n")),
+        SITEMAP => .Some(http.Response.text(200, pages.sitemap()).with_content_type("application/xml")),
         HEALTH | HEALTHZ => .Some(http.Response.ok("ok")),
         AWARDS => .Some(if !Place.token().is_empty() && std.crypto.ct_eq(std.bytes.of_str(req.bearer() ?? ""), std.bytes.of_str(Place.token())) { leaf_awards(clock()) } else { http.Response.status(401) }),
         _ => .None,
@@ -156,7 +160,7 @@ priv fn answer(route: u32, req: http.Request, first: str, visit: pages.Visit) ->
         LICENSES => page(req, pages.licenses(Guild.person("Fire_Burns_Cold"), std.sys.Fs.read_text("${Place.files()}/license.txt") ?? "", visit)),
         MANAGE => web.http.see_other(if staff { "/manage/events" } else { "/manage/access" }),
         ACCESS => if visit.manages() { page(req, pages.access(Guild.holders(), visit)) } else { page(req, pages.closed("Manage", visit)) },
-        MANAGE_EVENTS => if staff { page(req, pages.manage_events(Plans.all(), visit)) } else { page(req, pages.closed("Manage", visit)) },
+        MANAGE_EVENTS => if staff { page(req, pages.manage_events([Guild.event(plan, visit.name()) for plan in Plans.all()], visit)) } else { page(req, pages.closed("Manage", visit)) },
         NEW => if staff { page(req, pages.edit(look.Plan {}, example(visit), visit)) } else { page(req, pages.closed("Manage", visit)) },
         EDIT => match Plans.one(first) {
             .Some(plan) if staff => page(req, pages.edit(plan, example(visit), visit)),
@@ -188,7 +192,7 @@ priv fn first_live(all: Vec<look.Plan>, visit: pages.Visit) -> Option<pages.Even
 }
 
 priv fn front(visit: pages.Visit) -> pages.Front needs { Guild, Plans } {
-    pages.Front { now: first_live([plan.clone() for plan in Plans.all() if visit.sees(plan)], visit), online: Guild.online(), masters: Guild.leaders("branchmaster"), novices: Guild.leaders("branch_novice") }
+    pages.Front { now: first_live([plan.clone() for plan in Plans.all() if visit.sees(plan)], visit), online: Guild.online(), masters: Guild.leaders("branchmaster"), novices: Guild.leaders("branch_novice"), members: Guild.names().len() }
 }
 
 priv fn example(visit: pages.Visit) -> Vec<live.Row> needs { Guild, Plans } {
