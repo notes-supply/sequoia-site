@@ -6,6 +6,7 @@ pub shareable service Plans {
     fn all() -> Vec<look.Plan>
     fn one(slug: str) -> Option<look.Plan>
     fn save(plan: look.Plan, by: str) -> Saved
+    fn remove(slug: str, revision: u32, by: str) -> Saved
 }
 
 pub shareable service Keeper {
@@ -97,7 +98,7 @@ pub layer Hall: Guild, Plans, Crowd, Keeper needs { Backend, http.SseHub, std.sy
 
     fn person(name: str) -> look.Person { kept.with { s => person_of(s.world, name) } }
     fn names() -> Vec<str> { kept.with { s => [m.who.name.clone() for m in s.world.people if m.member] } }
-    fn result(plan: look.Plan) -> Record { kept.with { s => s.results.get_cloned(window_of(plan.starts, plan.ends, plan.counts)) ?? Record {} } }
+    fn record(plan: look.Plan) -> Record { kept.with { s => s.results.get_cloned(window_of(plan.starts, plan.ends, plan.counts)) ?? Record {} } }
     fn event(plan: look.Plan, you: str) -> pages.Event { kept.with { s => event_of(s.world, s.results.get_cloned(window_of(plan.starts, plan.ends, plan.counts)) ?? Record {}, plan, you) } }
     fn scores(plan: look.Plan, raffle: look.Raffle) -> Vec<(look.Person, u32)> {
         let path = if raffle.from == 0 { window_of(plan.starts, plan.ends, plan.counts) } else { window_of(raffle.from, raffle.to, plan.counts) }
@@ -116,12 +117,17 @@ pub layer Hall: Guild, Plans, Crowd, Keeper needs { Backend, http.SseHub, std.sy
     fn save(plan: look.Plan, by: str) -> Saved {
         let next = plan.clone()
         next.revision += 1
-        if plan.slug.is_empty() { next.slug = slug_of(plan.name) { slug => known(kept, slug) } } else if !known(kept, plan.slug) { return .Missing }
+        if !plan.slug.is_empty() && !known(kept, plan.slug) { return .Missing }
         for i in 0..next.tiers.len() { if next.tiers[i].key.is_empty() { next.tiers[i].key = "r${next.revision}-${i + 1}" } }
-        match Backend.save(next.slug, next.revision, by, std.json.encode(next)) {
-            200 => {},
-            409 => return .Changed,
-            _ => return .Failed,
+        let used: Vec<str> = []
+        loop {
+            if plan.slug.is_empty() { next.slug = slug_of(plan.name) { slug => known(kept, slug) || used.contains(slug) } }
+            match Backend.save(next.slug, next.revision, by, std.json.encode(next)) {
+                200 => break,
+                409 if plan.slug.is_empty() && used.len() < 20 => used.push(next.slug.clone()),
+                409 => return .Changed,
+                _ => return .Failed,
+            }
         }
         let learnt: Vec<(str, Record)> = []
         for path in windows(next) { if read_result(path) is .Some(r) { learnt.push((path.clone(), r)) } }
@@ -132,6 +138,16 @@ pub layer Hall: Guild, Plans, Crowd, Keeper needs { Backend, http.SseHub, std.sy
             for (path, r) in learnt { let _ = s.results.insert(path.clone(), r.clone()) }
         }
         .Done(next)
+    }
+
+    fn remove(slug: str, revision: u32, by: str) -> Saved {
+        let gone: Option<look.Plan> = kept.with { s => for p in s.plans { if p.slug == slug { return .Some(p.clone()) } }; .None }
+        let .Some(plan) = gone else { return .Missing }
+        match Backend.save(slug, revision + 1, by, "null") {
+            200 => { kept.with { mut s => s.plans = [p.clone() for p in s.plans if p.slug != slug] }; .Done(plan) }
+            409 => .Changed,
+            _ => .Failed,
+        }
     }
 
     fn key() -> str { kept.with { s => if s.drawings.is_empty() { "" } else { s.drawings[0].key.clone() } } }

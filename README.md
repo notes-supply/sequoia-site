@@ -15,11 +15,10 @@ The site stores nothing itself. Events, members and results come from [the backe
 
 | Setting | What it is |
 | --- | --- |
-| `SITE_BACKEND`, `SITE_TOKEN` | The backend's address and the key for its `/internal/site` routes |
+| `SITE_BACKEND`, `SITE_TOKEN` | The backend's address and the key for its `/internal/site` routes. The same key opens the event rewards that Leaf reads |
 | `SITE_ACCOUNTS` | The address that says who a session belongs to |
 | `SITE_SIGN_IN`, `SITE_HOME` | Where visitors sign in, and this site's own address |
 | `SITE_FACES` | Where skins come from |
-| `SITE_AWARDS_LOCK` | SHA-256 of the key Leaf reads event rewards with |
 
 ## Where things are
 

@@ -178,6 +178,18 @@ pub fn edit(plan: look.Plan, rows: Vec<live.Row>, visit: Visit) -> Vec<u8> {
         top(visit, mut v)
         let src = "/assets/desk.wasm?${visit.stamp}"
         v.main { v => v.mount(desk.editor_app().with(desk.Desk { plan: plan.clone(), rows: rows.clone(), stamp: visit.stamp.clone() }), src: src, build_id: visit.stamp, class: "desk") }
+        if plan.revision > 0 { v.div(class: "page last") { v =>
+            v.link("/manage/events/${plan.slug}/export", class: "key quiet") { v => v.text("Download standings") }
+            v.el("details") { v =>
+                v.el("summary", class: "key quiet") { v => v.text("Delete") }
+                v.el("form") { v =>
+                    v.attr("method", "post")
+                    v.attr("action", "/manage/events/remove")
+                    for (name, value) in [("slug", plan.slug.clone()), ("revision", "${plan.revision}")] { v.el("input") { v => v.attr("type", "hidden"); v.attr("name", name); v.attr("value", value) } }
+                    v.el("button", class: "key quiet") { v => v.text("Yes, delete ${plan.name}") }
+                }
+            }
+        } }
         foot(visit, mut v)
     }
 }

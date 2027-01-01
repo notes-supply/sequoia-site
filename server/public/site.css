@@ -579,6 +579,11 @@ dd { font-size: var(--title); line-height: 1.15; }
 .manage { gap: 56px !important; }
 .manage .key { margin: 0; }
 .manage section > p { margin: -14px 0 20px; }
+.last { display: flex; flex-wrap: wrap; gap: 12px; align-items: start; padding-top: 0; }
+.last details { display: flex; }
+.last summary { list-style: none; cursor: pointer; }
+.last details[open] summary { display: none; }
+.last details button { color: #ff9a8a; }
 .deeds { display: grid; gap: 12px; }
 .deeds li { display: grid; grid-template-columns: minmax(0, 1fr) 190px auto; gap: 24px; align-items: center; padding: 16px 20px 18px 22px; background: linear-gradient(90deg, color-mix(in srgb, var(--one) 11%, #0f121c), #0f121c 46%); box-shadow: inset 4px 0 var(--one), 0 0 0 2px #1e2233; }
 .deed-name { font-size: 24px; line-height: 1.2; }

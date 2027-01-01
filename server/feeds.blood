@@ -49,7 +49,7 @@ pub fn active_events(move viewer: Option<pages.Viewer>, home: str, now: i64) -> 
     for plan in Plans.all() {
         if !plan.published || plan.stage(now) is .Over || plan.starts > now + WEEK || !(plan.public || visit.sees(plan)) { continue }
         let live_now = plan.stage(now) is .Live
-        let r = Guild.result(plan)
+        let r = Guild.record(plan)
         let insider = match visit.viewer { .Some(v) => v.member || visit.may("events"), .None => false }
         let board = if insider && live_now { r.standings.clone() } else { [] }
         let you: Option<You> = .None
@@ -76,7 +76,7 @@ pub fn leaf_awards(now: i64) -> http.Response needs { Guild, Plans } {
     let awards: Vec<Award> = []
     for plan in Plans.all() {
         if !plan.published || plan.stage(now) is .Soon || plan.ends < now - 2 * WEEK { continue }
-        for (id, _, n) in Guild.result(plan).standings { for t in plan.tiers {
+        for (id, _, n) in Guild.record(plan).standings { for t in plan.tiers {
             if leaf_of(t) > 0 && n >= t.at { awards.push(Award { id: "event:${plan.slug}:${t.key}:$id", player: id.clone(), leaf: leaf_of(t), event: plan.slug.clone(), name: plan.name.clone(), milestone: said(t.rewards), at: t.at }) }
         } }
     }
