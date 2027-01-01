@@ -38,10 +38,10 @@ priv fn Way.middle(way: Way, across: f32) -> f32 {
 
 priv fn Way.width(way: Way, across: f32) -> f32 { 0.13 + 0.07 * std.f32.sin(across * 11.0 + way.seed.to_f32()) }
 
-pub fn Sky.stars(sky: Sky, w: i32, h: i32, dust: u32, steep: bool = false) -> Pic {
-    let pic = Pic.new(w, h)
+pub fn Sky.stars(sky: Sky, w: i32, h: i32, dust: u32, steep: bool = false, above: i32 = 0) -> Pic {
+    let pic = Pic.new(w, h + above)
     let way = Way.of(sky, steep)
-    cloud(mut pic, sky, way)
+    cloud(mut pic, sky, way, above)
     for index in 0..dust {
         let r = Random.of(sky.seed, index)
         let across = r.next()
@@ -50,19 +50,27 @@ pub fn Sky.stars(sky: Sky, w: i32, h: i32, dust: u32, steep: bool = false) -> Pi
         } else {
             std.f32.pow(r.next(), 1.25) * HORIZON
         }
-        let light = r.next()
-        let glow = (46.0 + std.f32.pow(light, 6.0) * 205.0).to_u8()
-        let x = (across * w.to_f32()).to_i32()
-        let y = (std.num.clamp(height, 0.0, HORIZON) * h.to_f32()).to_i32()
-        if pic.alpha(x, y) < glow { pic.dot(x, y, sky.tone(r.next()), glow) }
+        speck(mut pic, sky, mut r, across, above + (std.num.clamp(height, 0.0, HORIZON) * h.to_f32()).to_i32())
     }
-    shapes(mut pic, sky, way, false)
+    for index in 0..(dust.to_f32() * 0.3 * above.to_f32() / (h.to_f32() * HORIZON)).to_u32() {
+        let r = Random.of(sky.seed + 311, index)
+        let (across, y) = (r.next(), (r.next() * above.to_f32()).to_i32())
+        speck(mut pic, sky, mut r, across, y)
+    }
+    shapes(mut pic, sky, way, false, above)
     pic
 }
 
-pub fn Sky.twinkling(sky: Sky, w: i32, h: i32, steep: bool = false) -> Pic {
-    let pic = Pic.new(w, h)
-    shapes(mut pic, sky, Way.of(sky, steep), true)
+priv fn speck(mut pic: Pic, sky: Sky, mut r: Random, across: f32, y: i32) {
+    let light = r.next()
+    let glow = (46.0 + std.f32.pow(light, 6.0) * 205.0).to_u8()
+    let x = (across * pic.w.to_f32()).to_i32()
+    if pic.alpha(x, y) < glow { pic.dot(x, y, sky.tone(r.next()), glow) }
+}
+
+pub fn Sky.twinkling(sky: Sky, w: i32, h: i32, steep: bool = false, above: i32 = 0) -> Pic {
+    let pic = Pic.new(w, h + above)
+    shapes(mut pic, sky, Way.of(sky, steep), true, above)
     pic
 }
 
@@ -70,15 +78,16 @@ priv fn Sky.tone(sky: Sky, t: f32) -> Colour {
     if t < 0.2 { sky.star.mix(sky.accent, 0.55) } else if t < 0.44 { sky.star.mix(BLUE, 0.65) } else { sky.star }
 }
 
-priv fn cloud(mut pic: Pic, sky: Sky, way: Way) {
+priv fn cloud(mut pic: Pic, sky: Sky, way: Way, above: i32) {
     let glow = sky.star.mix(sky.accent, 0.4).mix(BLUE, 0.3)
-    for y in 0..(pic.h.to_f32() * HORIZON).to_i32() {
+    let h = pic.h - above
+    for y in 0..(h.to_f32() * HORIZON).to_i32() {
         for x in 0..pic.w {
             let across = x.to_f32() / pic.w.to_f32()
-            let off = (y.to_f32() / pic.h.to_f32() - way.middle(across)) / (way.width(across) + 0.03)
+            let off = (y.to_f32() / h.to_f32() - way.middle(across)) / (way.width(across) + 0.03)
             let thick = std.f32.exp(-off * off * 1.6) * (0.25 + 0.75 * billow(sky.seed, x, y, 26)) * (0.4 + 0.6 * billow(sky.seed + 1, x, y, 9))
             let alpha = (std.num.min(1.0, y.to_f32() / 60.0) * thick * 52.0).to_u8()
-            if alpha > 1 { pic.dot(x, y, glow, alpha) }
+            if alpha > 1 { pic.dot(x, y + above, glow, alpha) }
         }
     }
 }
@@ -94,16 +103,24 @@ priv fn billow(seed: u32, x: i32, y: i32, cell: i32) -> f32 {
 priv fn ease(t: f32) -> f32 { t * t * (3.0 - 2.0 * t) }
 priv fn knot(seed: u32, x: i32, y: i32) -> f32 { let r = Random.of(seed + 900, (y * 4096 + x).to_u32()); r.next() }
 
-priv fn shapes(mut pic: Pic, sky: Sky, way: Way, twinkling: bool) {
-    for index in 0..(pic.w * pic.h / 4400).to_u32() {
+priv fn shapes(mut pic: Pic, sky: Sky, way: Way, twinkling: bool, above: i32) {
+    let h = pic.h - above
+    for index in 0..(pic.w * h / 4400).to_u32() {
         let r = Random.of(sky.seed + 77, index)
         let across = r.next()
         let height = if r.next() < 0.45 { way.middle(across) + (r.next() - 0.5) * 0.3 } else { r.next() * HORIZON * 0.92 }
-        let size = r.next()
-        let shape: [str] = if size < 0.6 { SMALL } else if size < 0.92 { CROSS } else { GREAT }
-        let colour = sky.tone(r.next())
-        if (index % 3 == 0) == twinkling { pic.stitch(shape, (across * pic.w.to_f32()).to_i32(), (std.num.clamp(height, 0.0, HORIZON) * pic.h.to_f32()).to_i32(), colour) }
+        if (index % 3 == 0) == twinkling { shape(mut pic, sky, mut r, across, above + (std.num.clamp(height, 0.0, HORIZON) * h.to_f32()).to_i32()) }
     }
+    for index in 0..(pic.w * above / 9000).to_u32() {
+        let r = Random.of(sky.seed + 523, index)
+        if (index % 3 == 0) == twinkling { let (across, y) = (r.next(), (r.next() * above.to_f32()).to_i32()); shape(mut pic, sky, mut r, across, y) }
+    }
+}
+
+priv fn shape(mut pic: Pic, sky: Sky, mut r: Random, across: f32, y: i32) {
+    let size = r.next()
+    let what: [str] = if size < 0.6 { SMALL } else if size < 0.92 { CROSS } else { GREAT }
+    pic.stitch(what, (across * pic.w.to_f32()).to_i32(), y, sky.tone(r.next()))
 }
 
 priv const SMALL: [str; 3] = [".1.", "141", ".1."]
@@ -126,4 +143,5 @@ priv fn Pic.stitch(mut p: Pic, shape: [str], x: i32, y: i32, colour: Colour) {
 }
 
 pub const CARD: (i32, i32) = (300, 120)
-pub const SIZES: [(i32, i32, i32); 4] = [(600, 420, 560), (1440, 720, 320), (1920, 960, 320), (99_999, 1280, 320)]
+pub const SIZES: [(i32, i32, i32); 6] = [(600, 420, 560), (1440, 720, 320), (1920, 960, 320), (2560, 1280, 320), (3840, 1920, 320), (99_999, 2560, 320)]
+pub const ABOVE: i32 = 300

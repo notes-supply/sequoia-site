@@ -76,8 +76,8 @@ priv fn drawn(key: str, name: str) -> Option<art.Pic> {
     if name == "sights-$small.png" { return .Some(night.sights(small, low, small / 2 + 46, low * 40 / 100, art.CARD_SIZE)) }
     for (_, w, h) in art.SIZES {
         let narrow = w == 420
-        if name == "stars-$w.png" { return .Some(night.stars(w, h + 50, (w * h / 80).to_u32())) }
-        if name == "twinkling-$w.png" { return .Some(night.twinkling(w, h + 50)) }
+        if name == "stars-$w.png" { return .Some(night.stars(w, h + 50, (w * h / 80).to_u32(), false, art.ABOVE)) }
+        if name == "twinkling-$w.png" { return .Some(night.twinkling(w, h + 50, false, art.ABOVE)) }
         if name == "woods-$w.png" { return .Some(night.woods(w, ground, if narrow { 74 } else { 212 })) }
         if name == "hedge-$w.png" { return .Some(night.forest(w, 84, ground, 1.0)) }
         if name == "sights-$w.png" { return .Some(if narrow { night.sights(w, h, w / 2 + 118, h * 75 / 100, 0.5) } else { night.sights(w, h, w / 2 + 226, h * 42 / 100, 1.0) }) }
