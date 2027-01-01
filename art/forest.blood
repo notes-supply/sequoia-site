@@ -68,8 +68,8 @@ priv fn sequoia(mut pic: Pic, mut r: Random, x: i32, base: i32, height: f32, col
     }
 }
 
-pub const FLOOR: i32 = 190
-priv const WOODS: i32 = 320
+pub const FLOOR: i32 = 260
+priv const WOODS: i32 = 390
 
 priv const DEPTHS: [f32; 3] = [0.24, 0.42, 0.58]
 

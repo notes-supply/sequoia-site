@@ -103,24 +103,44 @@ priv fn billow(seed: u32, x: i32, y: i32, cell: i32) -> f32 {
 priv fn ease(t: f32) -> f32 { t * t * (3.0 - 2.0 * t) }
 priv fn knot(seed: u32, x: i32, y: i32) -> f32 { let r = Random.of(seed + 900, (y * 4096 + x).to_u32()); r.next() }
 
+@derive(Copy)
+pub struct Star { pub across: f32, pub height: f32, pub size: f32, pub tone: Colour }
+
+priv fn Star.of(sky: Sky, way: Way, index: u32) -> Star {
+    let r = Random.of(sky.seed + 77, index)
+    let across = r.next()
+    let height = if r.next() < 0.45 { way.middle(across) + (r.next() - 0.5) * 0.3 } else { r.next() * HORIZON * 0.92 }
+    let size = r.next()
+    Star { across, height: std.num.clamp(height, 0.0, HORIZON), size, tone: sky.tone(r.next()) }
+}
+
+pub fn Sky.bright(sky: Sky, most: u64) -> Vec<Star> {
+    let out: Vec<Star> = []
+    for index in 0u32..56 {
+        let s = Star.of(sky, Way.of(sky, false), index)
+        if index % 3 != 0 && s.size >= 0.35 && std.f32.abs(s.across - 0.5) > 0.23 && out.len() < most { out.push(s) }
+    }
+    out
+}
+
 priv fn shapes(mut pic: Pic, sky: Sky, way: Way, twinkling: bool, above: i32) {
     let h = pic.h - above
     for index in 0..(pic.w * h / 4400).to_u32() {
-        let r = Random.of(sky.seed + 77, index)
-        let across = r.next()
-        let height = if r.next() < 0.45 { way.middle(across) + (r.next() - 0.5) * 0.3 } else { r.next() * HORIZON * 0.92 }
-        if (index % 3 == 0) == twinkling { shape(mut pic, sky, mut r, across, above + (std.num.clamp(height, 0.0, HORIZON) * h.to_f32()).to_i32()) }
+        let s = Star.of(sky, way, index)
+        if (index % 3 == 0) == twinkling { shape(mut pic, s.size, s.tone, s.across, above + (s.height * h.to_f32()).to_i32()) }
     }
     for index in 0..(pic.w * above / 9000).to_u32() {
         let r = Random.of(sky.seed + 523, index)
-        if (index % 3 == 0) == twinkling { let (across, y) = (r.next(), (r.next() * above.to_f32()).to_i32()); shape(mut pic, sky, mut r, across, y) }
+        if (index % 3 == 0) == twinkling {
+            let (across, y, size) = (r.next(), (r.next() * above.to_f32()).to_i32(), r.next())
+            shape(mut pic, size, sky.tone(r.next()), across, y)
+        }
     }
 }
 
-priv fn shape(mut pic: Pic, sky: Sky, mut r: Random, across: f32, y: i32) {
-    let size = r.next()
+priv fn shape(mut pic: Pic, size: f32, tone: Colour, across: f32, y: i32) {
     let what: [str] = if size < 0.6 { SMALL } else if size < 0.92 { CROSS } else { GREAT }
-    pic.stitch(what, (across * pic.w.to_f32()).to_i32(), y, sky.tone(r.next()))
+    pic.stitch(what, (across * pic.w.to_f32()).to_i32(), y, tone)
 }
 
 priv const SMALL: [str; 3] = [".1.", "141", ".1."]

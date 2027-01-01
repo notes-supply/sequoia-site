@@ -70,6 +70,7 @@ pub struct Plan {
     pub gifts: Vec<Gift> = []
     pub note: str = ""
     pub hosts: Vec<str> = []
+    pub host_at: str = ""
     pub more: str = ""
     pub race: str = ""
     pub layout: Vec<Block> = []

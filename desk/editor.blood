@@ -17,7 +17,7 @@ pub struct Desk {
 }
 
 @derive(Copy, Eq, Show, web.Wire)
-pub enum Slot { Name, Line, About, More, Seek, Rules, Note, Counts, Race, Starts, Ends, Top, Low, Accent, Second, Star, Sign, Guest, Paid, Coin, Per }
+pub enum Slot { Name, Line, About, More, Seek, HostAt, Rules, Note, Counts, Race, Starts, Ends, Top, Low, Accent, Second, Star, Sign, Guest, Paid, Coin, Per }
 
 @derive(Copy, Eq, Show, web.Wire)
 pub enum Aim { Face, Gift(Spot), What(Spot), Raffle(u64), Prize(u64), Given(u64), Built(u64), Text(Slot), Word(u64) }
@@ -136,6 +136,7 @@ priv fn edit(mut s: Desk, move e: Edit, mut c: web.Cmds<Edit>) {
                 .About => s.plan.about = text
                 .More => s.plan.more = text
                 .Seek => s.seek = text
+                .HostAt => s.plan.host_at = text
                 .Note => s.plan.note = text
                 .Rules => s.plan.rules = [line.trim().clone() for line in text.split("\n") if !line.trim().is_empty()]
                 .Counts => s.plan.counts = text
@@ -265,7 +266,7 @@ priv fn draw_editor(s: Desk, mut v: web.View<Edit>) {
     look.scene(s.shown.sky(), art.Colour.parse(s.shown.second), s.stamp, "tall", "", { v =>
         v.h1(class: "lit-name") { v => look.rich(if p.name.is_empty() { "Your event" } else { p.name.clone() }, mut v) }
         v.p(class: "when") { v => v.text(if p.ends > p.starts { look.span(p.starts, p.ends) } else { "No dates yet" }) }
-        if !p.about.is_empty() { v.p(class: "prose") { v => look.rich(p.about, mut v) } }
+        look.lines(p.about, mut v)
         v.div(class: "tally") { v => live.tally(sample(p), mut v) }
         v.div(class: "leaders") { v => live.leaders(live.Standings { rows: s.rows.clone() }, mut v) }
     }, mut v)
@@ -447,6 +448,10 @@ priv fn words(s: Desk, mut v: web.View<Edit>) {
             v.span { v => v.text("Hosts") }
             v.div(class: "mine") { v =>
                 for name in p.hosts { v.div(key: name) { v => look.face(name, mut v); v.text(name); cross(.Host(name.clone()), mut v) } }
+                if !p.hosts.is_empty() { v.select(label: "Where hosts are shown") { v =>
+                    v.on_change { move t => .Text(.HostAt, move t) }
+                    for (key, name) in [("", "Not shown"), ("top", "Shown at the top"), ("bottom", "Shown at the bottom")] { v.option(key, name, p.host_at == key) }
+                } }
                 v.el("button", class: "drop-down add-host") { v => v.attr("type", "button"); v.on_click(.Hosts); v.text("Add a host"); v.el("i", class: "chevron") { _ => } }
             }
         }

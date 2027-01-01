@@ -9,10 +9,19 @@ pub fn scene<M: Storable>(sky: art.Sky, second: art.Colour, stamp: str, class: s
         v.attr("style", "--top:${sky.top.css()};--low:${sky.low.css()};--one:${sky.accent.css()};--ink-one:${sky.accent.ink().css()};--two:${second.ink().css()}$named")
         layer("stars", sky, "stars", small, stamp, mut v)
         layer("stars twinkling", sky, "twinkling", small, stamp, mut v)
+        if !small { glints(sky, mut v) }
         if !(sky.sign is .None && sky.guest is .None) { layer("sights", sky, "sights", small, stamp, mut v) }
         layer(near, sky, near, small, stamp, mut v)
         body(mut v)
     }
+}
+
+priv fn glints<M: Storable>(sky: art.Sky, mut v: web.View<M>) {
+    let r = art.Random.new(sky.seed + 5)
+    v.div(class: "glints", decorative: true) { v => for s in sky.bright(16) {
+        let (time, late) = (6.0 + r.next() * 8.0, r.next() * 14.0)
+        v.el("i") { v => v.attr("style", "--a:${s.across * 100.0}%;top:${s.height * 100.0}%;--c:${s.tone.css()};animation-duration:${time}s;animation-delay:-${late}s") }
+    } }
 }
 
 pub fn layer<M: Storable>(class: str, sky: art.Sky, file: str, small: bool, stamp: str, mut v: web.View<M>) {

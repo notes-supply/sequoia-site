@@ -44,6 +44,7 @@ pub fn event(e: Event, pools: Vec<Pool>, note: str, visit: Visit) -> Vec<u8> {
             if !note.is_empty() { v.p(class: "example") { v => v.text(note) } }
             stage(e, visit, "tall", { _ => }, mut v)
             body(e, pools, visit, mut v)
+            if e.plan.host_at == "bottom" { v.div(class: "page block") { v => hosts(e.plan, mut v) } }
         }
         foot(visit, mut v)
     }
@@ -138,8 +139,8 @@ pub fn hero(e: Event, visit: Visit, told: bool, mut v: web.View<()>) {
     v.h1(class: "lit-name") { v => v.attr("style", "view-transition-name:name-${e.plan.slug}"); look.rich(e.plan.name, mut v) }
     let stage = e.plan.stage(visit.now)
     when(e.plan, stage is .Over, visit, mut v)
-    if told { hosts(e.plan, mut v) }
-    if told && !e.plan.about.is_empty() { v.p(class: "prose") { v => look.rich(e.plan.about, mut v) } }
+    if told && e.plan.host_at == "top" { hosts(e.plan, mut v) }
+    if told { look.lines(e.plan.about, mut v) }
     match stage {
         .Soon => {}
         .Live => v.mount(live.tally_app().with(e.tally.clone()), src: visit.wasm(), build_id: visit.stamp, class: "tally"),

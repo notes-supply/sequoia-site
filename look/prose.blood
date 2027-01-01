@@ -38,3 +38,7 @@ priv fn linked<M: Storable>(text: str, mut v: web.View<M>) {
     }
     if !plain.trim().is_empty() { rich(plain, mut v) }
 }
+
+pub fn lines<M: Storable>(text: str, mut v: web.View<M>) {
+    for line in text.split("\n") { if !line.trim().is_empty() { v.p(class: "prose") { v => rich(line.trim(), mut v) } } }
+}
