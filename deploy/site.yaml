@@ -27,7 +27,7 @@ spec:
           ports:
             - {name: http, containerPort: 4100}
           env:
-            - {name: SITE_BACKEND, value: "http://backend.sequoia.svc.cluster.local:8081"}
+            - {name: SITE_BACKEND, value: "http://site-data.sequoia.svc.cluster.local:8090"}
             - {name: SITE_ACCOUNTS, value: "http://identity.sequoia.svc.cluster.local:8081"}
             - {name: SITE_FACES, value: "http://nmsr.sequoia.svc.cluster.local:8080"}
             - {name: SITE_SIGN_IN, value: "https://api.seqwawa.com"}
