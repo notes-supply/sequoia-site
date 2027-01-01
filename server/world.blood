@@ -24,7 +24,6 @@ pub fn first_day(now: i64) -> i64 {
 }
 
 priv fn date(day: i64) -> std.time.Date { look.moment(day * 86_400).date }
-priv fn short_day(day: i64) -> str { "${date(day).day.to_i64()} ${std.time.month_short(date(day).month)}" }
 
 pub fn assemble(all: Everyone, feed: Feed, spent: Map<str, Vec<Spent>>, now: i64) -> World {
     let kinds = raid_kinds(all.kinds)

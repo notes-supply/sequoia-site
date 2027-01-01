@@ -66,6 +66,7 @@ priv const AWARDS: u32 = 32
 priv const SERVICES: u32 = 33
 priv const REMOVE: u32 = 34
 priv const EXPORT: u32 = 35
+priv const PREVIEW: u32 = 36
 
 priv const PAGE: http.RoutePolicy = http.RoutePolicy { body_plan: .Worker { max_bytes: .Some(200_000) } }
 
@@ -75,6 +76,7 @@ pub layer Site: http.Exchange needs { Place, Door, Plans, http.SseHub, std.sys.C
         b.add(.Post, "/manage/events/save", SAVE, PAGE)?
         b.add(.Post, "/manage/raffle", ROLL, PAGE)?
         b.add(.Post, "/manage/events/remove", REMOVE, PAGE)?
+        b.add(.Post, "/manage/events/preview", PREVIEW, PAGE)?
         b.add_stream(.Get, "/events/{slug}/live", FEED)?
     }
     fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
@@ -138,7 +140,7 @@ priv fn answer(route: u32, req: http.Request, first: str, visit: pages.Visit) ->
             page(req, pages.events(now, [Guild.event(plan, visit.name()) for plan in all if plan.slug != shown], visit))
         }
         EVENT => match seen(first, visit) {
-            .Some(plan) => { let e = Guild.event(plan, visit.name()); page(req, pages.event(e, pools(e), visit)) }
+            .Some(plan) => { let e = Guild.event(plan, visit.name()); page(req, pages.event(e, pools(e), "", visit)) }
             .None => page(req, pages.closed("Events", visit)),
         },
         DRAW => draw_page(req, first, web.query(query, "raffle") ?? "", visit),
@@ -161,6 +163,7 @@ priv fn answer(route: u32, req: http.Request, first: str, visit: pages.Visit) ->
             _ => page(req, pages.closed("Manage", visit)),
         },
         SAVE => if staff && web.http.check_csrf(req) { save(std.text.from_utf8_lossy(req.body_bytes()), visit.id()) } else { http.Response.status(403) },
+        PREVIEW => if staff && web.http.check_csrf(req) { preview(req, visit) } else { http.Response.status(403) },
         REMOVE => if staff && web.http.check_csrf(req) { remove(web.Form.from_urlencoded(std.text.from_utf8_lossy(req.body_bytes())), visit.id()) } else { http.Response.status(403) },
         EXPORT => match Plans.one(first) {
             .Some(plan) if staff => http.Response.text(200, export(plan)).with_content_type("text/csv; charset=utf-8").with_header("Content-Disposition", "attachment; filename=\"${plan.slug}.csv\"").with_header("Cache-Control", "no-store"),
@@ -194,6 +197,21 @@ priv fn example(visit: pages.Visit) -> Vec<live.Row> needs { Guild, Plans } {
         if e.standings.rows.len() > 2 { return e.standings.rows.slice(0, 3) }
     }
     []
+}
+
+priv fn preview(req: http.Request, visit: pages.Visit) -> http.Response needs { Guild, Plans } {
+    let form = web.Form.from_urlencoded(std.text.from_utf8_lossy(req.body_bytes()))
+    let plan = std.json.decode<look.Plan>(form.get("plan") ?? "") catch { std.json.Bad { .. } => return http.Response.text(400, "That event could not be read.") }
+    let here = "/events/${plan.slug}"
+    let e = Guild.event(plan, visit.name())
+    if e.standings.rows.len() > 2 { return page(req, pages.event(e, pools(e), "", pages.Visit { path: here, ..visit.clone() })) }
+    for other in Plans.all() {
+        let real = Guild.event(other, visit.name())
+        if real.standings.rows.len() > 11 && (plan.counts == "wars") == (other.counts == "wars") { e = real.as_if(plan); break }
+    }
+    let scores = [(r.who.clone(), r.value) for r in e.standings.rows]
+    let drawn = [pages.Pool { raffle: r.clone(), tickets: plan.pool(r, 0, scores) } for r in plan.raffles]
+    page(req, pages.event(e, drawn, "Example numbers", pages.Visit { now: plan.starts + (plan.ends - plan.starts) / 2, path: here, ..visit.clone() }))
 }
 
 priv fn pools(e: pages.Event) -> Vec<pages.Pool> needs { Guild } { [pages.Pool { raffle: r.clone(), tickets: e.plan.pool(r, next_place(r), Guild.scores(e.plan, r)) } for r in e.plan.raffles] }
@@ -306,8 +324,8 @@ priv fn thing(req: http.Request, name: str) -> http.Response needs { Place, std.
     match name {
         "rule.png" => day(picture(art.rule())),
         "grove.png" => day(picture(art.grove())),
-        "frame.png" => day(picture(art.card(false))),
-        "frame-edge.png" => day(picture(art.card(true))),
+        "square.png" => day(picture(art.card(false))),
+        "square-edge.png" => day(picture(art.card(true))),
         "stump-1.png" => day(picture(art.stump(22))),
         "stump-2.png" => day(picture(art.stump(15))),
         "stump-3.png" => day(picture(art.stump(10))),

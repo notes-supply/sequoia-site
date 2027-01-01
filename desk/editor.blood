@@ -206,6 +206,11 @@ priv fn draw_editor(s: Desk, mut v: web.View<Edit>) {
                 v.attr("value", if p.published { "no" } else { "yes" })
                 v.text(if p.published { "Take it down" } else { "Publish" })
             }
+            v.el("button", class: "key quiet", disabled: shut) { v =>
+                v.attr("formaction", "/manage/events/preview")
+                v.attr("formtarget", "preview")
+                v.text("See the page")
+            }
         }
     }
 }
@@ -237,7 +242,7 @@ priv fn words(s: Desk, mut v: web.View<Edit>) {
             }
         } }
         box("Rules, one on each line", mut v) { v => v.field("rules", "Rules", std.text.join(p.rules, "\n"), web.FieldOptions { kind: .Area }) { move t => .Text(.Rules, move t) } }
-        flag("Everybody who is signed in can see it, not only members", p.public, .Public, mut v)
+        flag("Visible outside the guild", p.public, .Public, mut v)
     }
 }
 
@@ -345,7 +350,7 @@ priv fn raffles(s: Desk, mut v: web.View<Edit>) {
         }
         v.el("button", class: "key quiet") { v => v.attr("type", "button"); v.on_click(.Add(.Raffle)); v.text("Add a raffle") }
         if !s.plan.raffles.is_empty() {
-            flag("A member can win only once in this event", s.plan.once, .Once, mut v)
+            flag("One win for each member", s.plan.once, .Once, mut v)
             flag("Only staff can watch the draw", s.plan.quiet, .Quiet, mut v)
         }
     }

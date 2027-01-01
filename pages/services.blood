@@ -1,24 +1,23 @@
 namespace pages
 
-priv struct Service { name: str, href: str, icon: str, about: str }
+priv struct Service { name: str, href: str, icon: str }
 priv const SERVICES: [Service; 6] = [
-    Service { name: "Bag shop", href: "/services/bagshop", icon: "crate.svg", about: "Stock, prices and your orders" },
-    Service { name: "Requests", href: "/services/requests", icon: "le.svg", about: "Aspects and guild tomes" },
-    Service { name: "Tower calculator", href: "/services/tower-calc", icon: "tower.svg", about: "A tower's health, damage and defence" },
-    Service { name: "News", href: "/news", icon: "scroll.svg", about: "What has happened in the guild" },
-    Service { name: "Rankings", href: "/statistics/global/rankings", icon: "insignia_gold.png", about: "Every guild's season, raids and wars" },
-    Service { name: "Players", href: "/statistics/global/players", icon: "rank.svg", about: "Anybody on Wynncraft" },
+    Service { name: "Bag shop", href: "/services/bagshop", icon: "crate.svg" },
+    Service { name: "Requests", href: "/services/requests", icon: "le.svg" },
+    Service { name: "Tower calculator", href: "/services/tower-calc", icon: "tower.svg" },
+    Service { name: "News", href: "/news", icon: "scroll.svg" },
+    Service { name: "Rankings", href: "/statistics/global/rankings", icon: "insignia_gold.png" },
+    Service { name: "Players", href: "/statistics/global/players", icon: "rank.svg" },
 ]
 
 pub fn services(visit: Visit) -> Vec<u8> {
-    web.page_bytes(head("Services, Sequoia", "The bag shop, requests, the tower calculator and more.", false, visit)) { v =>
+    web.page_bytes(head("Services, Sequoia", "Sequoia's services.", false, visit)) { v =>
         top(visit, mut v)
         v.main { v => v.section(class: "page first") { v =>
             v.h1 { v => v.text("Services") }
             v.ul(class: "services") { v => for s in SERVICES { v.li { v => v.link(s.href) { v =>
                 look.thing(s.icon, mut v)
                 v.cls_text("b", "name", s.name)
-                v.cls_text("span", "soft", s.about)
             } } } }
         } }
         foot(visit, mut v)

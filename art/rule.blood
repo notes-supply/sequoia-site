@@ -16,7 +16,7 @@ pub fn rule() -> Pic {
 }
 
 pub fn card(ring: bool) -> Pic {
-    let pic = Pic.new(244, 292)
+    let pic = Pic.new(244, 244)
     for y in 0..pic.h {
         for x in 0..pic.w {
             if stepped(x, y, pic, 0) && !(ring && stepped(x, y, pic, 2)) { pic.dot(x, y, GOLD) }

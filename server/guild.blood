@@ -21,7 +21,7 @@ priv fn viewer_of(s: World, who: str) -> Option<pages.Viewer> {
 }
 
 priv fn leaders_of(s: World, lead: str) -> Vec<look.Leader> {
-    [look.Leader { who: m.who.clone(), online: m.online, facts: m.facts.slice(0, std.num.min(3, m.facts.len())), hidden: m.hidden.clone(), branches: [look.find(s.titles.branches, b.key) for b in m.titles.branches] } for m in s.people if m.lead == lead]
+    [look.Leader { who: m.who.clone(), online: m.online, facts: m.facts.slice(0, std.num.min(3, m.facts.len())), hidden: m.hidden.clone() } for m in s.people if m.lead == lead]
 }
 
 priv fn profile_of(s: World, name: str) -> Option<pages.Profile> {

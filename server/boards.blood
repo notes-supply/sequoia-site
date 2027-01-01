@@ -44,7 +44,7 @@ priv fn tables(people: Vec<Member>, today: u32, first: i64) -> Vec<Table> {
 }
 
 priv fn guild_days(people: Vec<Member>, what: str, count: i64, now: i64, first: i64) -> Vec<pages.Day> {
-    let days: Vec<pages.Day> = [pages.Day { name: short_day(first + d), parts: Vec.filled(if what == "raids" { look.RAIDS.len() } else { 1 }, 0) } for d in now - count + 1..now + 1]
+    let days: Vec<pages.Day> = [pages.Day { name: look.short_day(first + d), parts: Vec.filled(if what == "raids" { look.RAIDS.len() } else { 1 }, 0) } for d in now - count + 1..now + 1]
     for m in people { if m.member { for d in m.days {
         let at = d.at.to_i64() - (now - count + 1)
         if at < 0 || at >= count { continue }

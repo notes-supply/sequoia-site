@@ -1,18 +1,18 @@
 namespace pages
 
-pub struct Area { pub key: str, pub name: str, pub about: str, pub branch: str, pub href: str }
+pub struct Area { pub key: str, pub name: str, pub branch: str, pub href: str }
 pub const AREAS: [Area; 5] = [
-    Area { key: "events", name: "Events", about: "Make and change events, and draw raffles", branch: "events", href: "/manage/events" },
-    Area { key: "treasury", name: "Bag shop", about: "Stock and orders of the bag shop", branch: "treasury", href: "/manage/treasury/bagshop" },
-    Area { key: "community", name: "News", about: "Write news and announcements, and export stats", branch: "community", href: "/manage/community/posts" },
-    Area { key: "discord", name: "Discord", about: "Messages, welcomes, ceremonies and achievements", branch: "community military development", href: "/manage/discord" },
-    Area { key: "development", name: "Log", about: "See who changed what", branch: "development", href: "/manage/development/audit" },
+    Area { key: "events", name: "Events", branch: "events", href: "/manage/events" },
+    Area { key: "treasury", name: "Bag shop", branch: "treasury", href: "/manage/treasury/bagshop" },
+    Area { key: "community", name: "News", branch: "community", href: "/manage/community/posts" },
+    Area { key: "discord", name: "Discord", branch: "community military development", href: "/manage/discord" },
+    Area { key: "development", name: "Log", branch: "development", href: "/manage/development/audit" },
 ]
 
 pub fn Viewer.reason(v: Viewer, area: str) -> str { if v.admin { "Website admin" } else { reason(v.titles, area) } }
 
 pub fn reason(t: look.Titles, area: str) -> str {
-    let lead = if area == "discord" { "owner chief" } else { "owner chief strategist" }
+    let lead = if area == "discord" || area == "events" { "owner chief" } else { "owner chief strategist" }
     if !t.guild.is_empty() && lead.split(" ").contains(t.guild) { return look.step(look.GUILD_RANKS[..], t.guild) }
     for a in AREAS {
         if a.key != area { continue }
@@ -74,14 +74,13 @@ pub fn access(all: Vec<Holder>, visit: Visit) -> Vec<u8> {
     shell("Who can do what", "access", visit) { v => for a in AREAS {
         v.section { v =>
             v.h2 { v => v.text(a.name) }
-            v.p(class: "soft") { v => v.text(a.about) }
             v.dl(class: "terms") { v => for why in reasons(all, a.key) { v.div { v =>
                 v.dt { v => v.text(why) }
                 v.dd { v => people([h.who.clone() for h in all if reason(h.titles, a.key) == why], mut v) }
             } } }
         }
     }
-    v.p(class: "soft") { v => v.text("Website admins can do everything. Their roles are set in Discord.") } }
+    v.p(class: "soft") { v => v.text("Website admins can do everything") } }
 }
 
 priv fn reasons(all: Vec<Holder>, area: str) -> Vec<str> {
@@ -100,7 +99,7 @@ pub fn closed(name: str, visit: Visit) -> Vec<u8> {
         top(visit, mut v)
         v.main { v => look.scene(DUSK, art.Colour.of(0xffe9a8), visit.stamp, "brow closed", "", { v =>
             v.h1 { v => v.text(name) }
-            v.p(class: "when") { v => v.text(if visit.viewer.is_none() { "Sign in to see this" } else { "This is not for you, or it does not exist" }) }
+            v.p(class: "when") { v => v.text(if visit.viewer.is_none() { "Sign in to see this" } else { "Not found" }) }
             let to = "/sign-in?to=${visit.path}"
             if visit.viewer.is_none() { v.link(to, class: "key") { v => v.text("Sign in") } } else { v.link("/", class: "key quiet") { v => v.text("Home") } }
         }, mut v) }

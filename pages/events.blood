@@ -3,7 +3,7 @@ namespace pages
 priv fn Event.live(e: Event, now: i64) -> bool { e.plan.stage(now) is .Live }
 
 pub fn events(now: Option<Event>, others: Vec<Event>, visit: Visit) -> Vec<u8> {
-    web.page_bytes(head("Events, Sequoia", "What the guild is doing together, and what it did before.", now.is_some(), visit)) { v =>
+    web.page_bytes(head("Events, Sequoia", "Events in Sequoia.", now.is_some(), visit)) { v =>
         top(visit, mut v)
         v.main { v =>
             if now is .Some(e) {
@@ -18,12 +18,30 @@ pub fn events(now: Option<Event>, others: Vec<Event>, visit: Visit) -> Vec<u8> {
     }
 }
 
-pub fn event(e: Event, pools: Vec<Pool>, visit: Visit) -> Vec<u8> {
+pub fn Event.as_if(e: Event, plan: look.Plan) -> Event {
+    let out = e.clone()
+    let top = std.num.max(1, e.standings.rows[0].value)
+    let best = if plan.tiers.is_empty() { top } else { plan.tiers[plan.tiers.len() - 1].at * 6 / 5 }
+    let of = if plan.goal() == 0 { e.tally.raids } else { plan.goal() * 11 / 20 }
+    out.plan = plan.clone()
+    out.tally = live.Tally { raids: of, goal: plan.goal(), unit: plan.unit(), icon: plan.icon(), tiers: plan.goals.clone() }
+    out.standings = live.Standings { tiers: plan.tiers.clone(), icon: plan.icon(), unit: plan.short_unit(), total: of, rows: [live.Row { value: scaled(r.value, best, top), before: scaled(r.value, best, top), ..r.clone() } for r in e.standings.rows] }
+    out.mine = scaled(e.mine, best, top)
+    let days = std.num.min(e.nights.len().to_i64(), std.num.max(1, (plan.ends - plan.starts) / 86_400))
+    out.nights = [Day { name: look.short_day(plan.starts / 86_400 + i), parts: [scaled(e.nights[i.to_u64()].parts[0], of, std.num.max(1, e.tally.raids))] } for i in 0..days]
+    out.teams = [Team { names: t.names.clone(), raids: std.num.max(1, scaled(t.raids, best, top)) } for t in e.teams]
+    out
+}
+
+priv fn scaled(n: u32, to: u32, from: u32) -> u32 { (n.to_u64() * to.to_u64() / from.to_u64()).to_u32() }
+
+pub fn event(e: Event, pools: Vec<Pool>, note: str, visit: Visit) -> Vec<u8> {
     let name = "${e.plan.name}, Sequoia"
     let several = !e.plan.tiers.is_empty() || !e.nights.is_empty() || !e.teams.is_empty()
     web.page_bytes(head(name, e.plan.about, e.plan.stage(visit.now) != .Over, visit)) { v =>
         top(visit, mut v)
         v.main { v =>
+            if !note.is_empty() { v.p(class: "example") { v => v.text(note) } }
             stage(e, visit, "tall", { _ => }, mut v)
             v.div(class: if several { "page two" } else { "page lone" }) { v =>
                 v.attr("style", "--one:${e.plan.sky().accent.css()};--two:${art.Colour.parse(e.plan.second).css()}")

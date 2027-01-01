@@ -18,7 +18,7 @@ pub const GROVE: art.Sky = art.Sky {
 }
 
 pub fn stats(b: Board, visit: Visit) -> Vec<u8> {
-    web.page_bytes(head("Stats, Sequoia", "Who raided, warred and played the most.", false, visit)) { v =>
+    web.page_bytes(head("Stats, Sequoia", "Raids, wars, playtime and professions in Sequoia.", false, visit)) { v =>
         top(visit, mut v)
         v.main { v =>
             look.scene(DUSK, art.Colour.of(0xffe9a8), visit.stamp, "podium", "", { v =>
@@ -60,7 +60,7 @@ priv fn find(problem: str, names: Vec<str>, mut v: web.View<()>) {
 }
 
 pub fn nobody(name: str, names: Vec<str>, visit: Visit) -> Vec<u8> {
-    web.page_bytes(head("Stats, Sequoia", "Find a member.", false, visit)) { v =>
+    web.page_bytes(head("Stats, Sequoia", "Stats in Sequoia.", false, visit)) { v =>
         top(visit, mut v)
         v.main { v => look.scene(DUSK, art.Colour.of(0xffe9a8), visit.stamp, "podium", "", { v => find("Nobody in Sequoia is called ${name}.", names, mut v) }, mut v) }
         foot(visit, mut v)

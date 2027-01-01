@@ -46,13 +46,13 @@ pub fn raffles(e: Event, pools: Vec<Pool>, visit: Visit, mut v: web.View<()>) {
                 }
             }
         } }
-        if e.plan.once { v.p(class: "soft") { v => v.text("A member can win once in this event") } }
+        if e.plan.once { v.p(class: "soft") { v => v.text("One win for each member") } }
     }
 }
 
 priv fn mine(pool: Pool, name: str, mut v: web.View<()>) {
     if told(pool.raffle, 9_999_999_999).len().to_u32() >= pool.raffle.places { return }
-    for t in pool.tickets { if t.name == name { v.p { v => v.text("You have ${look.grouped(t.tickets)} of ${look.grouped(all_of(pool.tickets))} tickets, ${look.share(t.tickets, all_of(pool.tickets))} in one draw") } } }
+    for t in pool.tickets { if t.name == name { v.p { v => v.text("You: ${look.grouped(t.tickets)} of ${look.grouped(all_of(pool.tickets))} tickets") } } }
 }
 
 pub fn stage_page(e: Event, pools: Vec<Pool>, at: u64, running: Option<look.Won>, faces: Vec<look.Person>, visit: Visit) -> Vec<u8> {

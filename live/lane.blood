@@ -118,10 +118,6 @@ priv fn card(l: look.Leader, at: u64, first: bool, mut v: web.View<Hand>) {
             v.cls_text("b", "call", l.who.name)
             v.cls("span", "titles") { v => look.rank(l.who, mut v) }
         }
-        if !l.branches.is_empty() { v.p(class: "of") { v => for b in l.branches { v.span { v =>
-            if !b.colour.is_empty() { v.attr("style", "color:${art.Colour.parse(b.colour).ink().css()}") }
-            v.text(b.name)
-        } } } }
         v.dl { v =>
             if l.facts.is_empty() { v.div { v => v.dt { v => v.text("Stats") }; v.dd { v => v.text(l.hidden) } } }
             for fact in l.facts {
