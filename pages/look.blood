@@ -23,7 +23,7 @@ pub fn sitemap() -> str {
 pub fn head(title: view str, line: view str, moving: bool, visit: Visit) -> web.Head {
     web.Head {
         title, description: line, noindex: visit.hidden(), color_scheme: "dark",
-        social: web.Social { card: .LargeImage, site_name: "Sequoia", image: "$HOME/assets/preview.jpg", image_width: 1200, image_height: 630, image_alt: "Sequoia" }, theme_color: "#0c0e17",
+        social: web.Social { card: .LargeImage, site_name: "Sequoia", image: "$HOME/assets/preview.jpg?${visit.stamp}", image_width: 1200, image_height: 630, image_alt: "Sequoia" }, theme_color: "#0c0e17",
         styles: ["/assets/site.css?${visit.stamp}", "/people/${visit.people}.css"],
         preload_fonts: ["/assets/minecraft.woff2", "/assets/minecraft-bold.woff2", "/assets/inter.woff2"],
         icons: web.Icons { png32: "/things/logo.png" },
