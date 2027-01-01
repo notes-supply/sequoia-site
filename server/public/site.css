@@ -715,7 +715,8 @@ dd { font-size: var(--title); line-height: 1.15; }
 .seats { --seat: 30px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: calc(var(--row) * (var(--seat) + 8px) - 8px); margin-top: 20px; }
 .seats.many { --seat: 18px; }
 .seats li { width: var(--seat); height: var(--seat); background: rgb(8 9 18 / 0.5); box-shadow: 0 0 0 2px color-mix(in srgb, var(--one) 20%, #262b40); transition: box-shadow 0.4s; }
-.seats .face { --face: var(--seat); animation: arrive 0.5s var(--ease) both; }
+.seats .face { --face: var(--seat); }
+.seats .fresh .face { animation: arrive 0.5s var(--ease) both; }
 .seats .now { box-shadow: 0 0 0 2px var(--one); }
 .winner { min-height: 112px; margin-top: 30px; max-width: 100%; }
 .winner .lit-name { font-size: clamp(24px, (100vw - 40px) / var(--letters) * 1.65, var(--name)); line-height: 1.1; white-space: nowrap; animation: arrive 0.7s var(--ease) both; }

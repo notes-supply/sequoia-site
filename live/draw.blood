@@ -371,7 +371,7 @@ priv fn seats(s: Glade, mut v: web.View<Sway>) {
         let who: Option<str> = .None
         for seat in s.d.won { if seat.place == place { who = .Some(seat.name.clone()) } }
         let key = "$place"
-        v.li(key: key, class: if now && s.d.roll.seat.place == place { "now" } else { "" }) { v =>
+        v.li(key: key, class: if s.d.roll.seat.name.is_empty() || s.d.roll.seat.place != place { "" } else if now { "now" } else { "fresh" }) { v =>
             if who is .Some(name) { look.face(name, mut v); look.tip(name, { _ => }, mut v) }
         }
     } }
