@@ -1,0 +1,84 @@
+namespace server
+
+@derive(std.Json)
+priv struct Theme { sky: Vec<str>, accent: str, @std.Json(rename: "accentSecondary") second: str, star: str }
+
+@derive(std.Json)
+priv struct Mark { at: u32, unlock: str, label: Option<str> }
+
+@derive(std.Json)
+priv struct Goal { label: str, current: u32, target: u32, milestones: Vec<Mark> }
+
+@derive(std.Json)
+priv struct Own { id: str, at: u32, unlock: str, leaf: Option<u32>, reached: bool }
+
+@derive(std.Json)
+priv struct You { count: u32, rank: Option<u64>, milestones: Vec<Own> }
+
+@derive(std.Json)
+priv struct Top { username: str, uuid: str, count: u32 }
+
+@derive(std.Json)
+priv struct Active {
+    slug: str, name: str, tagline: str, url: str, status: str, @std.Json(rename: "startsAt") starts: str, @std.Json(rename: "endsAt") ends: str, theme: Theme,
+    @std.Json(rename: "iconUrl") icon: Option<str>, raid: Option<str>, goal: Option<Goal>, unit: str, you: Option<You>, top: Vec<Top>,
+}
+
+@derive(std.Json)
+priv struct Actives { events: Vec<Active> }
+
+@derive(std.Json)
+priv struct Award { @std.Json(rename: "awardId") id: str, @std.Json(rename: "playerUuid") player: str, leaf: u32, event: str, @std.Json(rename: "eventName") name: str, milestone: str, at: u32 }
+
+@derive(std.Json)
+priv struct Awards { awards: Vec<Award> }
+
+priv const WEEK: i64 = 7 * 86_400
+
+priv fn said(rewards: Vec<look.Reward>) -> str { std.text.join([if r.count > 1 { "${look.grouped(r.count)} ${r.what}" } else { r.what.clone() } for r in rewards], " + ") }
+
+priv fn leaf_of(tier: look.Tier) -> u32 {
+    let sum: u32 = 0
+    for r in tier.rewards { if r.item == "leaf" { sum += r.count } }
+    sum
+}
+
+pub fn active_events(move viewer: Option<pages.Viewer>, home: str, now: i64) -> http.Response needs { Guild, Plans } {
+    let visit = pages.Visit { path: "", viewer, stamp: "", people: "", now }
+    let out: Vec<Active> = []
+    for plan in Plans.all() {
+        if !plan.published || plan.stage(now) is .Over || plan.starts > now + WEEK || !(plan.public || visit.sees(plan)) { continue }
+        let live_now = plan.stage(now) is .Live
+        let r = Guild.result(plan)
+        let insider = match visit.viewer { .Some(v) => v.member || visit.may("events"), .None => false }
+        let board = if insider && live_now { r.standings.clone() } else { [] }
+        let you: Option<You> = .None
+        if visit.viewer is .Some(v) && insider && live_now {
+            let (count, rank): (u32, Option<u64>) = (0, .None)
+            for i in 0..board.len() { if board[i].0 == v.id { count = board[i].2; rank = .Some(i + 1) } }
+            you = .Some(You { count, rank, milestones: [Own { id: t.key.clone(), at: t.at, unlock: said(t.rewards), leaf: if leaf_of(t) > 0 { .Some(leaf_of(t)) } else { .None }, reached: count >= t.at } for t in plan.tiers] })
+        }
+        let raid: Option<str> = .None
+        for one in look.RAIDS { if one.key == plan.counts { raid = .Some(if one.key == "nol" { "Orphion's Nexus of Light" } else { one.name.clone() }) } }
+        out.push(Active {
+            slug: plan.slug.clone(), name: plan.name.clone(), tagline: plan.line.clone(), url: "$home/events/${plan.slug}", status: if live_now { "live" } else { "upcoming" },
+            starts: std.time.format_rfc3339(look.stamp(plan.starts)), ends: std.time.format_rfc3339(look.stamp(plan.ends)),
+            theme: Theme { sky: [plan.top.clone(), plan.low.clone()], accent: "#${art.Colour.parse(plan.accent).ink().hex()}", second: "#${art.Colour.parse(plan.second).ink().hex()}", star: plan.star.clone() },
+            icon: if raid.is_none() { .None } else { .Some("https://api.seqwawa.com/assets/raid-icons/raid_icon_${if plan.counts == "twp" { "wtp" } else { plan.counts }}_transparent.png") }, raid,
+            goal: if plan.goals.is_empty() { .None } else { .Some(Goal { label: look.capital(plan.unit()), current: r.total, target: plan.goal(), milestones: [Mark { at: t.at, unlock: said(t.rewards), label: .None } for t in plan.goals] }) },
+            unit: plan.short_unit(), you, top: [Top { username: name.clone(), uuid: id.clone(), count: n } for (id, name, n) in board.slice(0, std.num.min(10, board.len()))],
+        })
+    }
+    http.Response.json(200, Actives { events: out }).with_header("Cache-Control", "private, no-store")
+}
+
+pub fn leaf_awards(now: i64) -> http.Response needs { Guild, Plans } {
+    let awards: Vec<Award> = []
+    for plan in Plans.all() {
+        if !plan.published || plan.stage(now) is .Soon || plan.ends < now - 2 * WEEK { continue }
+        for (id, _, n) in Guild.result(plan).standings { for t in plan.tiers {
+            if leaf_of(t) > 0 && n >= t.at { awards.push(Award { id: "event:${plan.slug}:${t.key}:$id", player: id.clone(), leaf: leaf_of(t), event: plan.slug.clone(), name: plan.name.clone(), milestone: said(t.rewards), at: t.at }) }
+        } }
+    }
+    http.Response.json(200, Awards { awards }).with_header("Cache-Control", "no-store")
+}

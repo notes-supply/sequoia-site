@@ -189,7 +189,7 @@ pub fn player(p: Profile, all: Vec<Holder>, catalog: look.Catalog, visit: Visit)
                     v.h2 { v => v.text("Honours") }
                     shelves(p.titles, all, mut v)
                 }
-                v.section(class: "pair") { v =>
+                if p.hidden.is_empty() { v.section(class: "pair") { v =>
                     v.div { v =>
                         v.h2 { v => v.text("Raids") }
                         by_kind(p.raids, mut v)
@@ -198,7 +198,7 @@ pub fn player(p: Profile, all: Vec<Holder>, catalog: look.Catalog, visit: Visit)
                         v.h2 { v => v.text("Place in the guild") }
                         places(p.places, mut v)
                     }
-                }
+                } }
                 if !p.professions.is_empty() {
                     v.section { v =>
                         v.div(class: "ends") { v =>
@@ -208,7 +208,7 @@ pub fn player(p: Profile, all: Vec<Holder>, catalog: look.Catalog, visit: Visit)
                         v.ul(class: "trades") { v => for i in 0..p.professions.len() { trade(PROFESSIONS[i], p.professions[i], mut v) } }
                     }
                 }
-                v.section { v => year(p.year, p.since, mut v) }
+                if p.hidden.is_empty() { v.section { v => year(p.year, p.since, mut v) } }
             }
         }
         foot(visit, mut v)
@@ -264,7 +264,7 @@ priv fn year(days: Vec<u32>, since: str, mut v: web.View<()>) {
     v.div(class: "year") { v =>
         for i in 0..days.len() {
             let day = std.time.add_days(start, i.to_i64())
-            if i == 0 || day.day.to_i64() == 1 { v.cls("span", "month") { v => v.attr("style", "grid-column:${(i + 6) / 7 + 1}"); v.text(std.time.month_short(day.month)) } }
+            if i == 0 || (day.day.to_i64() == 1 && i + 10 < days.len()) { v.cls("span", "month") { v => v.attr("style", "grid-column:${(i + 6) / 7 + 1}"); v.text(std.time.month_short(day.month)) } }
             let n = days[i]
             let class = "heat-${if n == 0 { 0 } else { 1 + n * 3 / std.num.max(best, 1) }}"
             v.el("i", class: class) { v =>

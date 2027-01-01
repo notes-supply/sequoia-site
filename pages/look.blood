@@ -1,7 +1,7 @@
 namespace pages
 
 priv struct Door { name: str, href: str, icon: str }
-priv const ROOMS: [Door; 3] = [Door { name: "Guild", href: "/guild", icon: "" }, Door { name: "Events", href: "/events", icon: "" }, Door { name: "Stats", href: "/stats", icon: "" }]
+priv const ROOMS: [Door; 4] = [Door { name: "Guild", href: "/guild", icon: "" }, Door { name: "Events", href: "/events", icon: "" }, Door { name: "Stats", href: "/stats", icon: "" }, Door { name: "Services", href: "/services", icon: "" }]
 priv const DOORS: [Door; 3] = [
     Door { name: "Map", href: "https://map.seqwawa.com", icon: "map" }, Door { name: "Leaf", href: "https://leaf.seqwawa.com", icon: "leaf" },
     Door { name: "Discord", href: "https://discord.gg/seq", icon: "discord" },
@@ -87,6 +87,8 @@ priv fn account(visit: Visit, mut v: web.View<()>) {
     v.div(id: "account", class: "menu") { v =>
         v.attr("popover", "")
         v.link("/stats/player/${me.who.name}") { v => v.text("Your page") }
+        v.link("/achievements") { v => v.text("Achievements") }
+        v.link("/account/settings") { v => v.text("Settings") }
         if visit.manages() { v.link("/manage") { v => v.text("Manage") } }
         let to = "/sign-out?to=${visit.path}"
         v.link(to, class: "leave") { v => v.text("Sign out") }

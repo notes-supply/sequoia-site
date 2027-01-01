@@ -1,0 +1,190 @@
+namespace server
+
+pub enum Saved { Done(look.Plan), Changed, Missing, Failed }
+
+pub shareable service Plans {
+    fn all() -> Vec<look.Plan>
+    fn one(slug: str) -> Option<look.Plan>
+    fn save(plan: look.Plan, by: str) -> Saved
+}
+
+pub shareable service Keeper {
+    fn load() -> bool
+    fn beat(n: u64)
+}
+
+priv struct Shelf { world: World = World {}, plans: Vec<look.Plan> = [], results: Map<str, Record> = Map.new(), drawings: Vec<Drawing> = [] }
+
+priv struct Stock { everyone: Option<Everyone> = .None, feed: Option<Feed> = .None, spent: Map<str, Vec<Spent>> = Map.new(), first: i64 = 0, faces: Map<str, art.Pic> = Map.new(), names: Vec<str> = [] }
+
+priv fn Stock.world(s: Stock, now: i64) -> Option<World> {
+    if s.everyone is .Some(all) && s.feed is .Some(feed) { .Some(assemble(all, feed, s.spent, now)) } else { .None }
+}
+
+priv fn window_of(from: i64, to: i64, counts: str) -> str {
+    let (a, b) = (std.time.format_rfc3339(look.stamp(from)), std.time.format_rfc3339(look.stamp(to)))
+    "/internal/site/result?from=$a&to=$b&counts=${if counts == "twp" { "wtp" } else { counts }}"
+}
+
+priv fn windows(p: look.Plan) -> Vec<str> {
+    if p.starts == 0 || p.ends <= p.starts { return [] }
+    let out = [window_of(p.starts, p.ends, p.counts)]
+    for r in p.raffles { if r.from != 0 && r.to > r.from { out.push(window_of(r.from, r.to, p.counts)) } }
+    out
+}
+
+priv fn read_result(path: str) -> Option<Record> needs { Backend } { (try std.json.decode<Record>(Backend.read(path)?)).ok() }
+
+priv fn read_plans() -> Option<Vec<look.Plan>> needs { Backend } {
+    let plans: Vec<look.Plan> = []
+    for kept in (try std.json.decode<Vec<Kept>>(Backend.read("/internal/site/events")?)).ok()? {
+        let .Ok(plan) = try std.json.decode<look.Plan>(kept.plan) else { continue }
+        plans.push(look.Plan { slug: kept.slug.clone(), revision: kept.revision, ..plan })
+    }
+    plans.sort_by { a, b => b.starts.cmp(a.starts) }
+    .Some(plans)
+}
+
+priv fn restock(mut stock: Stock, now: i64, whole: bool) -> bool needs { Backend } {
+    let done: Option<bool> = try {
+        if whole || stock.feed.is_none() { stock.feed = .Some(std.json.decode<Feed>(Backend.read("/v1/rank-profiles?scope=recognized") ?? "")?) }
+        let extra = match stock.feed { .Some(f) => std.text.join(f.leaders(), ","), .None => "" }
+        let all = std.json.decode<Everyone>(Backend.read("/internal/site/members?extra=$extra") ?? "")?
+        let first = first_day(now)
+        let fresh = whole || stock.first != first
+        let from = if fresh { first } else { now / 86_400 - 1 }
+        let days = read_days(Backend.read("/internal/site/days?from=${std.time.format_date(date(from))}") ?? "", raid_kinds(all.kinds), (from - first).to_u32())?
+        if fresh { stock.spent = move days } else {
+            for (id, newest) in days.entries() {
+                let kept = [d.clone() for d in stock.spent.get_cloned(id) ?? [] if d.at.to_i64() < from - first]
+                for d in newest { kept.push(d.clone()) }
+                let _ = stock.spent.insert(id.clone(), kept)
+            }
+        }
+        stock.first = first
+        stock.everyone = .Some(move all)
+        true
+    }
+    done.is_some()
+}
+
+priv fn everybody(people: Vec<Member>, plans: Vec<look.Plan>, results: Map<str, Record>) -> Vec<str> {
+    let names = [m.who.name.clone() for m in people]
+    for plan in plans { for name in plan.winners() { names.push(name.clone()) } }
+    results.for_each { _, r =>
+        for (_, name, _) in r.standings { names.push(name.clone()) }
+        for (team, _) in r.teams { for name in team { names.push(name.clone()) } }
+    }
+    names
+}
+
+priv fn meet(mut stock: Stock, people: Vec<Member>, again: bool) needs { Backend, std.tasks.Tasks } {
+    let strangers = [(m.id.clone(), m.who.name.clone()) for m in people if again || !stock.faces.contains(m.who.name)]
+    let skins = std.tasks.par_map_dynamic(strangers, 4) { one => Backend.skin(one.0) }
+    for i in 0..strangers.len() {
+        let .Some(skin) = skins[i] else { continue }
+        if pic_of(skin) is .Some(pic) { let _ = stock.faces.insert(strangers[i].1.clone(), pic) }
+    }
+}
+
+priv fn known(kept: std.sync.Mutex<Shelf>, slug: str) -> bool { kept.with { s => for p in s.plans { if p.slug == slug { return true } }; false } }
+
+priv fn newest(r: Record) -> u64 { if r.latest.is_empty() { 0 } else { r.latest[r.latest.len() - 1].0 } }
+
+pub layer Hall: Guild, Plans, Crowd, Keeper needs { Backend, http.SseHub, std.sys.Clock, std.tasks.Tasks } {
+    let kept: std.sync.Mutex<Shelf> = std.sync.Mutex.new(Shelf {})
+    let back: std.sync.Mutex<Stock> = std.sync.Mutex.new(Stock {})
+
+    fn person(name: str) -> look.Person { kept.with { s => person_of(s.world, name) } }
+    fn names() -> Vec<str> { kept.with { s => [m.who.name.clone() for m in s.world.people if m.member] } }
+    fn result(plan: look.Plan) -> Record { kept.with { s => s.results.get_cloned(window_of(plan.starts, plan.ends, plan.counts)) ?? Record {} } }
+    fn event(plan: look.Plan, you: str) -> pages.Event { kept.with { s => event_of(s.world, s.results.get_cloned(window_of(plan.starts, plan.ends, plan.counts)) ?? Record {}, plan, you) } }
+    fn entries(plan: look.Plan, raffle: look.Raffle) -> Vec<look.Entry> {
+        kept.with { s =>
+            let whole = s.results.get_cloned(window_of(plan.starts, plan.ends, plan.counts)) ?? Record {}
+            let part = if raffle.from == 0 { whole.clone() } else { s.results.get_cloned(window_of(raffle.from, raffle.to, plan.counts)) ?? Record {} }
+            let reached: Map<str, u32> = Map.new()
+            for (_, name, n) in whole.standings { let _ = reached.insert(name.clone(), n) }
+            [look.Entry { who: person_of(s.world, name), value: n, reached: reached.get_cloned(name) ?? 0 } for (_, name, n) in part.standings]
+        }
+    }
+    fn viewer(who: str) -> Option<pages.Viewer> { kept.with { s => viewer_of(s.world, who) } }
+    fn board(ask: pages.Ask) -> pages.Board { kept.with { s => board_of(s.world, ask) } }
+    fn profile(name: str) -> Option<pages.Profile> { kept.with { s => profile_of(s.world, name) } }
+    fn leaders(lead: str) -> Vec<look.Leader> { kept.with { s => leaders_of(s.world, lead) } }
+    fn online() -> Vec<look.Person> { kept.with { s => [m.who.clone() for m in s.world.people if m.online && m.member] } }
+    fn holders() -> Vec<pages.Holder> { kept.with { s => [pages.Holder { who: m.who.clone(), titles: m.titles.clone() } for m in s.world.people if m.member] } }
+    fn catalog() -> look.Catalog { kept.with { s => s.world.titles.clone() } }
+
+    fn all() -> Vec<look.Plan> { kept.with { s => s.plans.clone() } }
+    fn one(slug: str) -> Option<look.Plan> { kept.with { s => for p in s.plans { if p.slug == slug { return .Some(p.clone()) } }; .None } }
+    fn save(plan: look.Plan, by: str) -> Saved {
+        let next = plan.clone()
+        next.revision += 1
+        if plan.slug.is_empty() { next.slug = slug_of(plan.name) { slug => known(kept, slug) } } else if !known(kept, plan.slug) { return .Missing }
+        for i in 0..next.tiers.len() { if next.tiers[i].key.is_empty() { next.tiers[i].key = "r${next.revision}-${i + 1}" } }
+        match Backend.save(next.slug, next.revision, by, std.json.encode(next)) {
+            200 => {},
+            409 => return .Changed,
+            _ => return .Failed,
+        }
+        let learnt: Vec<(str, Record)> = []
+        for path in windows(next) { if read_result(path) is .Some(r) { learnt.push((path.clone(), r)) } }
+        kept.with { mut s =>
+            s.plans = [p.clone() for p in s.plans if p.slug != next.slug]
+            s.plans.push(next.clone())
+            s.plans.sort_by { a, b => b.starts.cmp(a.starts) }
+            for (path, r) in learnt { let _ = s.results.insert(path.clone(), r.clone()) }
+        }
+        .Done(next)
+    }
+
+    fn key() -> str { kept.with { s => if s.drawings.is_empty() { "" } else { s.drawings[0].key.clone() } } }
+    fn sheet(key: str) -> Option<Vec<u8>> { kept.with { s => for d in s.drawings { if d.key == key { return .Some(d.sheet.clone()) } }; .None } }
+    fn places(key: str) -> Option<str> { kept.with { s => for d in s.drawings { if d.key == key { return .Some(d.places.clone()) } }; .None } }
+
+    fn load() -> bool { refresh(kept, back, true) }
+    fn beat(n: u64) {
+        if n % 20 == 0 { let _ = refresh(kept, back, n % 1200 == 0) }
+        let now = clock()
+        let plans: Vec<look.Plan> = kept.with { s => s.plans.clone() }
+        for plan in plans {
+            if !plan.published || !(plan.stage(now) is .Live) { continue }
+            let path = window_of(plan.starts, plan.ends, plan.counts)
+            let .Some(r) = read_result(path) else { continue }
+            let seen = kept.with { s => newest(s.results.get_cloned(path) ?? Record {}) }
+            kept.with { mut s => let _ = s.results.insert(path.clone(), r.clone()) }
+            if seen > 0 { for (id, names) in r.latest { if id > seen { tell(plan.slug, "raid", std.text.join(names, ",")) } } }
+        }
+    }
+}
+
+priv fn refresh(kept: std.sync.Mutex<Shelf>, back: std.sync.Mutex<Stock>, whole: bool) -> bool needs { Backend, std.sys.Clock, std.tasks.Tasks } {
+    let now = clock()
+    let .Some(plans) = read_plans() else { return false }
+    let results = kept.with { s => s.results.clone() }
+    for plan in plans { for path in windows(plan) {
+        if !whole && results.contains(path) { continue }
+        let .Some(r) = read_result(path) else { return false }
+        let _ = results.insert(path.clone(), r)
+    } }
+    back.with { mut stock =>
+        if !restock(mut stock, now, whole) { return false }
+        let .Some(world) = stock.world(now) else { return false }
+        meet(mut stock, world.people, whole)
+        let names = everybody(world.people, plans, results)
+        let drawing: Option<Drawing> = if whole || names != stock.names { .Some(gather(names, stock.faces)) } else { .None }
+        stock.names = names
+        kept.with { mut s =>
+            s.world = move world
+            s.plans = plans.clone()
+            results.for_each { path, r => if whole || !s.results.contains(path) { let _ = s.results.insert(path.clone(), r.clone()) } }
+            if drawing is .Some(d) && (s.drawings.is_empty() || s.drawings[0].key != d.key) {
+                let older = s.drawings.slice(0, std.num.min(2, s.drawings.len()))
+                s.drawings = [d.clone()]
+                for one in older { s.drawings.push(one.clone()) }
+            }
+        }
+        true
+    }
+}

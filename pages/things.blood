@@ -1,10 +1,12 @@
 namespace pages
 
-pub struct Viewer { pub who: look.Person, pub member: bool, pub titles: look.Titles, pub admin: bool }
+pub struct Viewer { pub id: str, pub who: look.Person, pub member: bool, pub titles: look.Titles, pub admin: bool }
 
 pub struct Visit { pub path: str, pub viewer: Option<Viewer>, pub stamp: str, pub people: str, pub now: i64 }
 
 pub fn Visit.name(visit: Visit) -> str { match visit.viewer { .Some(v) => v.who.name.clone(), .None => "" } }
+
+pub fn Visit.id(visit: Visit) -> str { match visit.viewer { .Some(v) => v.id.clone(), .None => "" } }
 
 pub fn Visit.may(visit: Visit, area: str) -> bool { match visit.viewer { .Some(v) => !v.reason(area).is_empty(), .None => false } }
 

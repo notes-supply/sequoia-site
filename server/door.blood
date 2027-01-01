@@ -1,15 +1,58 @@
 namespace server
 
-pub service Door {
-    fn viewer(cookies: str) -> Option<pages.Viewer>
+pub shareable service Door {
+    fn viewer(session: str) -> Option<pages.Viewer>
     fn sign_in(back: str) -> http.Response
     fn sign_out(back: str) -> http.Response
 }
 
 pub layer Door.Local(name: str): Door needs { Guild } {
-    fn viewer(cookies: str) -> Option<pages.Viewer> { if name.is_empty() || cookies.contains("seq_away=1") { .None } else { Guild.viewer(name) } }
-    fn sign_in(back: str) -> http.Response { web.http.see_other(back).with_header("Set-Cookie", "seq_away=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax") }
-    fn sign_out(back: str) -> http.Response { web.http.see_other(back).with_header("Set-Cookie", "seq_away=1; Path=/; HttpOnly; SameSite=Lax") }
+    fn viewer(session: str) -> Option<pages.Viewer> { if name.is_empty() || session == "away" { .None } else { Guild.viewer(name) } }
+    fn sign_in(back: str) -> http.Response { web.http.see_other(back).with_header("Set-Cookie", "$SESSION=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax") }
+    fn sign_out(back: str) -> http.Response { web.http.see_other(back).with_header("Set-Cookie", "$SESSION=away; Path=/; HttpOnly; SameSite=Lax") }
+}
+
+@derive(std.Json)
+priv struct Me { minecraft_uuid: str, minecraft_username: str = "", website_admin: bool = false }
+
+priv struct Pass { until: i64, me: Option<Me> }
+
+priv const TRUSTED: i64 = 60
+priv const PASSES: u64 = 2000
+
+pub layer Door.Live(move accounts: str, move home: str): Door needs { Guild, Backend, std.sys.Clock } {
+    let passes: std.sync.Mutex<Map<str, Pass>> = std.sync.Mutex.new(Map.new())
+    fn viewer(session: str) -> Option<pages.Viewer> {
+        if session.len() < 20 || session.len() > 4096 { return .None }
+        let now = clock()
+        let kept: Option<Pass> = passes.with { p => p.get_cloned(session) }
+        let pass = match kept {
+            .Some(known) if known.until > now => known,
+            _ => {
+                let answer = Backend.who(session)
+                let fresh = Pass { until: now + if answer.is_some() { TRUSTED } else { 5 }, me: (try std.json.decode<Me>(answer ?? "")).ok() }
+                passes.with { mut p =>
+                    if p.len() >= PASSES { p = Map.new() }
+                    let _ = p.insert(session.clone(), fresh.clone())
+                }
+                fresh
+            }
+        }
+        let me = pass.me?
+        let known = Guild.viewer(me.minecraft_uuid) ?? pages.Viewer { id: me.minecraft_uuid.clone(), who: look.Person { name: me.minecraft_username.clone() }, member: false, titles: look.Titles {}, admin: false }
+        .Some(pages.Viewer { admin: me.website_admin, ..known })
+    }
+    fn sign_in(back: str) -> http.Response { web.http.see_other("$accounts/auth/web/start?return_to=${quoted("$home$back")}") }
+    fn sign_out(back: str) -> http.Response { web.http.see_other("$accounts/auth/web/logout?return_to=${quoted("$home$back")}") }
+}
+
+priv fn quoted(text: str) -> str { let out = ""; std.url.encode_component(mut out, text); out }
+
+priv const SESSION: str = "seq_session"
+
+pub fn session(req: http.Request) -> str {
+    for part in (req.header("Cookie") ?? "").split(";") { if (try part.trim().strip_prefix("$SESSION=")) is .Ok(value) { return value.clone() } }
+    ""
 }
 
 pub fn here(to: str) -> str { if to.starts_with("/") && !to.starts_with("//") && !to.contains("\\") && !to.contains("\n") && !to.contains("\r") { to.clone() } else { "/" } }

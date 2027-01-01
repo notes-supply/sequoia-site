@@ -1,20 +1,14 @@
 namespace server
 
-pub service Crowd {
+pub shareable service Crowd {
     fn key() -> str
-    fn sheet() -> Vec<u8>
-    fn places() -> str
-}
-
-pub layer Crowd.Drawn(move key: str, move sheet: Vec<u8>, move places: str): Crowd {
-    fn key() -> str { key.clone() }
-    fn sheet() -> Vec<u8> { sheet.clone() }
-    fn places() -> str { places.clone() }
+    fn sheet(key: str) -> Option<Vec<u8>>
+    fn places(key: str) -> Option<str>
 }
 
 pub struct Drawing { pub key: str, pub sheet: Vec<u8>, pub places: str }
 
-pub fn gather(names: Vec<str>, skins: str) -> Drawing needs { std.sys.Fs } {
+pub fn gather(names: Vec<str>, faces: Map<str, art.Pic>) -> Drawing {
     let seen: std.Set<str> = std.Set.new()
     let pics: Vec<art.Pic> = [art.made_up("nobody")]
     let rules = ""
@@ -23,14 +17,16 @@ pub fn gather(names: Vec<str>, skins: str) -> Drawing needs { std.sys.Fs } {
         seen.insert(name.clone())
         let at = pics.len().to_i32()
         rules.push(".w-$name{--c:${at % art.ACROSS};--r:${at / art.ACROSS}}")
-        pics.push(skin(name, skins))
+        pics.push(faces.get_cloned(name) ?? art.made_up(name))
     }
     let pic = art.crowd(pics)
     let sheet = pic.png()
-    let key = "${hash(sheet, hash(std.bytes.of_str(rules), 14_695_981_039_346_656_037))}"
+    let key = "${hash(sheet, hash(std.bytes.of_str(rules), FIRST))}"
     let places = ".face,.person{background-image:url(/people/$key.png);--sheet-w:${pic.w};--sheet-h:${pic.h};--c:0;--r:0}$rules"
     Drawing { key, sheet, places }
 }
+
+priv const FIRST: u64 = 14_695_981_039_346_656_037
 
 @overflow(wrap)
 priv fn hash(bytes: [u8], from: u64) -> u64 {
@@ -44,14 +40,12 @@ priv fn plain(name: str) -> bool {
     !name.is_empty()
 }
 
-priv fn skin(name: str, from: str) -> art.Pic needs { std.sys.Fs } {
-    try {
-        let sheet = image.decode(std.sys.Fs.read("$from/$name.png")?, image.Caps.default())?
-        art.Pic { w: sheet.w.to_i32(), h: sheet.h.to_i32(), px: move sheet.pixels }
-    } catch { std.sys.IoError { .. } => art.made_up(name), image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => art.made_up(name) }
+pub fn pic_of(skin: Vec<u8>) -> Option<art.Pic> {
+    let sheet = (try image.decode(skin, image.Caps.default())).ok()?
+    .Some(art.Pic { w: sheet.w.to_i32(), h: sheet.h.to_i32(), px: move sheet.pixels })
 }
 
-pub service Skies { fn picture(key: str, name: str) -> Option<Vec<u8>> }
+pub shareable service Skies { fn picture(key: str, name: str) -> Option<Vec<u8>> }
 
 priv const KEPT: u64 = 160
 

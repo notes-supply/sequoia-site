@@ -1,0 +1,85 @@
+namespace server
+
+@derive(std.Json)
+pub struct Kept { pub slug: str, pub revision: u32, @std.Json(raw) pub plan: str }
+
+@derive(std.Json)
+pub struct Record {
+    pub total: u32 = 0
+    pub standings: Vec<(str, str, u32)> = []
+    pub nights: Vec<(str, u32)> = []
+    pub teams: Vec<(Vec<str>, u32)> = []
+    pub latest: Vec<(u64, Vec<str>)> = []
+}
+
+@derive(std.Json)
+priv struct Told {
+    uuid: str, name: str, guild_rank: str = "", joined: i64 = 0, world: str = "", seen: i64 = 0, known: bool = false, raids: Option<u32> = .None,
+    by_raid: Map<str, u32> = Map.new(), wars: u32 = 0, hours: u32 = 0, level: u32 = 0, quests: u32 = 0, support: str = "", staff: str = "", crafts: Map<str, u32> = Map.new(),
+}
+
+@derive(std.Json)
+priv struct Everyone { level: u32 = 0, kinds: Map<str, str>, people: Vec<Told> }
+
+@derive(std.Json)
+priv struct Paint { primary: Option<str> = .None }
+
+@derive(std.Json)
+priv struct Role { key: str, label: str, category: str, legacy: bool = false, position: i64 = 0, colors: Option<Paint> = .None }
+
+@derive(std.Json)
+priv struct Held { branch: str, level: str }
+
+@derive(std.Json)
+priv struct Summary {
+    progression_rank: Option<str> = .None, leadership: Option<str> = .None, insignia: Option<str> = .None,
+    insignias: Vec<str> = [], war_honours: Vec<str> = [], branches: Vec<Held> = [],
+}
+
+@derive(std.Json)
+priv struct Account { uuid: str }
+
+@derive(std.Json)
+priv struct Card { minecraft: Option<Account> = .None, role_keys: Vec<str> = [], award_keys: Vec<str> = [], summary: Summary }
+
+@derive(std.Json)
+priv struct Roles { roles: Vec<Role> }
+
+@derive(std.Json)
+pub struct Feed { catalog: Roles, profiles: Vec<Card> }
+
+pub fn Feed.leaders(f: Feed) -> Vec<str> {
+    let out: Vec<str> = []
+    for c in f.profiles { if c.minecraft is .Some(a) && c.summary.leadership.is_some() { out.push(a.uuid.clone()) } }
+    out
+}
+
+pub struct Spent { pub at: u32, pub hours: u32, pub wars: u32, pub raids: Vec<u32>, pub away: u32 }
+
+priv fn raid_kinds(kinds: Map<str, str>) -> Map<str, u64> {
+    let out: Map<str, u64> = Map.new()
+    kinds.for_each { id, name => for i in 0..look.RAIDS.len() { if name.contains(look.RAIDS[i].name.replace("The ", "")) { let _ = out.insert(id.clone(), i) } } }
+    out
+}
+
+priv fn by_raid(counts: Map<str, u32>, kinds: Map<str, u64>) -> Vec<u32> {
+    let out: Vec<u32> = Vec.filled(look.RAIDS.len(), 0)
+    counts.for_each { id, n => if kinds.get_cloned(id) is .Some(i) { out[i] += n } }
+    out
+}
+
+pub fn read_days(text: str, kinds: Map<str, u64>, shift: u32) -> Map<str, Vec<Spent>> fails { std.json.Bad } {
+    let out: Map<str, Vec<Spent>> = Map.new()
+    let players = std.json.Cursor.new(text).field("players")?
+    while players.next_field()? is .Some(player) {
+        let rows = player.value
+        let days: Vec<Spent> = []
+        while rows.next_elem()? is .Some(row) {
+            let here = by_raid(row.index(4)?.decode<Map<str, u32>>()?, kinds)
+            let away = pages.total(by_raid(row.index(5)?.decode<Map<str, u32>>()?, kinds))
+            days.push(Spent { at: shift + row.index(0)?.as_u64()?.to_u32(), hours: row.index(1)?.as_u64()?.to_u32(), wars: row.index(2)?.as_u64()?.to_u32(), raids: here, away })
+        }
+        let _ = out.insert(std.text.from_utf8_lossy(player.key_raw), move days)
+    }
+    out
+}

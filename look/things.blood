@@ -13,7 +13,7 @@ pub struct Leader { pub who: Person = Person {}, pub online: bool = false, pub f
 pub struct Reward { pub item: str = "other", pub what: str = "", pub count: u32 = 1 }
 
 @derive(Eq, Show, Default, web.Wire, std.Json)
-pub struct Tier { pub at: u32 = 0, pub rewards: Vec<Reward> = [] }
+pub struct Tier { pub key: str = "", pub at: u32 = 0, pub rewards: Vec<Reward> = [] }
 
 pub fn grouped(n: u32) -> str {
     if n < 1000 { return "${n}" }

@@ -87,7 +87,7 @@ test "every ticket can win and nobody wins twice" {
     assert look.draw([], 7).is_none()
     let raffle = look.Raffle { key: "a", places: 2, per: 5, won: [look.Won { place: 0, name: "Hazel" }] }
     let plan = look.Plan { raffles: [raffle.clone()] }
-    let left = plan.pool(raffle, 1, [(look.Person { name: "Hazel" }, 50), (look.Person { name: "Rowan" }, 11), (look.Person { name: "Birch" }, 4)])
+    let left = plan.pool(raffle, 1, [look.Entry { who: look.Person { name: "Hazel" }, value: 50, reached: 50 }, look.Entry { who: look.Person { name: "Rowan" }, value: 11, reached: 11 }, look.Entry { who: look.Person { name: "Birch" }, value: 4, reached: 4 }])
     assert left.len() == 1 && left[0].name == "Rowan" && left[0].tickets == 2
-    assert plan.pool(raffle, 0, [(look.Person { name: "Hazel" }, 50)]).len() == 1
+    assert plan.pool(raffle, 0, [look.Entry { who: look.Person { name: "Hazel" }, value: 50, reached: 50 }]).len() == 1
 }

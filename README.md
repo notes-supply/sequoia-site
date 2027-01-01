@@ -11,7 +11,15 @@ The website of Sequoia, a Wynncraft guild, written in [Blood](https://blood-lang
 
 Then open http://127.0.0.1:4100. `--as NAME` signs everybody on that address in as that member, so use it only on your own machine. `--demo` lets made-up raids arrive. `./build/site --help` lists the rest.
 
-The site reads its data from the folder `guild`, which stays out of this repository because it holds real members. Without it the server does not start.
+The site stores nothing itself. Events, members and results come from [the backend](https://github.com/SequoiaWynncraft/sequoia-backend), and sign-in is the one all of Sequoia shares. Without `SITE_BACKEND` the server reads recorded answers from the folder `guild`, which stays out of this repository because it holds real members.
+
+| Setting | What it is |
+| --- | --- |
+| `SITE_BACKEND`, `SITE_TOKEN` | The backend's address and the key for its `/internal/site` routes |
+| `SITE_ACCOUNTS` | The address that says who a session belongs to |
+| `SITE_SIGN_IN`, `SITE_HOME` | Where visitors sign in, and this site's own address |
+| `SITE_FACES` | Where skins come from |
+| `SITE_AWARDS_TOKEN` | The key Leaf uses to read event rewards |
 
 ## Where things are
 
@@ -25,7 +33,11 @@ The site reads its data from the folder `guild`, which stays out of this reposit
 | `pages` | Every page. Reaches nothing |
 | `server` | Routes, pictures, compression and the only place that touches data |
 
-`blood check`, `blood lint` and `blood test` must pass.
+`./build.sh --check` also runs `blood check`, `blood lint` and `blood test`. All three must pass.
+
+## Release
+
+A push to `main` is checked, built and live within a minute ([site.yml](.github/workflows/site.yml)). To go back, run the workflow by hand with the commit to return to. Nothing is built for that, so it takes a few seconds.
 
 ## License
 

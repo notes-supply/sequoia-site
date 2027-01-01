@@ -1,57 +1,5 @@
 namespace server
 
-pub enum Saved { Done(look.Plan), Changed, Missing, Failed }
-
-pub service Plans {
-    fn all() -> Vec<look.Plan>
-    fn one(slug: str) -> Option<look.Plan>
-    fn save(plan: look.Plan) -> Saved
-}
-
-pub layer Plans.Folder(move at: str): Plans needs { std.sys.Fs } {
-    fn all() -> Vec<look.Plan> {
-        let plans = [plan.clone() for plan in read_all(at)]
-        plans.sort_by { a, b => b.starts.cmp(a.starts) }
-        plans
-    }
-    fn one(slug: str) -> Option<look.Plan> { if !is_slug(slug) { .None } else { try { read_plan("$at/$slug.json")? } } }
-    fn save(plan: look.Plan) -> Saved {
-        let next = plan.clone()
-        next.revision += 1
-        if next.slug.is_empty() {
-            next.slug = slug_of(plan.name) { slug => std.sys.Fs.exists("$at/$slug.json") ?? true }
-        } else {
-            let stored: Option<look.Plan> = if is_slug(plan.slug) { try { read_plan("$at/${plan.slug}.json")? } } else { .None }
-            let .Some(was) = stored else { return .Missing }
-            if was.revision != plan.revision { return .Changed }
-        }
-        let path = "$at/${next.slug}.json"
-        let done: Option<bool> = try {
-            std.sys.Fs.write("$path.new", std.bytes.of_str(std.json.encode_pretty(next)))?
-            std.sys.Fs.rename("$path.new", path)?
-            true
-        }
-        if done.is_some() { .Done(next) } else { .Failed }
-    }
-}
-
-priv fn read_plan(path: str) -> look.Plan needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } { std.json.decode<look.Plan>(std.sys.Fs.read_text(path)?)? }
-
-priv fn read_all(at: str) -> Vec<look.Plan> needs { std.sys.Fs } {
-    let plans: Vec<look.Plan> = []
-    for entry in std.sys.Fs.list(at) ?? [] {
-        if !entry.name.ends_with(".json") { continue }
-        let plan: Option<look.Plan> = try { read_plan("$at/${entry.name}")? }
-        if plan is .Some(one) { plans.push(one.clone()) }
-    }
-    plans
-}
-
-priv fn is_slug(slug: str) -> bool {
-    for c in std.bytes.of_str(slug) { if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') { return false } }
-    !slug.is_empty() && slug.len() <= 80
-}
-
 priv fn slug_of(name: str, taken: str -> bool) -> str {
     let words: Vec<str> = []
     let word = ""

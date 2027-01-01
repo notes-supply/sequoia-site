@@ -1,0 +1,56 @@
+namespace server
+
+pub shareable service Backend {
+    fn read(path: str) -> Option<str>
+    fn save(slug: str, revision: u32, by: str, plan: str) -> u16
+    fn who(token: str) -> Option<str>
+    fn skin(id: str) -> Option<Vec<u8>>
+}
+
+pub struct Places { pub api: str, pub accounts: str, pub faces: str, pub token: str }
+
+priv const SOON: http.ClientTimeout = http.ClientTimeout { connect_ms: 1_000, headers_ms: 2_000, total_ms: 3_000 }
+priv const LATER: http.ClientTimeout = http.ClientTimeout { connect_ms: 3_000, headers_ms: 20_000, total_ms: 30_000 }
+
+priv fn fetch(url: str, token: str, wait: http.ClientTimeout) -> Option<http.ClientResponse> needs { http.Client } {
+    let bearer: Option<str> = if token.is_empty() { .None } else { .Some(token.clone()) }
+    let answer = (try http.Client.get(url, http.RequestOptions { bearer, timeout: .Some(wait), max_response_bytes: .Some(16_000_000) })).ok()?
+    if answer.status == 200 { .Some(answer) } else { .None }
+}
+
+pub layer Backend.Live(move at: Places): Backend needs { http.Client } {
+    fn read(path: str) -> Option<str> { (try fetch("${at.api}$path", if path.starts_with("/internal/") { at.token } else { "" }, LATER)?.text()).ok() }
+    fn save(slug: str, revision: u32, by: str, plan: str) -> u16 {
+        let body = "{\"revision\":$revision,\"saved_by\":${if by.is_empty() { "null" } else { "\"$by\"" }},\"plan\":$plan}"
+        let options = http.RequestOptions { bearer: .Some(at.token.clone()), headers: [("Content-Type", "application/json")], timeout: .Some(SOON) }
+        match try http.Client.put("${at.api}/internal/site/events/$slug", .Bytes(std.bytes.of_str(body)), options) { .Ok(answer) => answer.status, .Err(_) => 503 }
+    }
+    fn who(token: str) -> Option<str> { (try fetch("${at.accounts}/auth/web/me", token, SOON)?.text()).ok() }
+    fn skin(id: str) -> Option<Vec<u8>> { .Some(fetch("${at.faces}/skin/$id", "", LATER)?.bytes().to_vec()) }
+}
+
+pub layer Backend.Folder(move at: str): Backend needs { std.sys.Fs } {
+    let turn: std.sync.Mutex<u32> = std.sync.Mutex.new(0)
+    fn read(path: str) -> Option<str> { (try std.sys.Fs.read_text("$at/${file_of(path)}")).ok() }
+    fn save(slug: str, revision: u32, _by: str, plan: str) -> u16 {
+        turn.with { mut _t =>
+            let all = (try std.json.decode<Vec<Kept>>(std.sys.Fs.read_text("$at/events.json") ?? "[]")).ok() ?? []
+            let now: u32 = 0
+            for one in all { if one.slug == slug { now = one.revision } }
+            if revision != now + 1 { return 409 }
+            let next = [one.clone() for one in all if one.slug != slug]
+            if plan != "null" { next.push(Kept { slug: slug.clone(), revision, plan: plan.clone() }) }
+            if (try std.sys.Fs.write("$at/events.json", std.bytes.of_str(std.json.encode(next)))).is_ok() { 200 } else { 503 }
+        }
+    }
+    fn who(_token: str) -> Option<str> { .None }
+    fn skin(id: str) -> Option<Vec<u8>> { (try std.sys.Fs.read("$at/skins/$id.png")).ok() }
+}
+
+priv fn file_of(path: str) -> str {
+    let out = ""
+    for c in std.bytes.of_str(path.replace("/internal/site/", "").replace("/v1/", "").split("?extra")[0]) {
+        out.push_byte(if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') { c } else { '-' })
+    }
+    "$out.json"
+}

@@ -1,0 +1,61 @@
+namespace server
+
+priv const KINDS: [str; 3] = ["raids", "wars", "playtime"]
+priv const SPANS: [(str, u32); 4] = [("1d", 1), ("7d", 7), ("30d", 30), ("all", 0)]
+
+priv fn Spent.parts(d: Spent, what: str) -> Vec<u32> { match what { "raids" => d.raids.clone(), "wars" => [d.wars], _ => [d.hours] } }
+
+priv fn Member.within(m: Member, what: str, after: i64, until: i64) -> Vec<u32> {
+    let sum: Vec<u32> = Vec.filled(if what == "raids" { look.RAIDS.len() } else { 1 }, 0)
+    for d in m.days {
+        let at = d.at.to_i64()
+        if at <= after || at > until { continue }
+        let parts = d.parts(what)
+        for i in 0..sum.len() { sum[i] += parts[i] }
+    }
+    sum
+}
+
+priv fn Member.ever(m: Member, what: str) -> Vec<u32> { match what { "raids" => m.raids.clone(), "wars" => [m.wars], _ => [m.hours] } }
+
+priv fn tables(people: Vec<Member>, today: u32, first: i64) -> Vec<Table> {
+    let out: Vec<Table> = []
+    let now = today.to_i64()
+    for what in KINDS { for (when, span) in SPANS {
+        let k = span.to_i64()
+        let before: Vec<(str, u32)> = []
+        let rows: Vec<Line> = []
+        for m in people {
+            if !m.member { continue }
+            if k > 0 { let was = pages.total(m.within(what, now - 2 * k, now - k)); if was > 0 { before.push((m.who.name.clone(), was)) } }
+            let parts = if k > 0 { m.within(what, now - k, now) } else { m.ever(what) }
+            let value = pages.total(parts)
+            if value > 0 { rows.push(Line { name: m.who.name.clone(), value, parts, moved: 0, days: [pages.total(m.within(what, d - 1, d)) for d in now - 13..now + 1] }) }
+        }
+        rows.sort_by { a, b => b.value.cmp(a.value) }
+        before.sort_by { a, b => b.1.cmp(a.1) }
+        let places: Map<str, i64> = Map.new()
+        for i in 0..before.len() { let _ = places.insert(before[i].0.clone(), i.to_i64()) }
+        for i in 0..rows.len() { if places.get_cloned(rows[i].name) is .Some(old) { rows[i].moved = old - i.to_i64() } }
+        out.push(Table { what: what.clone(), when: when.clone(), players: rows.len().to_u32(), total: pages.total([r.value for r in rows]), days: guild_days(people, what, if k == 7 || k == 1 { 14 } else { 30 }, now, first), rows })
+    } }
+    out.push(crafts(people))
+    out
+}
+
+priv fn guild_days(people: Vec<Member>, what: str, count: i64, now: i64, first: i64) -> Vec<pages.Day> {
+    let days: Vec<pages.Day> = [pages.Day { name: short_day(first + d), parts: Vec.filled(if what == "raids" { look.RAIDS.len() } else { 1 }, 0) } for d in now - count + 1..now + 1]
+    for m in people { if m.member { for d in m.days {
+        let at = d.at.to_i64() - (now - count + 1)
+        if at < 0 || at >= count { continue }
+        let parts = d.parts(what)
+        for i in 0..parts.len() { days[at.to_u64()].parts[i] += parts[i] }
+    } } }
+    days
+}
+
+priv fn crafts(people: Vec<Member>) -> Table {
+    let rows = [Line { name: m.who.name.clone(), value: pages.total(m.professions), parts: m.professions.clone(), moved: 0, days: [] } for m in people if m.member && !m.professions.is_empty()]
+    rows.sort_by { a, b => b.value.cmp(a.value) }
+    Table { what: "professions", when: "all", players: rows.len().to_u32(), total: pages.total([r.value for r in rows]), days: [], rows }
+}

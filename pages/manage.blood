@@ -1,12 +1,12 @@
 namespace pages
 
-pub struct Area { pub key: str, pub name: str, pub about: str, pub branch: str }
+pub struct Area { pub key: str, pub name: str, pub about: str, pub branch: str, pub href: str }
 pub const AREAS: [Area; 5] = [
-    Area { key: "events", name: "Events", about: "Make and change events, and draw raffles", branch: "events" },
-    Area { key: "treasury", name: "Bag shop", about: "Stock and orders of the bag shop", branch: "treasury" },
-    Area { key: "community", name: "News", about: "Write news and announcements, and export stats", branch: "community" },
-    Area { key: "discord", name: "Discord", about: "Messages, welcomes, ceremonies and achievements", branch: "community military development" },
-    Area { key: "development", name: "Log", about: "See who changed what", branch: "development" },
+    Area { key: "events", name: "Events", about: "Make and change events, and draw raffles", branch: "events", href: "/manage/events" },
+    Area { key: "treasury", name: "Bag shop", about: "Stock and orders of the bag shop", branch: "treasury", href: "/manage/treasury/bagshop" },
+    Area { key: "community", name: "News", about: "Write news and announcements, and export stats", branch: "community", href: "/manage/community/posts" },
+    Area { key: "discord", name: "Discord", about: "Messages, welcomes, ceremonies and achievements", branch: "community military development", href: "/manage/discord" },
+    Area { key: "development", name: "Log", about: "See who changed what", branch: "development", href: "/manage/development/audit" },
 ]
 
 pub fn Viewer.reason(v: Viewer, area: str) -> str { if v.admin { "Website admin" } else { reason(v.titles, area) } }
@@ -32,7 +32,7 @@ priv fn shell(name: str, here: str, visit: Visit, body: (mut web.View<()>) -> ()
         top(visit, mut v)
         v.main { v => v.div(class: "page first manage") { v =>
             v.nav(class: "tabs", label: "Manage") { v =>
-                if visit.may("events") { v.link("/manage/events") { v => if here == "events" { v.attr("aria-current", "page") }; v.text("Events") } }
+                for a in AREAS { if visit.may(a.key) { v.link(a.href) { v => if here == a.key { v.attr("aria-current", "page") }; v.text(a.name) } } }
                 v.link("/manage/access") { v => if here == "access" { v.attr("aria-current", "page") }; v.text("Who can do what") }
             }
             body(mut v)

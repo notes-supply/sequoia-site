@@ -6,10 +6,10 @@ pub struct Args {
     pub port: u16
     @cli.Command(long: "files", help: "Folder with the files the site serves", default: "server/public")
     pub files: str
-    @cli.Command(long: "guild", help: "Folder with site.json and the skins", default: "guild")
+    @cli.Command(long: "guild", help: "Folder with recorded answers of the backend, used when SITE_BACKEND is not set", default: "guild")
     pub guild: str
-    @cli.Command(long: "stamp", help: "Name of this version, so browsers fetch new files", default: "dev")
-    pub stamp: str
+    @cli.Command(long: "open", help: "Listen on every address instead of this machine only")
+    pub open: bool
     @cli.Command(long: "as", help: "Sign everybody on this address in as this member. For your own machine only", default: "")
     pub acting: str
     @cli.Command(long: "demo", help: "Let made-up raids arrive every seven seconds")
@@ -18,25 +18,17 @@ pub struct Args {
     pub pack: bool
 }
 
-pub service Place {
+pub shareable service Place {
     fn files() -> str
     fn stamp() -> str
-    fn demo() -> bool
+    fn home() -> str
+    fn token() -> str
 }
-pub layer Place.At(move files: str, move stamp: str, demo: bool): Place {
+pub layer Place.At(move files: str, move stamp: str, move home: str, move token: str): Place {
     fn files() -> str { files.clone() }
     fn stamp() -> str { stamp.clone() }
-    fn demo() -> bool { demo }
-}
-
-pub layer Raiding: http.Ticker needs { Place, http.SseHub, Guild, Plans, std.sys.Clock } {
-    fn on_tick(now_ms: u64) -> http.TickAction {
-        if Place.demo() { for plan in Plans.all() {
-            let party = Guild.party(plan.slug, now_ms / 7000)
-            if plan.published && plan.stage(clock()) is .Live && !party.is_empty() { tell(plan.slug, "raid", party) }
-        } }
-        .Continue
-    }
+    fn home() -> str { home.clone() }
+    fn token() -> str { token.clone() }
 }
 
 priv fn tell(slug: str, event: str, data: str) needs { http.SseHub } { let _ = http.SseHub.publish("event-$slug", .{ event: event.clone(), id: "", data: data.clone() }) }
@@ -69,40 +61,49 @@ priv const ROLL: u32 = 27
 priv const SIGN_IN: u32 = 28
 priv const SIGN_OUT: u32 = 29
 priv const HEALTHZ: u32 = 30
+priv const ACTIVE: u32 = 31
+priv const AWARDS: u32 = 32
+priv const SERVICES: u32 = 33
 
-pub layer Site: http.Exchange needs { Place, Door, Guild, Plans, Crowd, Skies, http.SseHub, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+priv const PAGE: http.RoutePolicy = http.RoutePolicy { body_plan: .Worker { max_bytes: .Some(200_000) } }
+
+pub layer Site: http.Exchange needs { Place, Door, Plans, http.SseHub, std.sys.Clock } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
-        for (path, id) in PATHS { b.add(.Get, path, id)? }
-        b.add(.Post, "/manage/events/save", SAVE)?
-        b.add(.Post, "/manage/raffle", ROLL)?
+        for (path, id) in PATHS { b.add(.Get, path, id, PAGE)? }
+        b.add(.Post, "/manage/events/save", SAVE, PAGE)?
+        b.add(.Post, "/manage/raffle", ROLL, PAGE)?
         b.add_stream(.Get, "/events/{slug}/live", FEED)?
     }
-
     fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
         if http.unmatched_response(req) is .Some(answer) { return .Reply(move answer) }
-        let first = req.param(0) ?? ""
-        if picture_or_file(meta.route_id, req, first) is .Some(answer) { return .Reply(move answer) }
-        let visit = pages.Visit {
-            path: std.text.from_utf8_lossy(req.path()), viewer: Door.viewer(req.header("Cookie") ?? ""),
-            stamp: Place.stamp(), people: Crowd.key(), now: clock(),
-        }
-        if meta.route_id == FEED {
-            if seen(first, visit).is_none() { return .Reply(http.Response.status(404)) }
-            return web.http.sse_subscribe(meta.conn_id, "event-$first", 15_000)
-        }
-        .Reply(answer(meta.route_id, req, first, visit))
+        let slug = req.param(0) ?? ""
+        let visit = pages.Visit { path: "", viewer: Door.viewer(session(req)), stamp: "", people: "", now: clock() }
+        if seen(slug, visit).is_none() { return .Reply(http.Response.status(404)) }
+        web.http.sse_subscribe(meta.conn_id, "event-$slug", 15_000)
     }
-
     fn on_close(meta: http.RequestMeta, _reason: http.StreamCloseReason) { http.SseHub.unsubscribe_all(meta.conn_id) }
 }
 
-priv const PATHS: [(str, u32); 23] = [
+pub layer Desk: http.WorkerHandler needs { Place, Door, Guild, Plans, Crowd, Skies, http.SseHub, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
+        let first = req.param(0) ?? ""
+        if picture_or_file(meta.route_id, req, first) is .Some(answer) { return .Reply(move answer) }
+        let visit = pages.Visit {
+            path: std.text.from_utf8_lossy(req.path()), viewer: Door.viewer(if meta.route_id == ACTIVE && req.bearer().is_some() { req.bearer() ?? "" } else { session(req) }),
+            stamp: Place.stamp(), people: Crowd.key(), now: clock(),
+        }
+        .Reply(answer(meta.route_id, req, first, visit))
+    }
+}
+
+priv const PATHS: [(str, u32); 26] = [
     ("/", HOME), ("/events", EVENTS), ("/events/{slug}", EVENT), ("/events/{slug}/raffle", DRAW), ("/stats", STATS), ("/stats/find", FIND), ("/stats/player/{name}", PLAYER),
-    ("/guild", GUILD), ("/legal", LEGAL), ("/licenses", LICENSES), ("/manage", MANAGE), ("/manage/events", MANAGE_EVENTS), ("/manage/events/new", NEW), ("/manage/events/{slug}", EDIT), ("/manage/access", ACCESS),
+    ("/guild", GUILD), ("/services", SERVICES), ("/legal", LEGAL), ("/licenses", LICENSES), ("/manage", MANAGE), ("/manage/events", MANAGE_EVENTS), ("/manage/events/new", NEW), ("/manage/events/{slug}", EDIT), ("/manage/access", ACCESS),
     ("/sign-in", SIGN_IN), ("/sign-out", SIGN_OUT), ("/sky/{slug}/{file}", SKY), ("/people/{file}", PEOPLE), ("/things/{file}", THINGS), ("/assets/{file}", ASSETS), ("/health", HEALTH), ("/healthz", HEALTHZ),
+    ("/api/events/active", ACTIVE), ("/internal/v1/events/awards", AWARDS),
 ]
 
-priv fn picture_or_file(route: u32, req: http.Request, first: str) -> Option<http.Response> needs { Place, Crowd, Skies, std.sys.Fs } {
+priv fn picture_or_file(route: u32, req: http.Request, first: str) -> Option<http.Response> needs { Place, Guild, Plans, Crowd, Skies, std.sys.Fs, std.sys.Clock } {
     match route {
         SKY => match Skies.picture(first, req.param(1) ?? "") {
             .Some(png) => .Some(forever(http.Response.bytes(200, png).with_content_type("image/png"))),
@@ -116,6 +117,7 @@ priv fn picture_or_file(route: u32, req: http.Request, first: str) -> Option<htt
             .None => .Some(file(req, "${Place.files()}/$first")),
         },
         HEALTH | HEALTHZ => .Some(http.Response.ok("ok")),
+        AWARDS => .Some(if !Place.token().is_empty() && std.crypto.ct_eq(std.bytes.of_str(req.bearer() ?? ""), std.bytes.of_str(Place.token())) { leaf_awards(clock()) } else { http.Response.status(401) }),
         _ => .None,
     }
 }
@@ -144,6 +146,7 @@ priv fn answer(route: u32, req: http.Request, first: str, visit: pages.Visit) ->
             web.http.see_other(if name.is_empty() { "/stats" } else { "/stats/player/$name" })
         }
         GUILD => page(req, pages.guild(Guild.holders(), Guild.catalog(), Guild.online().len(), visit)),
+        SERVICES => page(req, pages.services(visit)),
         LEGAL => page(req, pages.privacy(std.sys.Fs.read_text("${Place.files()}/legal.txt") ?? "", visit)),
         LICENSES => page(req, pages.licenses(Guild.person("Fire_Burns_Cold"), std.sys.Fs.read_text("${Place.files()}/license.txt") ?? "", visit)),
         MANAGE => web.http.see_other(if staff { "/manage/events" } else { "/manage/access" }),
@@ -154,8 +157,9 @@ priv fn answer(route: u32, req: http.Request, first: str, visit: pages.Visit) ->
             .Some(plan) if staff => page(req, pages.edit(plan, example(visit), visit)),
             _ => page(req, pages.closed("Manage", visit)),
         },
-        SAVE => if staff && web.http.check_csrf(req) { save(std.text.from_utf8_lossy(req.body_bytes())) } else { http.Response.status(403) },
-        ROLL => if staff && web.http.check_csrf(req) { roll(web.Form.from_urlencoded(std.text.from_utf8_lossy(req.body_bytes()))) } else { http.Response.status(403) },
+        SAVE => if staff && web.http.check_csrf(req) { save(std.text.from_utf8_lossy(req.body_bytes()), visit.id()) } else { http.Response.status(403) },
+        ROLL => if staff && web.http.check_csrf(req) { roll(web.Form.from_urlencoded(std.text.from_utf8_lossy(req.body_bytes())), visit.id()) } else { http.Response.status(403) },
+        ACTIVE => active_events(visit.viewer.clone(), Place.home(), visit.now),
         SIGN_IN => Door.sign_in(here(web.query(query, "to") ?? "/")),
         SIGN_OUT => Door.sign_out(here(web.query(query, "to") ?? "/")),
         _ => http.Response.status(404),
@@ -184,10 +188,7 @@ priv fn example(visit: pages.Visit) -> Vec<live.Row> needs { Guild, Plans } {
     []
 }
 
-priv fn pools(e: pages.Event) -> Vec<pages.Pool> {
-    let scores = [(r.who.clone(), r.value) for r in e.standings.rows]
-    [pages.Pool { raffle: r.clone(), tickets: e.plan.pool(r, next_place(r), scores) } for r in e.plan.raffles]
-}
+priv fn pools(e: pages.Event) -> Vec<pages.Pool> needs { Guild } { [pages.Pool { raffle: r.clone(), tickets: e.plan.pool(r, next_place(r), Guild.entries(e.plan, r)) } for r in e.plan.raffles] }
 
 priv fn next_place(r: look.Raffle) -> u32 {
     for place in 0..r.places {
@@ -210,19 +211,16 @@ priv fn draw_page(req: http.Request, slug: str, key: str, visit: pages.Visit) ->
     page(req, pages.stage_page(e, all, at, running, [], visit))
 }
 
-priv fn roll(form: web.Form) -> http.Response needs { Guild, Plans, http.SseHub, std.sys.Clock, std.sys.Random } {
+priv fn roll(form: web.Form, by: str) -> http.Response needs { Guild, Plans, http.SseHub, std.sys.Clock, std.sys.Random } {
     let slug = form.get("slug") ?? ""
     let key = form.get("raffle") ?? ""
     let place = std.num.parse_u32(form.get("place") ?? "") ?? 9999
     let .Some(plan) = Plans.one(slug) else { return http.Response.status(404) }
     if "${plan.revision}" != (form.get("revision") ?? "") { return http.Response.text(409, "Somebody else changed this event. Go back, load the page again and draw then.") }
-    let e = Guild.event(plan, "")
-    let scores = [(r.who.clone(), r.value) for r in e.standings.rows]
     for i in 0..plan.raffles.len() {
         let r = plan.raffles[i].clone()
         if r.key != key || place >= r.places { continue }
-        if r.from != 0 { return http.Response.text(422, "This raffle counts tickets between two dates. That needs the backend, so draw it on the old site.") }
-        let pool = plan.pool(r, place, scores)
+        let pool = plan.pool(r, place, Guild.entries(plan, r))
         let bytes = std.sys.Random.bytes(8) catch { std.os.Errno { .. } => return http.Response.text(500, "No random numbers right now. Nothing was drawn.") }
         let luck: u64 = 0
         for b in bytes { luck = (luck << 8) | b.to_u64() }
@@ -231,7 +229,7 @@ priv fn roll(form: web.Form) -> http.Response needs { Guild, Plans, http.SseHub,
         for t in pool { of += t.tickets }
         plan.raffles[i].won = [w.clone() for w in r.won if w.place != place]
         plan.raffles[i].won.push(look.Won { place, name: won.name.clone(), tickets: won.tickets, of, at: clock() })
-        return match Plans.save(plan) {
+        return match Plans.save(plan, by) {
             .Done(_) => { tell(slug, "draw", key); web.http.see_other("/events/$slug/raffle?raffle=$key") }
             .Changed => http.Response.text(409, "Somebody else changed this event. Nothing was drawn."),
             .Missing => http.Response.status(404),
@@ -241,13 +239,13 @@ priv fn roll(form: web.Form) -> http.Response needs { Guild, Plans, http.SseHub,
     http.Response.status(404)
 }
 
-priv fn save(body: str) -> http.Response needs { Plans } {
+priv fn save(body: str, by: str) -> http.Response needs { Plans } {
     let form = web.Form.from_urlencoded(body)
     let plan = std.json.decode<look.Plan>(form.get("plan") ?? "") catch { std.json.Bad { .. } => return http.Response.text(400, "That event could not be read.") }
     let faults = plan.faults()
     if !faults.is_empty() { return http.Response.text(422, faults[0].clone()) }
     match form.get("publish") ?? "" { "yes" => plan.published = true, "no" => plan.published = false, _ => {} }
-    match Plans.save(plan) {
+    match Plans.save(plan, by) {
         .Done(saved) => web.http.see_other("/events/${saved.slug}"),
         .Changed => http.Response.text(409, "Somebody else changed this event while you were editing. Open it again in a new tab and copy your changes over."),
         .Missing => http.Response.text(404, "That event no longer exists."),
@@ -273,8 +271,8 @@ priv fn picture(pic: art.Pic) -> http.Response { forever(http.Response.bytes(200
 priv fn day(move answer: http.Response) -> http.Response { answer.with_header("Cache-Control", "public, max-age=86400") }
 
 priv fn people(name: str) -> http.Response needs { Crowd } {
-    if name == "${Crowd.key()}.png" { return forever(http.Response.bytes(200, Crowd.sheet()).with_content_type("image/png")) }
-    if name == "${Crowd.key()}.css" { return forever(http.Response.text(200, Crowd.places()).with_content_type("text/css; charset=utf-8")) }
+    if Crowd.sheet(name.replace(".png", "")) is .Some(sheet) && name.ends_with(".png") { return forever(http.Response.bytes(200, sheet).with_content_type("image/png")) }
+    if Crowd.places(name.replace(".css", "")) is .Some(places) && name.ends_with(".css") { return forever(http.Response.text(200, places).with_content_type("text/css; charset=utf-8")) }
     http.Response.status(404)
 }
 
@@ -314,24 +312,84 @@ priv fn pack(files: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     0
 }
 
-pub fn main() -> u8 fails { std.sys.IoError, http.RouteConflict, std.Malformed, std.json.Bad } {
-    provide { std.sys.Host } {
+priv fn stamp_of(files: str) -> str needs { std.sys.Fs } {
+    let sum = FIRST
+    for name in PACKED { sum = hash(std.sys.Fs.read("$files/$name") ?? [], sum) }
+    "$sum"
+}
+
+priv fn setting(name: str, usual: str) -> str needs { std.sys.Env } { std.sys.Env.var_non_empty(name) ?? usual.clone() }
+
+pub fn main() -> u8 fails { std.sys.IoError, http.WorkerLimitExceeded } {
+    provide { std.sys.Host, std.tasks.PoolTasks, tls.Disabled, http.DnsLookup } {
         std.sys.Process.ignore_sigpipe()
         let args = cli.parse_self<Args>() catch { wrong => return cli.report(move wrong) }
         if args.pack { return pack(args.files) }
-        let snapshot = std.json.decode<Snapshot>(std.sys.Fs.read_text("${args.guild}/site.json")?)?
-        let port = args.port
-        let crowd = gather(everybody(snapshot, read_all("${args.guild}/plans")), "${args.guild}/skins")
-        provide {
-            Place.At(args.files.clone(), args.stamp.clone(), args.demo), Guild.File(move snapshot), Plans.Folder("${args.guild}/plans"), Door.Local(args.acting.clone()),
-            Crowd.Drawn(crowd.key.clone(), crowd.sheet.clone(), crowd.places.clone()), Skies.Kept, Site, http.SseHub.Memory(.{}),
-            Raiding, http.WorkerLane.None, http.PipeLane.None,
-        } {
-            let (srv, handle) = http.BoundServer.bind(.{ addr: http.LOOPBACK, port, tick_ms: .Some(7000) })?
-            defer handle.release()
-            std.sys.Stdio.eprintln("http://127.0.0.1:${srv.port()}")
-            srv.run()?
+        let api = setting("SITE_BACKEND", "")
+        let home = setting("SITE_HOME", "https://seqwawa.com")
+        let token = setting("SITE_TOKEN", "")
+        provide { http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }), Skies.Kept, http.SseHub.Memory(.{}), Place.At(args.files.clone(), stamp_of(args.files), home.clone(), setting("SITE_AWARDS_TOKEN", "")) } {
+            if api.is_empty() {
+                provide { Backend.Folder(args.guild.clone()), Hall, Door.Local(args.acting.clone()) } { serve(args)? }
+            } else {
+                let places = Places { api: api.clone(), accounts: setting("SITE_ACCOUNTS", api), faces: setting("SITE_FACES", ""), token: token.clone() }
+                provide { Backend.Live(move places), Hall, Door.Live(setting("SITE_SIGN_IN", "https://api.seqwawa.com"), home.clone()) } { serve(args)? }
+            }
         }
-        0
+    }
+}
+
+priv const DESKS: u64 = 4
+
+priv fn serve(args: Args) -> u8 needs { Place, Door, Guild, Plans, Crowd, Keeper, Skies, http.SseHub, std.tasks.Tasks, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { std.sys.IoError, http.WorkerLimitExceeded } {
+    let began = std.sys.Clock.now()
+    let tries: u32 = 0
+    while !Keeper.load() {
+        tries += 1
+        if tries == 60 { std.sys.Stdio.eprintln("the backend did not answer"); return 1 }
+        let _ = try std.tasks.sleep(std.time.millis(500))
+    }
+    let signals = std.sys.Signals.open([.Term, .Int])?
+    defer { std.sys.Signals.close(move signals) catch { _ => std.sys.Stdio.eprintln("the signal watcher did not close") } }
+    let pool = http.WorkerPool.new(http.WorkerConfig { workers: DESKS })?
+    defer pool.release()
+    let over = std.sync.WaitFlag.new()
+    defer over.close()
+    provide { Desk } {
+        scope {
+            let desks = fork { pool.run() }
+            let beats = fork { keep(args.demo, over) }
+            let served: Result<(), std.sys.IoError> = try {
+                provide { http.WorkerLane.FromPool(pool), Site, http.Ticker.None, http.PipeLane.None } {
+                    let (srv, handle) = http.BoundServer.bind(.{ addr: if args.open { 0 } else { http.LOOPBACK }, port: args.port, drain_ms: 1_000 })?
+                    defer handle.release()
+                    std.sys.Stdio.eprintln("ready on port ${srv.port()} after ${(std.sys.Clock.now() - began) / 1_000_000} ms")
+                    srv.run_on_signals(signals) catch { std.sys.IoError { kind, path } => fail std.sys.IoError { kind, path }, _ => std.sys.Stdio.eprintln("two routes share an address") }
+                }
+            }
+            over.notify_all()
+            pool.close()
+            desks.join_ok()
+            beats.join_ok()
+            served?
+        }
+    }
+    0
+}
+
+priv fn keep(demo: bool, over: std.sync.WaitFlag) needs { Guild, Plans, Keeper, http.SseHub, std.sys.Clock } {
+    let n: u64 = 1
+    while !over.wait_timeout(3_000_000_000) {
+        if demo { pretend(n) } else { Keeper.beat(n) }
+        n += 1
+    }
+}
+
+priv fn pretend(n: u64) needs { Guild, Plans, http.SseHub, std.sys.Clock } {
+    if n % 2 == 1 { return }
+    for plan in Plans.all() {
+        let rows = Guild.result(plan).standings
+        if !plan.published || !(plan.stage(clock()) is .Live) || rows.len() < 12 { continue }
+        tell(plan.slug, "raid", std.text.join([rows[(n * 7 + i * (1 + n % 3)) % std.num.min(rows.len(), 18)].1.clone() for i in 0u64..4], ","))
     }
 }
