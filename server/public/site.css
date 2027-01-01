@@ -611,12 +611,12 @@ dd { font-size: var(--title); line-height: 1.15; }
 .mine { display: flex; flex-wrap: wrap; gap: 12px 28px; }
 .mine > div { display: flex; align-items: center; gap: 10px; }
 .mine .i { width: 28px; height: 28px; }
-.save { position: sticky; z-index: 10; bottom: 0; display: flex; justify-content: flex-end; align-items: center; gap: 16px; margin-inline: -20px; padding: 16px 20px 20px; background: linear-gradient(transparent, var(--ground) 22%); }
+.save { position: sticky; z-index: 10; bottom: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 16px; margin-inline: -20px; padding: 16px 20px 20px; background: linear-gradient(transparent, var(--ground) 22%); }
 .save .soft { margin-right: auto; }
 .save .key { margin: 0; }
 
 .closed .key { margin-top: 30px; }
-.tabs { display: flex; gap: 32px; font-size: var(--title); }
+.tabs { display: flex; flex-wrap: wrap; gap: 32px; font-size: var(--title); }
 .tabs a { color: #6f7086; transition: color 0.15s; }
 .tabs a:hover { color: var(--ink); }
 .tabs [aria-current] { color: var(--gold); }
