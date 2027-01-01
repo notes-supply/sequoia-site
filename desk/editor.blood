@@ -14,6 +14,9 @@ pub struct Desk {
     pub awake: bool = false
     pub aim: Option<Aim> = .None
     pub trouble: str = ""
+    pub grab: Option<Grab> = .None
+    pub stale: u32 = 0
+    pub drawn: u32 = 0
 }
 
 @derive(Copy, Eq, Show, web.Wire)
@@ -59,6 +62,14 @@ pub enum Edit {
     Forget(u64)
     Host(str)
     Hosts
+    Grab(str, web.PointerEvent)
+    Drag(web.PointerEvent)
+    Release
+    Nudge(str, str)
+    Hide(str, bool)
+    Usual
+    Look
+    Came(Result<web.Response, web.NetError>)
 }
 
 priv struct Palette { name: str, tones: [str; 5] }
@@ -76,7 +87,7 @@ priv const PALETTES: [Palette; 8] = [
 pub fn editor_app() -> web.App<Desk, Edit, Desk> { web.App.from("editor", open, draw_editor, edit).on_mount(date_all).listen(wait) }
 
 priv fn open(move d: Desk) -> Desk { d.shown = d.plan.clone(); d }
-priv fn date_all(mut s: Desk, _env: web.Env, mut c: web.Cmds<Edit>) { s.awake = true; s.ask(mut c) }
+priv fn date_all(mut s: Desk, _env: web.Env, mut c: web.Cmds<Edit>) { s.awake = true; s.stale = 1; s.ask(mut c) }
 
 priv fn Desk.ask(s: Desk, mut c: web.Cmds<Edit>) {
     if s.plan.starts > 0 && s.plan.ends > 0 { c.format_intl("real", [live.local_time(s.plan.starts), live.local_time(s.plan.ends)]) }
@@ -84,6 +95,8 @@ priv fn Desk.ask(s: Desk, mut c: web.Cmds<Edit>) {
 
 priv fn wait(s: Desk, mut sub: web.Subs<Edit>) {
     if s.wet { sub.after("paint", std.time.millis(260), .Paint) }
+    if s.awake && s.stale != s.drawn && s.grab.is_none() { sub.after("look-${s.stale}", std.time.millis(500), .Look) }
+    sub.responses() { _, move r => .Came(move r) }
     sub.intl("real") { move r => .Real(move r) }
     sub.files("own") { move r => .Read(move r) }
 }
@@ -91,6 +104,12 @@ priv fn wait(s: Desk, mut sub: web.Subs<Edit>) {
 priv fn number_in(text: str) -> u32 { std.num.parse_u32(text.replace(",", "").replace(".", "").replace(" ", "")) ?? 0 }
 
 priv fn edit(mut s: Desk, move e: Edit, mut c: web.Cmds<Edit>) {
+    let before = s.plan.clone()
+    change(mut s, move e, mut c)
+    if s.plan != before { s.stale += 1 }
+}
+
+priv fn change(mut s: Desk, move e: Edit, mut c: web.Cmds<Edit>) {
     if e is .Palette(_) | .Shuffle | .Text(.Top | .Low | .Accent | .Second | .Star | .Sign | .Guest, _) { s.wet = true }
     match e {
         .Add(row) => match row {
@@ -186,6 +205,22 @@ priv fn edit(mut s: Desk, move e: Edit, mut c: web.Cmds<Edit>) {
         .Choose(key) => { s.choose(key); c.hide_popover(web.Id.root().child("icons")) }
         .Forget(i) => { s.swaps += 1; s.plan.icons = [s.plan.icons[j].clone() for j in 0..s.plan.icons.len() if j != i] }
         .What(at, text) => s.change(at) { mut t => t.rewards[at.gift].what = text.clone() }
+        .Grab(key, at) => { s.grab = .Some(Grab { key }); c.set_pointer_capture(.Select(".page-map"), at.pointer_id) }
+        .Drag(to) => s.pull(to)
+        .Release => if s.grab.is_none() { c.skip_draw() } else { s.grab = .None }
+        .Nudge(key, to) => if s.nudge(key, to) { c.prevent_default() } else { c.skip_draw() }
+        .Hide(key, away) => s.hide(key, away)
+        .Usual => s.plan.layout = []
+        .Look => {
+            s.drawn = s.stale
+            let body = ""
+            std.url.encode_component(mut body, std.json.encode(s.plan))
+            let _ = c.fetch(web.Request { method: .Post, url: "/manage/events/preview", body: .Text("plan=$body"), headers: [("Content-Type", "application/x-www-form-urlencoded")] })
+        }
+        .Came(answer) => {
+            if answer is .Ok(page) && page.status == 200 { c.set_sandbox_html(.Select(".live-page iframe"), std.text.from_utf8_lossy(page.body)) }
+            c.skip_draw()
+        }
         .Hosts => c.show_popover(web.Id.root().child("people"))
         .Host(name) => {
             let was = s.plan.hosts.contains(name)
@@ -270,11 +305,13 @@ priv fn draw_editor(s: Desk, mut v: web.View<Edit>) {
         v.div(class: "tally") { v => live.tally(sample(p), mut v) }
         v.div(class: "leaders") { v => live.leaders(live.Standings { rows: s.rows.clone() }, mut v) }
     }, mut v)
+    v.nav(class: "jump", label: "Parts") { v => for (to, name) in [("#event", "Event"), ("#page", "Page"), ("#look", "Look"), ("#rewards", "Rewards"), ("#raffles", "Raffles"), ("#prizes", "Prizes"), ("#texts", "Texts")] { v.link(to) { v => v.text(name) } } }
     v.el("form", class: "page sheet") { v =>
         v.attr("method", "post")
         v.attr("action", "/manage/events/save")
         v.el("input") { v => v.attr("type", "hidden"); v.attr("name", "plan"); v.attr("value", std.json.encode(p)) }
         words(s, mut v)
+        page_map(s, mut v)
         colours(s, mut v)
         rewards(s, false, mut v)
         rewards(s, true, mut v)
@@ -301,6 +338,7 @@ priv fn draw_editor(s: Desk, mut v: web.View<Edit>) {
     }
     icons(s, mut v)
     people(s, mut v)
+    v.div(class: "live-page") { v => v.sandbox_frame(web.Attrs { label: "The page", tab: .Skip }) }
 }
 
 priv fn box(label: str, mut v: web.View<Edit>, body: (mut web.View<Edit>) -> ()) {
@@ -384,7 +422,7 @@ priv fn one_icon(key: str, mut v: web.View<Edit>) {
 }
 
 priv fn texts(s: Desk, mut v: web.View<Edit>) {
-    v.section { v =>
+    v.section(id: "texts") { v =>
         v.h2 { v => v.text("Texts") }
         v.div(class: "pairs") { v => for i in 0..look.WORDS.len() {
             let (key, usual) = look.WORDS[i]
@@ -411,7 +449,7 @@ priv fn texts(s: Desk, mut v: web.View<Edit>) {
 
 priv fn words(s: Desk, mut v: web.View<Edit>) {
     let p = s.plan
-    v.section { v =>
+    v.section(id: "event") { v =>
         v.h2 { v => v.text("Event") }
         written("Name", .Name, s, mut v) { v => v.field("name", "Name", p.name, web.FieldOptions { placeholder: "Play the Saviour" }) { move t => .Text(.Name, move t) } }
         written("One line", .Line, s, mut v) { v => v.field("line", "One line", p.line) { move t => .Text(.Line, move t) } }
@@ -461,7 +499,7 @@ priv fn words(s: Desk, mut v: web.View<Edit>) {
 
 priv fn colours(s: Desk, mut v: web.View<Edit>) {
     let p = s.plan
-    v.section { v =>
+    v.section(id: "look") { v =>
         v.h2 { v => v.text("Look") }
         v.div(class: "palettes") { v => for i in 0..PALETTES.len() {
             let one = PALETTES[i]
@@ -505,7 +543,7 @@ priv fn pick(name: str, key: str, here: bool, sky: art.Sky, slot: Slot, stamp: s
 priv fn rewards(s: Desk, mine: bool, mut v: web.View<Edit>) {
     let tiers = s.plan.side(mine)
     let unit = s.plan.short_unit()
-    v.section { v =>
+    v.section(id: if mine { "rewards-member" } else { "rewards" }) { v =>
         v.h2 { v => v.text(if mine { "Rewards for each member" } else { "Rewards for the guild" }) }
         for i in 0..tiers.len() {
             let row = "tier-$mine-$i-${s.swaps}"
@@ -535,7 +573,7 @@ priv fn flag(label: str, on: bool, what: Flag, mut v: web.View<Edit>) {
 
 priv fn raffles(s: Desk, mut v: web.View<Edit>) {
     let unit = s.plan.short_unit()
-    v.section { v =>
+    v.section(id: "raffles") { v =>
         v.h2 { v => v.text("Raffles") }
         for i in 0..s.plan.raffles.len() {
             let r = s.plan.raffles[i]
@@ -571,7 +609,7 @@ priv struct Words { title: str, left: str, right: str, add: str }
 priv fn pairs(s: Desk, row: Row, w: Words, mut v: web.View<Edit>) {
     let (title, left, right) = (w.title.clone(), w.left.clone(), w.right.clone())
     let all: Vec<(str, str)> = if row is .Gift { [(g.from.clone(), g.what.clone()) for g in s.plan.gifts] } else { [(b.role.clone(), b.what.clone()) for b in s.plan.builds] }
-    v.section { v =>
+    v.section(id: if row is .Gift { "prizes" } else { "builds" }) { v =>
         v.h2 { v => v.text(title) }
         for i in 0..all.len() {
             let key = "$title-$i-${s.swaps}"

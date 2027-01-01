@@ -51,14 +51,14 @@ pub fn event(e: Event, pools: Vec<Pool>, note: str, visit: Visit) -> Vec<u8> {
 }
 
 priv fn body(e: Event, pools: Vec<Pool>, visit: Visit, mut v: web.View<()>) {
-    let all = [b.clone() for b in e.plan.blocks() if filled(e, pools, b.key)]
+    let all = [b.clone() for b in e.plan.blocks() if b.side != "hidden" && filled(e, pools, b.key)]
     let i: u64 = 0
     while i < all.len() {
         if all[i].side == "wide" { wide(e, all[i].key, pools, visit, mut v); i += 1; continue }
         let from = i
         while i < all.len() && all[i].side != "wide" { i += 1 }
         let (left, right) = ([all[k].key.clone() for k in from..i if all[k].side == "left"], [all[k].key.clone() for k in from..i if all[k].side == "right"])
-        if left.is_empty() || right.is_empty() { for k in from..i { wide(e, all[k].key, pools, visit, mut v) }; continue }
+        if e.plan.layout.is_empty() && (left.is_empty() || right.is_empty()) { for k in from..i { wide(e, all[k].key, pools, visit, mut v) }; continue }
         v.div(class: "page block two") { v =>
             v.attr("style", tones(e.plan))
             for side in [left.clone(), right.clone()] { v.div(class: "stack") { v => for key in side { v.section(id: key) { v => block(e, key, pools, visit, mut v) } } } }

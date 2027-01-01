@@ -1,0 +1,70 @@
+namespace look
+
+@derive(Eq, Show, Default, web.Wire, std.Json)
+pub struct Block { pub key: str = "", pub side: str = "" }
+
+pub struct Kind { pub key: str, pub side: str, pub name: str, pub height: i32 }
+pub const KINDS: [Kind; 10] = [
+    Kind { key: "about", side: "wide", name: "About", height: 62 }, Kind { key: "rewards", side: "left", name: "Rewards", height: 112 }, Kind { key: "teams", side: "left", name: "Best teams", height: 84 },
+    Kind { key: "standings", side: "right", name: "Standings", height: 128 }, Kind { key: "days", side: "right", name: "Raids each day", height: 68 }, Kind { key: "race", side: "wide", name: "Race", height: 104 },
+    Kind { key: "raffles", side: "wide", name: "Raffles", height: 80 }, Kind { key: "prizes", side: "left", name: "Prizes from members", height: 76 }, Kind { key: "team", side: "right", name: "Suggested team", height: 60 },
+    Kind { key: "rules", side: "right", name: "Rules", height: 60 },
+]
+pub const GAP: i32 = 10
+
+pub fn kind(key: str) -> Option<Kind> {
+    for k in KINDS { if k.key == key { return .Some(k.clone()) } }
+    .None
+}
+
+priv fn sound(side: str) -> str { match side { "left" | "right" | "hidden" => side.clone(), _ => "wide" } }
+
+priv fn at(all: Vec<Block>, key: str) -> Option<u64> {
+    for i in 0..all.len() { if all[i].key == key { return .Some(i) } }
+    .None
+}
+
+pub fn Plan.blocks(p: Plan) -> Vec<Block> {
+    let out: Vec<Block> = []
+    for b in p.layout { if kind(b.key).is_some() && at(out, b.key).is_none() { out.push(Block { key: b.key.clone(), side: sound(b.side) }) } }
+    for k in KINDS { if at(out, k.key).is_none() { out.push(Block { key: k.key.clone(), side: k.side.clone() }) } }
+    out
+}
+
+pub fn Plan.has(p: Plan, key: str) -> bool {
+    match key {
+        "about" => !p.more.trim().is_empty(), "rewards" => !p.tiers.is_empty(), "teams" => p.counts != "wars", "race" => !p.race.is_empty(), "raffles" => !p.raffles.is_empty(),
+        "prizes" => !p.gifts.is_empty() || !p.note.is_empty(), "team" => !p.builds.is_empty(), "rules" => !p.rules.is_empty(), _ => true,
+    }
+}
+
+pub struct Spot { pub key: str, pub side: str, pub top: i32, pub height: i32 }
+
+pub fn arrange(all: Vec<Block>) -> Vec<Spot> {
+    let out: Vec<Spot> = []
+    let (left, right) = (0i32, 0i32)
+    for b in all {
+        let .Some(k) = kind(b.key) else { continue }
+        let top = match b.side { "left" => left, "right" => right, _ => std.num.max(left, right) }
+        let next = top + k.height + GAP
+        if b.side != "right" { left = next }
+        if b.side != "left" { right = next }
+        out.push(Spot { key: b.key.clone(), side: b.side.clone(), top, height: k.height })
+    }
+    out
+}
+
+pub fn moved(all: Vec<Block>, key: str, across: f32, down: f32) -> Vec<Block> {
+    let side = if across < 0.36 { "left" } else if across > 0.64 { "right" } else { "wide" }
+    let rest = [b.clone() for b in all if b.key != key]
+    let into: u64 = 0
+    let spots = arrange(rest)
+    for i in 0..spots.len() {
+        let s = spots[i]
+        if (side == "wide" || s.side == "wide" || s.side == side) && (s.top + s.height / 2).to_f32() < down { into = i + 1 }
+    }
+    let out = [rest[i].clone() for i in 0..into]
+    out.push(Block { key: key.clone(), side: side.clone() })
+    for i in into..rest.len() { out.push(rest[i].clone()) }
+    out
+}

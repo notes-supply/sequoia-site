@@ -1,0 +1,98 @@
+namespace desk
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Grab { pub key: str = "", pub across: f32 = 0.0, pub down: f32 = 0.0 }
+
+priv const STAGE: i32 = 84
+
+priv fn Desk.shown_blocks(s: Desk) -> Vec<look.Block> { [b.clone() for b in s.plan.blocks() if b.side != "hidden" && s.plan.has(b.key)] }
+
+priv fn Desk.place(mut s: Desk, move shown: Vec<look.Block>) {
+    for b in s.plan.blocks() {
+        let there = false
+        for one in shown { if one.key == b.key { there = true } }
+        if !there { shown.push(b.clone()) }
+    }
+    s.plan.layout = shown
+}
+
+fn Desk.pull(mut s: Desk, e: web.PointerEvent) {
+    let .Some(g) = s.grab.clone() else { return }
+    let across = std.num.clamp(e.local_x / std.num.max(e.width, 1.0), 0.0, 1.0)
+    s.grab = .Some(Grab { key: g.key.clone(), across, down: e.local_y })
+    let now = s.shown_blocks()
+    let next = look.moved(now, g.key, across, e.local_y - (STAGE + look.GAP).to_f32())
+    if next != now { s.place(next) }
+}
+
+fn Desk.nudge(mut s: Desk, key: str, to: str) -> bool {
+    let all = s.shown_blocks()
+    for i in 0..all.len() {
+        if all[i].key != key { continue }
+        match to {
+            "ArrowUp" if i > 0 => { let other = all[i - 1].clone(); all[i - 1] = all[i].clone(); all[i] = other }
+            "ArrowDown" if i + 1 < all.len() => { let other = all[i + 1].clone(); all[i + 1] = all[i].clone(); all[i] = other }
+            "ArrowLeft" => all[i].side = if all[i].side == "right" { "wide" } else { "left" }
+            "ArrowRight" => all[i].side = if all[i].side == "left" { "wide" } else { "right" }
+            _ => return false
+        }
+        s.place(all)
+        return true
+    }
+    false
+}
+
+fn Desk.hide(mut s: Desk, key: str, away: bool) {
+    let all = s.plan.blocks()
+    for i in 0..all.len() { if all[i].key == key { all[i].side = if away { "hidden" } else { match look.kind(key) { .Some(k) => k.side.clone(), .None => "wide" } } } }
+    s.plan.layout = all
+}
+
+priv fn page_map(s: Desk, mut v: web.View<Edit>) {
+    let p = s.plan
+    let spots = look.arrange(s.shown_blocks())
+    let tall = STAGE
+    for one in spots { tall = std.num.max(tall, STAGE + look.GAP + one.top + one.height) }
+    let held = match s.grab { .Some(g) => g.key.clone(), .None => "" }
+    v.section(id: "page") { v =>
+        v.h2 { v => v.text("Page") }
+        v.div(class: if held.is_empty() { "page-map" } else { "page-map dragging" }) { v =>
+            v.attr("style", "height:${tall}px;--one:${art.Colour.parse(p.accent).css()};--two:${art.Colour.parse(p.second).css()};--top:${art.Colour.parse(p.top).css()};--low:${art.Colour.parse(p.low).css()}")
+            v.on(web.POINTER_MOVE) { e => if held.is_empty() { .None } else { .Some(.Drag(e)) } }
+            v.on(web.POINTER_UP) { _ => .Some(.Release) }
+            v.on(web.POINTER_CANCEL) { _ => .Some(.Release) }
+            v.div(class: "map-stage") { v => v.attr("style", "height:${STAGE}px"); v.text(look.plain(p.name)) }
+            for k in look.KINDS { for one in spots { if one.key == k.key { tile(one, one.key == held, p, mut v) } } }
+            if s.grab is .Some(g) { v.div(key: "ghost", class: "tile ghost") { v =>
+                v.attr("style", "left:${g.across * 100.0}%;top:${g.down}px")
+                v.text(named(p, g.key))
+            } }
+        }
+        let away = [b.clone() for b in p.blocks() if b.side == "hidden" && p.has(b.key)]
+        if !away.is_empty() { v.div(class: "mine") { v => for b in away { v.el("button", key: b.key, class: "drop-down") { v => v.attr("type", "button"); v.on_click(.Hide(b.key.clone(), false)); v.el("i", class: "plus") { _ => }; v.text(named(p, b.key)) } } } }
+        if !p.layout.is_empty() { v.el("button", class: "plain") { v => v.attr("type", "button"); v.on_click(.Usual); v.text("Put everything back") } }
+    }
+}
+
+priv fn named(p: look.Plan, key: str) -> str {
+    if key == "race" { if look.ranking(p.race) is .Some(r) { return look.plain(p.word("race", r.name)) } }
+    look.plain(p.word(key, match look.kind(key) { .Some(k) => k.name.clone(), .None => "" }))
+}
+
+priv fn tile(one: look.Spot, held: bool, p: look.Plan, mut v: web.View<Edit>) {
+    let class = "tile ${one.side} t-${one.key}${if held { " held" } else { "" }}"
+    v.div(key: one.key, class: class, tab: .Yes, role: "button", label: named(p, one.key)) { v =>
+        v.attr("style", "top:${STAGE + look.GAP + one.top}px;height:${one.height}px")
+        v.on(web.POINTER_DOWN) { e => if e.button == 0 { .Some(.Grab(one.key.clone(), e)) } else { .None } }
+        v.on(web.KEY_DOWN) { e => .Some(.Nudge(one.key.clone(), e.key.clone())) }
+        v.cls_text("span", "tile-name", named(p, one.key))
+        v.el("i", class: "sketch") { _ => }
+        v.el("button", class: "cross", label: "Take off the page") { v =>
+            v.attr("type", "button")
+            v.attr("title", "Take off the page")
+            v.on(web.POINTER_DOWN, web.Listen { stop: true }) { _ => .None }
+            v.on_click(.Hide(one.key.clone(), true))
+            v.el("i") { _ => }
+        }
+    }
+}

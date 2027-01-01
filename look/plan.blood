@@ -30,13 +30,6 @@ pub struct Raffle {
 }
 
 @derive(Eq, Show, Default, web.Wire, std.Json)
-pub struct Block { pub key: str = "", pub side: str = "" }
-
-pub const BLOCKS: [(str, str); 10] = [
-    ("about", "wide"), ("rewards", "left"), ("teams", "left"), ("standings", "right"), ("days", "right"), ("race", "wide"), ("raffles", "wide"), ("prizes", "left"), ("team", "right"), ("rules", "right"),
-]
-
-@derive(Eq, Show, Default, web.Wire, std.Json)
 pub struct Word { pub key: str = "", pub text: str = "" }
 
 pub const WORDS: [(str, str); 11] = [
@@ -130,23 +123,6 @@ pub fn Plan.sky(p: Plan) -> art.Sky {
         seed: p.seed, top: art.Colour.parse(p.top), low: art.Colour.parse(p.low), accent: art.Colour.parse(p.accent), star: art.Colour.parse(p.star),
         sign: art.Sign.named(p.sign), guest: art.Guest.named(p.guest),
     }
-}
-
-pub fn Plan.blocks(p: Plan) -> Vec<Block> {
-    let out: Vec<Block> = []
-    for b in p.layout { if known_block(b.key) && !has_block(out, b.key) { out.push(Block { key: b.key.clone(), side: if b.side == "left" || b.side == "right" { b.side.clone() } else { "wide" } }) } }
-    for (key, side) in BLOCKS { if !has_block(out, key) { out.push(Block { key: key.clone(), side: side.clone() }) } }
-    out
-}
-
-priv fn known_block(key: str) -> bool {
-    for (k, _) in BLOCKS { if k == key { return true } }
-    false
-}
-
-priv fn has_block(all: Vec<Block>, key: str) -> bool {
-    for b in all { if b.key == key { return true } }
-    false
 }
 
 pub fn Plan.word(p: Plan, key: str, usual: str) -> str {

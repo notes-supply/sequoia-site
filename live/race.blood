@@ -7,6 +7,7 @@ pub struct Runner {
     pub place: u32 = 0
     pub home: bool = false
     pub hero: str = ""
+    pub deed: str = ""
     pub base: i64 = 0
     pub rating: Vec<u32> = []
     pub runs: Vec<u32> = []
@@ -376,7 +377,9 @@ priv fn table(r: Race, mut v: web.View<Move>) {
             v.cls("span", "week") { v => v.memo(10 + i, r.times.len()) { v => look.bars([if g.home { d.ours } else { d.theirs } for d in r.daily(i, r.last())], mut v) } }
             v.cls_text("span", "gained", signed(g.rating[at].to_i64()))
             v.cls_text("b", "value", look.grouped((g.base + g.rating[at].to_i64()).to_u32()))
-        } }
+        }
+            if !g.hero.is_empty() { look.card(look.Person { name: g.hero.clone(), rank: g.name.clone(), colour: "#9c98aa" }, g.deed, { _ => }, mut v) }
+        }
     } }
     look.more(r.field.len(), NEAR, mut v)
 }

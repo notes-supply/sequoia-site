@@ -1,6 +1,7 @@
 namespace pages
 
-pub struct Step { pub tier: str, pub label: str, pub at: u32, pub count: u32 = 0, pub top: Vec<str> = [] }
+pub struct Bearer { pub who: look.Person, pub value: u32 = 0 }
+pub struct Step { pub tier: str, pub label: str, pub at: u32, pub count: u32 = 0, pub top: Vec<Bearer> = [] }
 pub struct Ladder { pub name: str, pub icon: str, pub craft: bool, pub steps: Vec<Step>, pub level: u64 = 0, pub value: u32 = 0, pub yours: bool = false }
 pub struct Earned { pub who: look.Person, pub tier: str, pub label: str, pub name: str, pub count: u32, pub craft: bool, pub at: i64 }
 pub struct Crest { pub key: str, pub name: str, pub place: u32, pub ours: i64, pub runs: u32, pub rival: str, pub theirs: i64 }
@@ -120,13 +121,41 @@ pub fn ladder(l: Ladder, visit: Visit, mut v: web.View<()>) {
                     medal_pic(s.tier, mut v)
                     v.cls_text("b", "at", look.grouped(s.at))
                     v.cls_text("span", "soft", if s.count == 1 { "1 member" } else { "${s.count} members" })
-                    look.tip(s.label, { v =>
-                        v.p(class: "main") { v => v.text("${look.grouped(s.at)}, ${if s.count == 1 { "1 member" } else { "${s.count} members" }}") }
-                        if s.count > 0 { v.div(class: "heads") { v => for k in 0..l.steps.len() - i { for name in l.steps[l.steps.len() - 1 - k].top { look.face(name, mut v) } } } }
-                    }, mut v)
+                    let all: Vec<Bearer> = []
+                    for k in 0..l.steps.len() - i { for h in l.steps[l.steps.len() - 1 - k].top { all.push(h.clone()) } }
+                    holders_card(l, s, all, mut v)
                 }
             }
         }
+    }
+}
+
+priv fn Ladder.said(l: Ladder, n: u32) -> str {
+    if l.craft { "Level $n" } else { "${look.grouped(n)} ${match l.icon { "tower" => "wars", "raids" => "raids", _ => "times" }}" }
+}
+
+priv fn holders_card(l: Ladder, s: Step, all: Vec<Bearer>, mut v: web.View<()>) {
+    v.div(class: "tip about reach") { v =>
+        v.div(class: "id") { v =>
+            medal_pic(s.tier, mut v)
+            v.div { v =>
+                v.cls_text("b", "tip-title", if l.craft { l.name.clone() } else { s.label.clone() })
+                v.p(class: "main") { v => v.text(l.said(s.at)) }
+                v.p { v => v.text(if s.count == 1 { "1 member" } else { "${s.count} members" }) }
+            }
+        }
+        if !all.is_empty() { v.div(class: "heads") { v => for h in all {
+            let (class, body, mark) = ("face w-${h.who.name}", "person w-${h.who.name}", "has-${h.who.insignia}")
+            v.link("/stats/player/${h.who.name}", class: class, label: h.who.name, tab: .Skip) { v => v.span { v =>
+                v.el("i", class: body) { _ => }
+                v.el("b") { v => v.text(h.who.name) }
+                if !h.who.rank.is_empty() { v.el("em", class: if h.who.insignia.is_empty() { "" } else { mark }) { v =>
+                    v.attr("style", "color:${art.Colour.parse(h.who.colour).ink().css()}")
+                    v.text(h.who.rank)
+                } }
+                if h.value > 0 { v.text(l.said(h.value)) }
+            } }
+        } } }
     }
 }
 
@@ -137,10 +166,7 @@ priv fn crafts(ladders: Vec<Ladder>, mut v: web.View<()>) {
             v.span { v => v.text(l.name) }
             v.cls_text("b", "value", "${last.count}")
             v.cls_text("span", "soft", "level ${last.at}")
-            look.tip(l.name, { v =>
-                if l.yours { v.p(class: "main") { v => v.text("You: level ${l.value}") } }
-                if !last.top.is_empty() { v.div(class: "heads") { v => for name in last.top { look.face(name, mut v) } } }
-            }, mut v)
+            holders_card(l, last, last.top, mut v)
         }
     } } }
 }

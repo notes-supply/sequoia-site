@@ -78,6 +78,35 @@ pub fn race_of(laps: Vec<Lap>, key: str, starts: i64, ends: i64, now: i64) -> Op
     .Some(r.ready())
 }
 
+@derive(std.Json)
+pub struct Hero { pub uuid: str, pub name: str, pub count: u32 = 0 }
+
+priv fn heroes_path(guild: str) -> str {
+    let out = "/internal/site/champions?guild="
+    std.url.encode_component(mut out, guild)
+    out
+}
+
+priv fn deed_of(key: str) -> (str, str) {
+    match key {
+        "wars" => ("wars", "wars"),
+        "nol" => ("Orphion's Nexus of Light", "NoLs"),
+        _ => {
+            for one in look.RAIDS { if one.key == key { return (one.name.clone(), "${key.upper()}s") } }
+            ("raids", "guild raids")
+        }
+    }
+}
+
+pub fn cast(mut r: live.Race, key: str, heroes: Map<str, Hero>, drawn: str) {
+    for i in 0..r.field.len() {
+        let .Some(one) = heroes.get_view("$key ${r.field[i].name}") else { continue }
+        if !drawn.contains(".w-${one.name}{") { continue }
+        r.field[i].hero = one.name.clone()
+        r.field[i].deed = "${look.grouped(one.count)} ${deed_of(key).1}"
+    }
+}
+
 priv fn newest_line(laps: Vec<Lap>, wars: bool) -> str {
     let out = ""
     for lap in laps {

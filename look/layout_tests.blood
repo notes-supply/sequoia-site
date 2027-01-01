@@ -1,0 +1,19 @@
+namespace look
+
+test "a dragged section lands where it was dropped" {
+    let all: Vec<Block> = [Block { key: "rewards", side: "left" }, Block { key: "standings", side: "right" }, Block { key: "race", side: "wide" }]
+    let spots = arrange(all)
+    assert spots[0].top == 0 && spots[1].top == 0 && spots[2].top == 128 + GAP
+    let up = moved(all, "race", 0.5, 4.0)
+    assert up[0].key == "race" && up[0].side == "wide" && up.len() == 3
+    let side = moved(all, "race", 0.9, 400.0)
+    assert side[2].key == "race" && side[2].side == "right" && arrange(side)[2].top == 128 + GAP
+    let alone = moved(side, "rewards", 0.1, 500.0)
+    assert alone[0].key == "rewards" && arrange(alone)[0].top == 0
+}
+
+test "a plan keeps its own order and never loses or repeats a section" {
+    let p = Plan { layout: [Block { key: "race", side: "left" }, Block { key: "race", side: "right" }, Block { key: "nonsense", side: "left" }, Block { key: "rules", side: "hidden" }, Block { key: "days", side: "sideways" }] }
+    let all = p.blocks()
+    assert all.len() == KINDS.len() && all[0].key == "race" && all[0].side == "left" && all[1].side == "hidden" && all[2].side == "wide"
+}

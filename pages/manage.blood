@@ -6,7 +6,7 @@ pub const AREAS: [Area; 5] = [
     Area { key: "treasury", name: "Bag shop", branch: "treasury", href: "/manage/treasury/bagshop" },
     Area { key: "community", name: "News", branch: "community", href: "/manage/community/posts" },
     Area { key: "discord", name: "Discord", branch: "community military development", href: "/manage/discord" },
-    Area { key: "development", name: "Log", branch: "development", href: "/manage/development/audit" },
+    Area { key: "development", name: "Log", branch: "development", href: "/manage/log" },
 ]
 
 pub fn Viewer.reason(v: Viewer, area: str) -> str { if v.admin { "Website admin" } else { reason(v.titles, area) } }

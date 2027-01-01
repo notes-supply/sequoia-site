@@ -14,7 +14,7 @@ pub shareable service Keeper {
     fn beat(n: u64)
 }
 
-priv struct Shelf { world: World = World {}, plans: Vec<look.Plan> = [], results: Map<str, Record> = Map.new(), races: Map<str, Vec<Lap>> = Map.new(), depths: Map<str, Depth> = Map.new(), merits: Option<Merits> = .None, got: Vec<Got> = [], boards: Vec<Standing> = [], season: Option<look.Season> = .None, drawings: Vec<Drawing> = [] }
+priv struct Shelf { world: World = World {}, plans: Vec<look.Plan> = [], results: Map<str, Record> = Map.new(), races: Map<str, Vec<Lap>> = Map.new(), heroes: Map<str, Hero> = Map.new(), depths: Map<str, Depth> = Map.new(), merits: Option<Merits> = .None, got: Vec<Got> = [], boards: Vec<Standing> = [], season: Option<look.Season> = .None, drawings: Vec<Drawing> = [] }
 
 priv struct Stock { everyone: Option<Everyone> = .None, feed: Option<Feed> = .None, spent: Map<str, Vec<Spent>> = Map.new(), first: i64 = 0, faces: Map<str, art.Pic> = Map.new(), names: Vec<str> = [] }
 
@@ -79,8 +79,8 @@ priv fn everybody(people: Vec<Member>, plans: Vec<look.Plan>, results: Map<str, 
     names
 }
 
-priv fn meet(mut stock: Stock, people: Vec<Member>, again: bool) needs { Backend, std.tasks.Tasks } {
-    let strangers = [(m.id.clone(), m.who.name.clone()) for m in people if again || !stock.faces.contains(m.who.name)]
+priv fn meet(mut stock: Stock, people: Vec<(str, str)>, again: bool) needs { Backend, std.tasks.Tasks } {
+    let strangers = [(id.clone(), name.clone()) for (id, name) in people if again || !stock.faces.contains(name)]
     let skins = std.tasks.par_map_dynamic(strangers, 4) { one => Backend.skin(one.0) }
     for i in 0..strangers.len() {
         let .Some(skin) = skins[i] else { continue }
@@ -105,14 +105,16 @@ pub layer Hall: Guild, Plans, Crowd, Keeper needs { Place, Backend, http.SseHub,
             let r = s.results.get_cloned(window_of(plan.starts, plan.ends, plan.counts)) ?? Record {}
             let e = event_of(s.world, r, plan, you)
             if s.depths.get_view(depth_path(plan)) is .Some(d) { deepen(mut e, r, d, clock()) }
-            if course_of(plan.race, plan.starts, plan.ends) is .Some(path) { if s.races.get_view(path) is .Some(laps) { e.race = run(laps, plan, e, clock()) } }
+            if course_of(plan.race, plan.starts, plan.ends) is .Some(path) { if s.races.get_view(path) is .Some(laps) { if run(laps, plan, e, clock()) is .Some(r) { let race = r; cast(mut race, plan.race, s.heroes, s.drawn()); e.race = .Some(race) } } }
             e
         }
     }
     fn rehearse(plan: look.Plan, e: pages.Event) -> Option<live.Race> {
         let now = clock()
         let from = now - std.num.clamp(plan.ends - plan.starts, 86_400, 30 * 86_400)
-        run(read_laps(course_of(plan.race, from, now)?, from, now)?, look.Plan { starts: from, ends: now, ..plan.clone() }, e, now)
+        let r = run(read_laps(course_of(plan.race, from, now)?, from, now)?, look.Plan { starts: from, ends: now, ..plan.clone() }, e, now)?
+        kept.with { s => cast(mut r, plan.race, s.heroes, s.drawn()) }
+        .Some(r)
     }
     fn scores(plan: look.Plan, raffle: look.Raffle) -> Vec<(look.Person, u32)> {
         let path = if raffle.from == 0 { window_of(plan.starts, plan.ends, plan.counts) } else { window_of(raffle.from, raffle.to, plan.counts) }
@@ -182,6 +184,7 @@ pub layer Hall: Guild, Plans, Crowd, Keeper needs { Place, Backend, http.SseHub,
     fn beat(n: u64) {
         if n % 20 == 0 { let _ = refresh(kept, back, n % 1200 == 0) }
         if n % 100 == 50 { boast(kept) }
+        if n % 1200 == 2 { scout(kept); let _ = refresh(kept, back, false) }
         let now = clock()
         let plans: Vec<look.Plan> = kept.with { s => s.plans.clone() }
         if n % 20 == 10 { follow(kept, plans, n % 1200 == 10) }
@@ -205,6 +208,24 @@ priv fn boast(kept: std.sync.Mutex<Shelf>) needs { Backend, std.sys.Clock } {
     if (try read_merits(Backend.read("/internal/site/achievements") ?? "")) is .Ok(both) { kept.with { mut s => s.merits = .Some(both.0.clone()); s.got = both.1.clone() } }
     if (try std.json.decode<Vec<Standing>>(Backend.read("/internal/site/places") ?? "")) is .Ok(all) { if !all.is_empty() { kept.with { mut s => s.boards = all.clone() } } }
     if this_season(clock()) is .Some(now) { kept.with { mut s => s.season = .Some(now.clone()) } }
+}
+
+priv fn Shelf.drawn(s: Shelf) -> str { if s.drawings.is_empty() { "" } else { s.drawings[0].places.clone() } }
+
+priv fn scout(kept: std.sync.Mutex<Shelf>) needs { Backend } {
+    let wanted: Map<str, Vec<str>> = Map.new()
+    kept.with { s => for p in s.plans {
+        let .Some(path) = course_of(p.race, p.starts, p.ends) else { continue }
+        for lap in s.races.get_cloned(path) ?? [] {
+            let keys = wanted.get_cloned(lap.name) ?? []
+            if !keys.contains(p.race) { keys.push(p.race.clone()); let _ = wanted.insert(lap.name.clone(), keys) }
+        }
+    } }
+    for (guild, keys) in wanted.entries() {
+        let .Some(text) = Backend.read(heroes_path(guild)) else { continue }
+        let .Ok(all) = try std.json.decode<Map<str, Hero>>(text) else { continue }
+        for key in keys { if all.get_cloned(deed_of(key).0) is .Some(hero) { kept.with { mut s => let _ = s.heroes.insert("$key $guild", hero.clone()) } } }
+    }
 }
 
 priv fn follow(kept: std.sync.Mutex<Shelf>, plans: Vec<look.Plan>, whole: bool) needs { Backend, http.SseHub, std.sys.Clock } {
@@ -236,8 +257,10 @@ priv fn refresh(kept: std.sync.Mutex<Shelf>, back: std.sync.Mutex<Stock>, whole:
     back.with { mut stock =>
         if !restock(mut stock, now, whole) { return false }
         let .Some(world) = stock.world(now) else { return false }
-        meet(mut stock, world.people, whole)
+        let faces = [(m.id.clone(), m.who.name.clone()) for m in world.people]
         let names = everybody(world.people, plans, results)
+        kept.with { s => s.heroes.for_each { _, h => faces.push((h.uuid.clone(), h.name.clone())); names.push(h.name.clone()) } }
+        meet(mut stock, faces, whole)
         let drawing: Option<Drawing> = if whole || names != stock.names { .Some(gather(names, stock.faces, Place.stamp())) } else { .None }
         stock.names = names
         kept.with { mut s =>

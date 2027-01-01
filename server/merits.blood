@@ -65,12 +65,16 @@ pub fn ladders_of(s: World, m: Merits, who: str, own: bool) -> Vec<pages.Ladder>
             if !p.member { continue }
             let level = m.level(p.id, c)
             for i in 0..level { l.steps[i].count += 1 }
-            if level > 0 { l.steps[level - 1].top.push(p.who.name.clone()) }
+            if level > 0 {
+                let value: u32 = if !p.hidden.is_empty() && !(own && p.who.name == who) { 0 } else { match m.values.get_view(p.id) { .Some(all) => all.get_cloned(c.key) ?? 0, .None => 0 } }
+                l.steps[level - 1].top.push(pages.Bearer { who: p.who.clone(), value })
+            }
             if p.who.name == who {
                 l.level = level
                 if (own || p.hidden.is_empty()) && m.values.get_view(p.id) is .Some(all) { if all.get_cloned(c.key) is .Some(n) { l.yours = true; l.value = n } }
             }
         }
+        for i in 0..l.steps.len() { l.steps[i].top.sort_by { a, b => b.value.cmp(a.value) } }
         out.push(l)
     }
     out
