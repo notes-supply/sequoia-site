@@ -188,7 +188,7 @@ priv fn answer(route: u32, req: http.Request, first: str, visit: pages.Visit) ->
         WORLD_ONE => moved(if first == "guilds" { look.at_guild(part(req, 1)) } else { named_path("/stats/player/", part(req, 1)) }),
         GUILD => page(req, pages.guild(Guild.holders(), Guild.catalog(), Guild.online().len(), visit)),
         SERVICES => page(req, pages.services(visit)),
-        LEGAL => page(req, pages.privacy(std.sys.Fs.read_text("${Place.files()}/legal.txt") ?? "", visit)),
+        LEGAL => page(req, pages.privacy(std.sys.Fs.read_text("${Place.files()}/legal.txt") ?? "", visit)).with_header("Cache-Control", "no-transform"),
         LICENSES => page(req, pages.licenses(Guild.person("Fire_Burns_Cold"), std.sys.Fs.read_text("${Place.files()}/license.txt") ?? "", visit)),
         MANAGE => web.http.see_other(if staff { "/manage/events" } else { "/manage/access" }),
         ACCESS => if visit.manages() { page(req, pages.access(Guild.holders(), visit)) } else { page(req, pages.closed("Manage", visit)) },
