@@ -68,7 +68,7 @@ pub fn foot(visit: Visit, mut v: web.View<()>) {
                 v.text("Written in ")
                 v.link("https://blood-lang.org") { v => v.text("Blood") }
             }
-            v.p { v => v.text("© ${look.moment(visit.now).date.year} Notes Supply AB / SequoiaWynncraft. Not affiliated with Wynncraft, Mojang or Microsoft.") }
+            v.p { v => v.text("© ${look.moment(visit.now).date.year} Notes Supply AB. Not affiliated with Wynncraft, Mojang or Microsoft.") }
         }
     }
 }

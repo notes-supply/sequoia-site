@@ -29,4 +29,4 @@ The site reads its data from the folder `guild`, which stays out of this reposit
 
 ## License
 
-[MIT](LICENSE), by Notes Supply AB / SequoiaWynncraft. The paintings are by Fire_Burns_Cold / daydreamwokeup and are not covered.
+[MIT](LICENSE), by Notes Supply AB. The paintings are by Fire_Burns_Cold / daydreamwokeup and are not covered.

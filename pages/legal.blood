@@ -124,12 +124,12 @@ pub fn licenses(artist: look.Person, deed: str, visit: Visit) -> Vec<u8> {
                     }
                     v.section(id: "code") { v =>
                         v.h2 { v => v.text("Code") }
-                        v.p { v => v.text("Everything else we made is by Notes Supply AB / SequoiaWynncraft, under the MIT License.") }
+                        v.p { v => v.text("Everything else we made is by Notes Supply AB, under the MIT License.") }
                         v.div(class: "deed") { v => for block in deed.split("\n\n") {
                             if block.starts_with("This license covers") { break }
                             v.p { v => v.text(block.replace("\n", " ")) }
                         } }
-                        v.p { v => v.link("https://github.com/SequoiaWynncraft") { v => v.text("SequoiaWynncraft on GitHub") } }
+                        v.p { v => v.link("https://github.com/notes-supply/sequoia-site") { v => v.text("The source of this site") } }
                     }
                     v.section(id: "others") { v =>
                         v.h2 { v => v.text("Made by others") }
