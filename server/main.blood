@@ -123,7 +123,7 @@ priv fn picture_or_file(route: u32, req: http.Request, first: str) -> Option<htt
             .None if first == "rules.json" => .Some(file(req, "${Place.files()}/rules.json").with_content_type("application/speculationrules+json")),
             .None => .Some(file(req, "${Place.files()}/$first")),
         },
-        ROBOTS => .Some(http.Response.text(200, "User-agent: *\nDisallow: /manage\nDisallow: /statistics/global/players/\nDisallow: /statistics/global/guilds/\nSitemap: ${Place.home()}/sitemap.xml\n")),
+        ROBOTS => .Some(http.Response.text(200, "User-agent: *\nDisallow: /statistics/global/players/\nDisallow: /statistics/global/guilds/\nSitemap: ${Place.home()}/sitemap.xml\n")),
         SITEMAP => .Some(http.Response.text(200, pages.sitemap()).with_content_type("application/xml")),
         HEALTH | HEALTHZ => .Some(http.Response.ok("ok")),
         AWARDS => .Some(if !Place.token().is_empty() && std.crypto.ct_eq(std.bytes.of_str(req.bearer() ?? ""), std.bytes.of_str(Place.token())) { leaf_awards(clock()) } else { http.Response.status(401) }),
@@ -161,9 +161,9 @@ priv fn answer(route: u32, req: http.Request, first: str, visit: pages.Visit) ->
         MANAGE => web.http.see_other(if staff { "/manage/events" } else { "/manage/access" }),
         ACCESS => if visit.manages() { page(req, pages.access(Guild.holders(), visit)) } else { page(req, pages.closed("Manage", visit)) },
         MANAGE_EVENTS => if staff { page(req, pages.manage_events([Guild.event(plan, visit.name()) for plan in Plans.all()], visit)) } else { page(req, pages.closed("Manage", visit)) },
-        NEW => if staff { page(req, pages.edit(look.Plan {}, example(visit), visit)) } else { page(req, pages.closed("Manage", visit)) },
+        NEW => if staff { page(req, pages.edit(look.Plan { hosts: [visit.name()] }, example(visit), Guild.roll(), visit)) } else { page(req, pages.closed("Manage", visit)) },
         EDIT => match Plans.one(first) {
-            .Some(plan) if staff => page(req, pages.edit(plan, example(visit), visit)),
+            .Some(plan) if staff => page(req, pages.edit(plan, example(visit), Guild.roll(), visit)),
             _ => page(req, pages.closed("Manage", visit)),
         },
         SAVE => if staff && web.http.check_csrf(req) { save(std.text.from_utf8_lossy(req.body_bytes()), visit.id()) } else { http.Response.status(403) },
@@ -302,7 +302,7 @@ priv fn export(plan: look.Plan) -> str needs { Guild } {
 priv fn player_page(req: http.Request, name: str, visit: pages.Visit) -> http.Response needs { Guild } {
     match Guild.profile(name) {
         .Some(p) => page(req, pages.player(p, Guild.holders(), Guild.catalog(), visit)),
-        .None => page(req, pages.nobody(name, Guild.names(), visit)),
+        .None => page(req, pages.nobody(name, Guild.roll(), visit)),
     }
 }
 

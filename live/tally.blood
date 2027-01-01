@@ -4,6 +4,9 @@ priv const FLIGHT: std.time.Duration = std.time.millis(1500)
 pub const PARTY: str = "party"
 
 @derive(Eq, Show, Default, web.Wire, std.Json)
+pub struct Night { pub name: str = "", pub n: u32 = 0, pub best: str = "", pub most: u32 = 0 }
+
+@derive(Eq, Show, Default, web.Wire, std.Json)
 pub struct Tally {
     pub raids: u32 = 0
     pub goal: u32 = 0
@@ -11,6 +14,8 @@ pub struct Tally {
     pub icon: str = "raids"
     pub feed: str = ""
     pub tiers: Vec<look.Tier> = []
+    pub nights: Vec<Night> = []
+    pub short: str = "raids"
 }
 
 @derive(Eq, Show, Default, web.Wire)
@@ -45,6 +50,7 @@ priv fn Count.land(mut s: Count, mut c: web.Cmds<News>) {
     c.broadcast(PARTY, std.text.join(s.party, ","))
     s.before = s.tally.raids
     s.tally.raids += 1
+    if !s.tally.nights.is_empty() { s.tally.nights[s.tally.nights.len() - 1].n += 1 }
     s.hits += 1
     s.party = []
 }
@@ -60,13 +66,14 @@ pub fn tally<M: Storable>(s: Count, mut v: web.View<M>) {
         look.rich(if t.goal > 0 { " of ${look.grouped(t.goal)} ${t.unit}" } else { " ${t.unit}" }, mut v)
     }
     if t.goal == 0 { return }
-    let part = along(t)
+    let part = along(t, t.raids)
     v.div(class: "beam", role: "meter", label: look.plain(t.unit)) { v =>
         v.attr("style", "--at:${part}%")
         v.attr("aria-valuenow", "${std.num.min(t.raids, t.goal)}")
         v.attr("aria-valuetext", "${look.grouped(t.raids)} of ${look.grouped(t.goal)} ${look.plain(t.unit)}")
         v.attr("aria-valuemax", "${t.goal}")
         v.el("i", class: "lit") { _ => }
+        by_day(t, mut v)
         if t.tiers.len() > 1 { for i in 0..t.tiers.len() { goal_post(t.tiers[i], t.raids, (i + 1).to_f32() * 100.0 / t.tiers.len().to_f32(), mut v) } }
         if !s.party.is_empty() { arrival(s, mut v) }
         if s.hits > 0 { strike(s.hits, mut v) }
@@ -78,15 +85,33 @@ pub fn tally<M: Storable>(s: Count, mut v: web.View<M>) {
     if t.tiers.len() == 1 { v.p(class: "prize") { v => for reward in t.tiers[0].rewards { v.span { v => look.rich(reward.said(), mut v) } } } }
 }
 
-priv fn along(t: Tally) -> f32 {
+priv fn by_day<M: Storable>(t: Tally, mut v: web.View<M>) {
+    let (all, from) = (0u32, 0.0f32)
+    for night in t.nights {
+        all += night.n
+        let to = along(t, std.num.min(all, t.raids))
+        if night.n == 0 || to <= from { continue }
+        v.el("i", key: night.name, class: "day-block") { v =>
+            v.attr("style", "left:${from}%;width:${to - from}%")
+            look.tip(night.name, { v =>
+                v.p(class: "main") { v => v.text("${look.grouped(night.n)} ${t.short}") }
+                if night.most > 0 { v.p { v => v.cls("span", "with-face") { v => look.face(night.best, mut v); v.text(night.best) }; v.cls_text("b", "value", look.grouped(night.most)) } }
+                v.p(class: "soft") { v => v.span { v => v.text("Total") }; v.span { v => v.text(look.grouped(all)) } }
+            }, mut v)
+        }
+        from = to
+    }
+}
+
+priv fn along(t: Tally, raids: u32) -> f32 {
     let posts = t.tiers.len().to_f32()
     let from: u32 = 0
     for i in 0..t.tiers.len() {
         let to = t.tiers[i].at
-        if t.raids < to { return (i.to_f32() + (t.raids - from).to_f32() / (to - from).to_f32()) * 100.0 / posts }
+        if raids < to { return (i.to_f32() + (raids - from).to_f32() / (to - from).to_f32()) * 100.0 / posts }
         from = to
     }
-    if t.tiers.is_empty() { std.num.min(1.0, t.raids.to_f32() / t.goal.to_f32()) * 100.0 } else { 100.0 }
+    if t.tiers.is_empty() { std.num.min(1.0, raids.to_f32() / t.goal.to_f32()) * 100.0 } else { 100.0 }
 }
 
 priv fn goal_post<M: Storable>(tier: look.Tier, raids: u32, at: f32, mut v: web.View<M>) {

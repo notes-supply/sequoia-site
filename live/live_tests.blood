@@ -11,9 +11,9 @@ test "the number goes up when the raid hits the bar" {
 
 test "goals stand evenly and the light runs between them" {
     let t = Tally { raids: 750, goal: 3000, tiers: [look.Tier { at: 500 }, look.Tier { at: 1000 }, look.Tier { at: 3000 }] }
-    assert along(t) == 50.0
+    assert along(t, t.raids) == 50.0
     t.raids = 9000
-    assert along(t) == 100.0
+    assert along(t, t.raids) == 100.0
 }
 
 test "without motion a raid counts at once" {
@@ -101,10 +101,10 @@ test "icons stand in text, and times and unknown words stay text" {
 
 test "pay is counted in emeralds" {
     let p = look.Plan { paid: "0,5", coin: "le" }
-    assert p.rate() == 2048 && p.pay() == "0,5:le: per raid"
+    assert p.rate() == 2048 && p.pay() == "0,5:le: / raid"
     assert look.money(look.earned(3, p.rate(), p.per)) == "1:le: 32:eb:"
     let wars = look.Plan { paid: "2", counts: "wars", per: 100 }
-    assert look.money(look.earned(40_908, wars.rate(), wars.per)) == "818:le: 10:eb:" && wars.pay() == "2:le: per 100 war points"
+    assert look.money(look.earned(40_908, wars.rate(), wars.per)) == "818:le: 10:eb:" && wars.pay() == "2:le: / 100 war points"
     assert look.Plan { paid: "much" }.rate() == 0 && look.money(70) == "1:eb: 6:em:"
 }
 
@@ -114,4 +114,19 @@ test "own words and own icons" {
     assert look.Own { key: "wings", data: "data:image/png;base64,iVBORw0KGgo=" }.is_sound()
     assert !look.Own { key: "wings", data: "data:image/png;base64,x);}body{display:none" }.is_sound()
     assert !look.Own { key: "a b", data: "data:image/png;base64,iVBORw0KGgo=" }.is_sound() && !look.Own { key: "a", data: "https://elsewhere.example/a.png" }.is_sound()
+}
+
+test "the member search puts names that start with it first" {
+    let all: Vec<look.Person> = [look.Person { name: "Hazel" }, look.Person { name: "Elm" }, look.Person { name: "Birch" }]
+    let found = matching(all, "el")
+    assert found.len() == 2 && found[0].name == "Elm" && found[1].name == "Hazel"
+    assert matching(all, "").len() == 3 && matching(all, "oak").is_empty()
+}
+
+test "a raid lands in the block of its day" {
+    let s = start(Tally { raids: 5, goal: 10, nights: [Night { name: "1 May", n: 3 }, Night { name: "2 May", n: 2 }] })
+    let c = web.Cmds.new<News>()
+    on(mut s, .Raid("Birch"), mut c)
+    on(mut s, .Hit, mut c)
+    assert s.tally.nights[1].n == 3 && s.tally.nights[0].n == 3
 }

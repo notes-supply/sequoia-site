@@ -30,11 +30,14 @@ pub fn icon_name(key: str) -> str {
     key.replace("_", " ")
 }
 
-priv const SHAPE: str = "{display:inline-block;width:1.3em;height:1.3em;margin:0 0.08em;vertical-align:-0.28em;overflow:hidden;text-indent:200%;white-space:nowrap;background:center/contain no-repeat;image-rendering:auto}"
+priv const SHAPE: str = "{display:inline-block;width:1.3em;height:1.3em;margin:0 0.1em 0 0.16em;vertical-align:-0.28em;overflow:hidden;text-indent:200%;white-space:nowrap;background:center/contain no-repeat;image-rendering:auto}"
+
+priv const SLIM: [(str, str); 2] = [("le", "0.82"), ("aspect", "1.14")]
 
 pub fn icon_rules(stamp: str) -> str {
     let all = std.text.join([".i-${i.key}" for i in ICONS], ",")
     let out = ":is($all)$SHAPE"
+    for (key, wide) in SLIM { out.push(".i-$key{width:${wide}em}") }
     for i in ICONS { out.push(".i-${i.key}{background-image:url(/things/${i.art}?$stamp)${if i.art.ends_with(".svg") || i.art.starts_with("raid_") { ";image-rendering:pixelated" } else { "" }}}") }
     out
 }
@@ -88,11 +91,21 @@ priv fn pieces(text: str) -> Vec<(str, bool)> {
 }
 
 pub fn rich<M: Storable>(text: str, mut v: web.View<M>) {
-    for (piece, is_icon) in pieces(text) {
-        if !is_icon { v.text(piece); continue }
-        let class = "i-$piece"
-        v.cls_text("span", class, ":$piece:")
+    let before = ""
+    let words = text.split(" ")
+    for i in 0..words.len() {
+        if i > 0 { before.push(" ") }
+        let parts = pieces(words[i])
+        if parts.len() == 1 && !parts[0].1 { before.push(words[i]); continue }
+        if parts.is_empty() { continue }
+        if !before.is_empty() { v.text(before); before = "" }
+        v.cls("span", "nb") { v => for (piece, is_icon) in parts {
+            if !is_icon { v.text(piece); continue }
+            let class = "i-$piece"
+            v.cls_text("span", class, ":$piece:")
+        } }
     }
+    if !before.is_empty() { v.text(before) }
 }
 
 pub fn plain(text: str) -> str {

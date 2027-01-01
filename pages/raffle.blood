@@ -14,13 +14,16 @@ priv fn told(r: look.Raffle, now: i64) -> Vec<look.Won> {
     out
 }
 
-priv fn entry(r: look.Raffle, unit: str) -> str {
-    let one = if unit == "raids" { "raid" } else { "war point" }
-    let base = if r.per == 1 { "1 ticket for every $one" } else { "1 ticket for every ${look.grouped(r.per)} $unit" }
-    let least = if r.least > r.per { ", from ${look.grouped(r.least)} $unit" } else { "" }
-    let ranks = if r.ranks.is_empty() { "" } else { ", for ${std.text.join(r.ranks, ", ")}" }
-    let window = if r.from == 0 { "" } else { ", ${look.span(r.from, r.to)}" }
-    "$base$least$ranks$window"
+priv fn terms(pool: Pool, p: look.Plan, name: str) -> Vec<look.Fact> {
+    let r = pool.raffle
+    let out = [look.Fact { name: if r.places == 1 { "Winner" } else { "Winners" }, value: "${r.places}" }, look.Fact { name: "Ticket", value: if r.per == 1 { "1/${p.one()}" } else { "1/${look.grouped(r.per)} ${p.short_unit()}" } }]
+    if r.least > r.per { out.push(look.Fact { name: "Needs", value: "${look.grouped(r.least)} ${p.short_unit()}" }) }
+    if !r.ranks.is_empty() { out.push(look.Fact { name: if r.ranks.len() == 1 { "Rank" } else { "Ranks" }, value: std.text.join(r.ranks, ", ") }) }
+    if r.from != 0 { out.push(look.Fact { name: "Counted", value: look.span(r.from, r.to) }) }
+    if told(r, 9_999_999_999).len().to_u32() >= r.places { return out }
+    if all_of(pool.tickets) > 0 { out.push(look.Fact { name: "In the draw", value: look.grouped(all_of(pool.tickets)) }) }
+    for t in pool.tickets { if t.name == name { out.push(look.Fact { name: "You", value: "${look.grouped(t.tickets)}, ${look.share(t.tickets, all_of(pool.tickets))}" }) } }
+    out
 }
 
 pub fn raffles(e: Event, pools: Vec<Pool>, visit: Visit, mut v: web.View<()>) {
@@ -37,8 +40,7 @@ pub fn raffles(e: Event, pools: Vec<Pool>, visit: Visit, mut v: web.View<()>) {
                 look.slot(look.Reward { item: r.item.clone(), what: "", count: 1 }, mut v)
                 v.div { v =>
                     v.h3 { v => look.rich(r.prize, mut v) }
-                    v.p(class: "soft") { v => v.text("${if r.places == 1 { "1 winner" } else { "${r.places} winners" }}. ${entry(r, e.plan.short_unit())}") }
-                    mine(pool, visit.name(), mut v)
+                    v.dl(class: "odds") { v => for f in terms(pool, e.plan, visit.name()) { v.div { v => v.dt { v => v.text(f.name) }; v.dd { v => v.text(f.value) } } } }
                     if !won.is_empty() { v.div(class: "crowd") { v => for w in won { v.link("/stats/player/${w.name}", class: "won") { v =>
                         look.face(w.name, mut v)
                         v.text(w.name)
@@ -46,13 +48,7 @@ pub fn raffles(e: Event, pools: Vec<Pool>, visit: Visit, mut v: web.View<()>) {
                 }
             }
         } }
-        if e.plan.once { v.p(class: "soft") { v => v.text("One win for each member") } }
     }
-}
-
-priv fn mine(pool: Pool, name: str, mut v: web.View<()>) {
-    if told(pool.raffle, 9_999_999_999).len().to_u32() >= pool.raffle.places { return }
-    for t in pool.tickets { if t.name == name { v.p { v => v.text("You: ${look.grouped(t.tickets)} of ${look.grouped(all_of(pool.tickets))} tickets") } } }
 }
 
 pub fn stage_page(e: Event, pools: Vec<Pool>, at: u64, running: Option<look.Won>, faces: Vec<look.Person>, visit: Visit) -> Vec<u8> {

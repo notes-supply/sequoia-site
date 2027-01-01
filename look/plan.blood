@@ -32,9 +32,9 @@ pub struct Raffle {
 @derive(Eq, Show, Default, web.Wire, std.Json)
 pub struct Word { pub key: str = "", pub text: str = "" }
 
-pub const WORDS: [(str, str); 9] = [
+pub const WORDS: [(str, str); 10] = [
     ("goal", "What is counted"), ("standings", "Standings"), ("rewards", "Rewards"), ("teams", "Best teams"), ("days", "Raids each day"),
-    ("raffles", "Raffles"), ("prizes", "Prizes from members"), ("team", "Suggested team"), ("rules", "Rules"),
+    ("raffles", "Raffles"), ("about", "About"), ("prizes", "Prizes from members"), ("team", "Suggested team"), ("rules", "Rules"),
 ]
 
 @derive(Eq, Show, Default, web.Wire, std.Json)
@@ -62,6 +62,8 @@ pub struct Plan {
     pub rules: Vec<str> = []
     pub gifts: Vec<Gift> = []
     pub note: str = ""
+    pub hosts: Vec<str> = []
+    pub more: str = ""
     pub builds: Vec<Build> = []
     pub raffles: Vec<Raffle> = []
     pub once: bool = true
@@ -131,6 +133,8 @@ pub fn Plan.unit(p: Plan) -> str {
     p.word("goal", usual)
 }
 
+pub fn Plan.one(p: Plan) -> str { if p.counts == "wars" { "war point" } else { "raid" } }
+
 pub fn Plan.short_unit(p: Plan) -> str { if p.counts == "wars" { "war points" } else { "raids" } }
 
 pub fn Plan.icon(p: Plan) -> str { if !p.face.is_empty() { p.face.clone() } else if p.counts == "wars" { "tower" } else { p.counts.clone() } }
@@ -143,7 +147,7 @@ pub fn Plan.rate(p: Plan) -> u64 {
 
 pub fn Plan.pay(p: Plan) -> str {
     if p.rate() == 0 { return "" }
-    "${p.paid.trim()}:${p.coin}: ${if p.per == 1 { if p.counts == "wars" { "per war point" } else { "per raid" } } else { "per ${grouped(p.per)} ${p.short_unit()}" }}"
+    "${p.paid.trim()}:${p.coin}: / ${if p.per == 1 { p.one() } else { "${grouped(p.per)} ${p.short_unit()}" }}"
 }
 
 pub fn earned(value: u32, rate: u64, per: u32) -> u64 { value.to_u64() * rate / std.num.max(1, per).to_u64() }
@@ -155,6 +159,8 @@ pub fn Plan.faults(p: Plan) -> Vec<str> {
     if p.name.trim().is_empty() { out.push("Give the event a name.") }
     if p.name.len() > 60 { out.push("The name is too long.") }
     if p.about.len() > 2400 { out.push("The text is too long.") }
+    if p.more.len() > 12_000 { out.push("About is too long.") }
+    if p.hosts.len() > 8 { out.push("An event has 8 hosts at most.") }
     if p.starts == 0 || p.ends == 0 { out.push("Choose when it starts and ends.") } else if p.ends <= p.starts { out.push("It has to end after it starts.") }
     for (tiers, whose) in [(p.goals.clone(), "guild"), (p.tiers.clone(), "member")] {
         let last: u32 = 0

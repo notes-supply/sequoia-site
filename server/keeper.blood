@@ -98,6 +98,7 @@ pub layer Hall: Guild, Plans, Crowd, Keeper needs { Place, Backend, http.SseHub,
 
     fn person(name: str) -> look.Person { kept.with { s => person_of(s.world, name) } }
     fn names() -> Vec<str> { kept.with { s => [m.who.name.clone() for m in s.world.people if m.member] } }
+    fn roll() -> Vec<look.Person> { kept.with { s => roll_of(s.world) } }
     fn record(plan: look.Plan) -> Record { kept.with { s => s.results.get_cloned(window_of(plan.starts, plan.ends, plan.counts)) ?? Record {} } }
     fn event(plan: look.Plan, you: str) -> pages.Event { kept.with { s => event_of(s.world, s.results.get_cloned(window_of(plan.starts, plan.ends, plan.counts)) ?? Record {}, plan, you) } }
     fn scores(plan: look.Plan, raffle: look.Raffle) -> Vec<(look.Person, u32)> {

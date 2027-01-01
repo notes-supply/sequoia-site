@@ -3,6 +3,7 @@ namespace server
 pub shareable service Guild {
     fn person(name: str) -> look.Person
     fn names() -> Vec<str>
+    fn roll() -> Vec<look.Person>
     fn event(plan: look.Plan, you: str) -> pages.Event
     fn scores(plan: look.Plan, raffle: look.Raffle) -> Vec<(look.Person, u32)>
     fn record(plan: look.Plan) -> Record
@@ -43,7 +44,7 @@ priv fn person_of(s: World, name: str) -> look.Person {
 priv fn event_of(s: World, r: Record, plan: look.Plan, you: str) -> pages.Event {
     let e = pages.Event {
         plan: plan.clone(), mine: 0, nights: [pages.Day { name: named(day), parts: [n] } for (day, n) in r.nights], teams: [pages.Team { names: names.clone(), raids: n } for (names, n) in r.teams],
-        tally: live.Tally { goal: plan.goal(), raids: r.total, unit: plan.unit(), icon: plan.icon(), feed: "/events/${plan.slug}/live", tiers: plan.goals.clone() },
+        tally: live.Tally { goal: plan.goal(), raids: r.total, unit: plan.unit(), icon: plan.icon(), feed: "/events/${plan.slug}/live", tiers: plan.goals.clone(), short: plan.short_unit(), nights: [live.Night { name: named(day), n } for (day, n) in r.nights] },
         standings: live.Standings { tiers: plan.tiers.clone(), total: r.total, icon: plan.icon(), unit: plan.short_unit(), rate: plan.rate(), per: plan.per },
     }
     for (_, name, value) in r.standings {
@@ -80,8 +81,14 @@ priv fn board_of(s: World, ask: pages.Ask) -> pages.Board {
         unit: if what == "playtime" { "hours" } else if what == "professions" { "levels" } else { what.clone() },
         players: if only.is_some() { scores.len().to_u32() } else { t.players }, total: if only.is_some() { sum } else { t.total }, scores,
         days: [pages.Day { name: t.days[i].name.clone(), parts: sole(t.days[i].parts, only) } for i in from..t.days.len()],
-        names: [m.who.name.clone() for m in s.people if m.member],
+        people: roll_of(s),
     }
+}
+
+pub fn roll_of(s: World) -> Vec<look.Person> {
+    let all = [m.who.clone() for m in s.people if m.member]
+    all.sort_by { a, b => a.name.lower().cmp(b.name.lower()) }
+    all
 }
 
 priv fn kind_of(s: World, rows: Vec<Line>, k: u64) -> pages.Kind {

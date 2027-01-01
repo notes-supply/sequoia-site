@@ -18,11 +18,11 @@ pub const GROVE: art.Sky = art.Sky {
 }
 
 pub fn stats(b: Board, visit: Visit) -> Vec<u8> {
-    web.page_bytes(head("Stats, Sequoia", "Raids, wars, playtime and professions of Sequoia's members on Wynncraft.", false, visit)) { v =>
+    web.page_bytes(head("Stats, Sequoia", "Raids, wars, playtime and professions of Sequoia's members on Wynncraft.", true, visit)) { v =>
         top(visit, mut v)
         v.main { v =>
             look.scene(DUSK, art.Colour.of(0xffe9a8), visit.stamp, "podium", "", { v =>
-                find("", b.names, mut v)
+                find("", b.people, visit, mut v)
                 v.ol(class: "stumps") { v =>
                     for at in [1u64, 0, 2] { if b.scores.get_view(at) is .Some(score) { on_stump(score, at + 1, b.unit, mut v) } }
                 }
@@ -48,21 +48,18 @@ priv fn choice(c: Choice, href: str, here: bool, mut v: web.View<()>) {
     }
 }
 
-priv fn find(problem: str, names: Vec<str>, mut v: web.View<()>) {
+priv fn find(problem: str, people: Vec<look.Person>, visit: Visit, mut v: web.View<()>) {
     v.el("form", class: "find", role: "search") { v =>
         v.attr("action", "/stats/find")
-        v.el("input", label: "Find a member") { v =>
-            v.attr("name", "name"); v.attr("placeholder", "Find a member"); v.attr("list", "members"); v.attr("autocomplete", "off")
-        }
-        v.el("datalist", id: "members") { v => for name in names { v.option(name, name) } }
+        v.mount(live.finder_app().with(live.Finder { people: people.clone() }), src: visit.wasm(), build_id: visit.stamp)
         if !problem.is_empty() { v.p { v => v.text(problem) } }
     }
 }
 
-pub fn nobody(name: str, names: Vec<str>, visit: Visit) -> Vec<u8> {
-    web.page_bytes(head("Stats, Sequoia", "Stats in Sequoia.", false, visit)) { v =>
+pub fn nobody(name: str, people: Vec<look.Person>, visit: Visit) -> Vec<u8> {
+    web.page_bytes(head("Stats, Sequoia", "Stats in Sequoia.", true, visit)) { v =>
         top(visit, mut v)
-        v.main { v => look.scene(DUSK, art.Colour.of(0xffe9a8), visit.stamp, "podium", "", { v => find("Nobody in Sequoia is called ${name}.", names, mut v) }, mut v) }
+        v.main { v => look.scene(DUSK, art.Colour.of(0xffe9a8), visit.stamp, "podium", "", { v => find("Nobody in Sequoia is called ${name}.", people, visit, mut v) }, mut v) }
         foot(visit, mut v)
     }
 }

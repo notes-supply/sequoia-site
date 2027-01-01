@@ -1,0 +1,16 @@
+namespace look
+
+priv fn html(body: (mut web.View<()>) -> ()) -> str { std.text.from_utf8_lossy(web.page_bytes(web.Head { title: "t" }) { v => body(mut v) }) }
+
+test "a number and its icon stay on one line" {
+    let out = html({ v => rich("up to +1.5:le:! and more", mut v) })
+    assert out.contains("up to <span class=\"nb\">+1.5<span class=\"i-le\">:le:</span>!</span> and more")
+    assert html({ v => rich("at 12:30", mut v) }).contains("at 12:30")
+}
+
+test "a story has headings, paragraphs, lists and links" {
+    let out = html({ v => story("# Rules\nBe kind\nto all\n\n- one\n- two\nSee https://seqwawa.com/guild now", mut v) })
+    assert out.contains("<h3>Rules</h3><p>Be kind\nto all</p><ul><li>one</li><li>two</li></ul><p>See <a")
+    assert out.contains("href=\"https://seqwawa.com/guild\"") && out.contains("seqwawa.com/guild</a> now</p>")
+    assert !html({ v => story("<b>x</b>", mut v) }).contains("<b>x")
+}

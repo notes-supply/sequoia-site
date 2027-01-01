@@ -1,0 +1,40 @@
+namespace look
+
+priv enum Piece { Head(str), Text(str), List(Vec<str>) }
+
+priv fn read(text: str) -> Vec<Piece> {
+    let out: Vec<Piece> = []
+    let (lines, items): (Vec<str>, Vec<str>) = ([], [])
+    for raw in "$text\n".split("\n") {
+        let line = raw.trim()
+        let item = line.starts_with("- ")
+        if !item && !items.is_empty() { out.push(.List(std.mem.take(mut items))) }
+        if (item || line.is_empty() || line.starts_with("# ")) && !lines.is_empty() { out.push(.Text(std.text.join(std.mem.take(mut lines), "\n"))) }
+        if item { items.push(line[2..].trim()) } else if line.starts_with("# ") { out.push(.Head(line[2..].trim())) } else if !line.is_empty() { lines.push(line.clone()) }
+    }
+    if !items.is_empty() { out.push(.List(move items)) }
+    out
+}
+
+pub fn story<M: Storable>(text: str, mut v: web.View<M>) {
+    for piece in read(text) { match piece {
+        .Head(t) => v.h3 { v => rich(t, mut v) },
+        .Text(t) => v.p { v => linked(t, mut v) },
+        .List(all) => v.ul { v => for t in all { v.li { v => linked(t, mut v) } } },
+    } }
+}
+
+priv fn linked<M: Storable>(text: str, mut v: web.View<M>) {
+    let plain = ""
+    for word in text.split(" ") {
+        if word.starts_with("https://") && word.len() > 12 {
+            if !plain.is_empty() { rich("$plain ", mut v); plain = "" }
+            v.link(word, class: "url") { v => v.text(word.replace("https://", "")) }
+            plain.push(" ")
+            continue
+        }
+        if !plain.is_empty() && !plain.ends_with(" ") { plain.push(" ") }
+        plain.push(word)
+    }
+    if !plain.trim().is_empty() { rich(plain, mut v) }
+}

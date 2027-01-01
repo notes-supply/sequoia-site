@@ -24,11 +24,12 @@ pub fn Event.as_if(e: Event, plan: look.Plan) -> Event {
     let best = if plan.tiers.is_empty() { top } else { plan.tiers[plan.tiers.len() - 1].at * 6 / 5 }
     let of = if plan.goal() == 0 { e.tally.raids } else { plan.goal() * 11 / 20 }
     out.plan = plan.clone()
-    out.tally = live.Tally { raids: of, goal: plan.goal(), unit: plan.unit(), icon: plan.icon(), tiers: plan.goals.clone() }
+    out.tally = live.Tally { raids: of, goal: plan.goal(), unit: plan.unit(), icon: plan.icon(), tiers: plan.goals.clone(), short: plan.short_unit() }
     out.standings = live.Standings { tiers: plan.tiers.clone(), icon: plan.icon(), unit: plan.short_unit(), total: of, rate: plan.rate(), per: plan.per, rows: [live.Row { value: scaled(r.value, best, top), before: scaled(r.value, best, top), ..r.clone() } for r in e.standings.rows] }
     out.mine = scaled(e.mine, best, top)
     let days = std.num.min(e.nights.len().to_i64(), std.num.max(1, (plan.ends - plan.starts) / 86_400))
     out.nights = [Day { name: look.short_day(plan.starts / 86_400 + i), parts: [scaled(e.nights[i.to_u64()].parts[0], of, std.num.max(1, e.tally.raids))] } for i in 0..days]
+    out.tally.nights = [live.Night { name: d.name.clone(), n: d.parts[0] } for d in out.nights]
     out.teams = [Team { names: t.names.clone(), raids: std.num.max(1, scaled(t.raids, best, top)) } for t in e.teams]
     out
 }
@@ -43,6 +44,10 @@ pub fn event(e: Event, pools: Vec<Pool>, note: str, visit: Visit) -> Vec<u8> {
         v.main { v =>
             if !note.is_empty() { v.p(class: "example") { v => v.text(note) } }
             stage(e, visit, "tall", { _ => }, mut v)
+            if !e.plan.more.trim().is_empty() { v.section(id: "about", class: "page lone told") { v =>
+                v.h2 { v => look.rich(e.plan.word("about", "About"), mut v) }
+                v.div(class: "story") { v => look.story(e.plan.more, mut v) }
+            } }
             v.div(class: if several { "page two" } else { "page lone" }) { v =>
                 v.attr("style", "--one:${e.plan.sky().accent.css()};--ink-one:${e.plan.sky().accent.ink().css()};--two:${art.Colour.parse(e.plan.second).ink().css()}")
                 if several { v.div(class: "stack") { v =>
@@ -88,11 +93,20 @@ pub fn hero(e: Event, visit: Visit, told: bool, mut v: web.View<()>) {
     v.h1(class: "lit-name") { v => v.attr("style", "view-transition-name:name-${e.plan.slug}"); look.rich(e.plan.name, mut v) }
     let stage = e.plan.stage(visit.now)
     when(e.plan, stage is .Over, visit, mut v)
+    if told { hosts(e.plan, mut v) }
     if told && !e.plan.about.is_empty() { v.p(class: "prose") { v => look.rich(e.plan.about, mut v) } }
     match stage {
         .Soon => {}
         .Live => v.mount(live.tally_app().with(e.tally.clone()), src: visit.wasm(), build_id: visit.stamp, class: "tally"),
         .Over => v.div(class: "tally") { v => live.tally(live.finished(e.tally), mut v) },
+    }
+}
+
+priv fn hosts(p: look.Plan, mut v: web.View<()>) {
+    if p.hosts.is_empty() { return }
+    v.p(class: "hosts") { v =>
+        v.text(if p.hosts.len() == 1 { "Host" } else { "Hosts" })
+        for name in p.hosts { v.link("/stats/player/$name", class: "won") { v => look.face(name, mut v); v.text(name) } }
     }
 }
 
@@ -181,7 +195,10 @@ priv fn extras(p: look.Plan, mut v: web.View<()>) {
         if !p.gifts.is_empty() || !p.note.is_empty() { v.section { v =>
             v.h2 { v => look.rich(p.word("prizes", "Prizes from members"), mut v) }
             v.dl(class: "terms") { v => for g in p.gifts { v.div { v => v.dt { v => v.text(g.from) }; v.dd { v => look.rich(g.what, mut v) } } } }
-            if !p.note.is_empty() { v.p(class: "soft") { v => look.rich(p.note, mut v) } }
+            if !p.note.is_empty() { v.div(class: "says") { v =>
+                if p.hosts.get_view(0) is .Some(name) { v.link("/stats/player/$name", class: "won") { v => look.face(name, mut v); v.text(name) } }
+                v.p { v => look.rich(p.note, mut v) }
+            } }
         } }
         if !p.builds.is_empty() { v.section { v =>
             v.h2 { v => look.rich(p.word("team", "Suggested team"), mut v) }
@@ -194,12 +211,12 @@ priv fn extras(p: look.Plan, mut v: web.View<()>) {
     }
 }
 
-pub fn edit(plan: look.Plan, rows: Vec<live.Row>, visit: Visit) -> Vec<u8> {
+pub fn edit(plan: look.Plan, rows: Vec<live.Row>, people: Vec<look.Person>, visit: Visit) -> Vec<u8> {
     let name = if plan.slug.is_empty() { "New event, Sequoia" } else { "Edit ${plan.name}, Sequoia" }
     web.page_bytes(head(name, "Make an event.", true, visit)) { v =>
         top(visit, mut v)
         let src = "/assets/desk.wasm?${visit.stamp}"
-        v.main { v => v.mount(desk.editor_app().with(desk.Desk { plan: plan.clone(), rows: rows.clone(), stamp: visit.stamp.clone() }), src: src, build_id: visit.stamp, class: "desk") }
+        v.main { v => v.mount(desk.editor_app().with(desk.Desk { plan: plan.clone(), rows: rows.clone(), people: people.clone(), stamp: visit.stamp.clone() }), src: src, build_id: visit.stamp, class: "desk") }
         if plan.revision > 0 { v.div(class: "page last") { v =>
             v.link("/manage/events/${plan.slug}/export", class: "key quiet") { v => v.text("Download standings") }
             v.el("details") { v =>

@@ -1,0 +1,81 @@
+namespace live
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Finder { pub people: Vec<look.Person> = [], pub typed: str = "", pub at: u64 = 0, pub open: bool = false }
+
+pub enum Seek {
+    Typed(str)
+    Key(web.KeyEvent)
+    Open(bool)
+    Point(u64)
+}
+
+pub fn finder_app() -> web.App<Finder, Seek, Finder> { web.App.from("finder", ready, draw_finder, seek) }
+priv fn ready(move f: Finder) -> Finder { f }
+
+pub fn matching(people: Vec<look.Person>, typed: str) -> Vec<look.Person> {
+    let wanted = typed.trim().lower()
+    let (first, rest): (Vec<look.Person>, Vec<look.Person>) = ([], [])
+    for p in people {
+        let name = p.name.lower()
+        if name.starts_with(wanted) { first.push(p.clone()) } else if name.contains(wanted) { rest.push(p.clone()) }
+    }
+    for p in rest { first.push(p.clone()) }
+    first
+}
+
+priv fn seek(mut f: Finder, move s: Seek, mut c: web.Cmds<Seek>) {
+    match s {
+        .Typed(text) => { f.typed = text; f.at = 0; f.open = true }
+        .Open(yes) => f.open = yes
+        .Point(i) => { if f.at == i { c.skip_draw() } else { f.at = i } }
+        .Key(e) => {
+            let found = matching(f.people, f.typed)
+            match e.key {
+                "ArrowDown" => { c.prevent_default(); f.open = true; if f.at + 1 < found.len() { f.at += 1 } }
+                "ArrowUp" => { c.prevent_default(); if f.at > 0 { f.at -= 1 } }
+                "Escape" => f.open = false
+                "Enter" => if f.open && f.at < found.len() { c.prevent_default(); f.open = false; c.navigate("/stats/player/${found[f.at].name}") } else { c.skip_draw() }
+                _ => c.skip_draw()
+            }
+            if f.open && f.at < found.len() { c.scroll_into_view(.Select("[data-at=\"${f.at}\"]"), web.ScrollIntoViewOptions { block: .Nearest }) }
+        }
+    }
+}
+
+priv fn draw_finder(f: Finder, mut v: web.View<Seek>) {
+    v.div(class: "finder") { v =>
+        v.on(web.KEY_DOWN) { e => .Some(.Key(e.clone())) }
+        v.on(web.FOCUS_IN) { _ => .Some(.Open(true)) }
+        v.on(web.FOCUS_OUT) { _ => .Some(.Open(false)) }
+        v.field("name", "Find a member", f.typed, web.FieldOptions { placeholder: "Find a member", autocomplete: "off", role: "combobox", attrs: [("spellcheck", "false"), ("aria-expanded", "${f.open}"), ("aria-controls", "found")] }) { move t => .Typed(move t) }
+        v.el("i", class: "chevron") { _ => }
+        if !f.open { return }
+        let found = matching(f.people, f.typed)
+        v.ul(class: "found", role: "listbox") { v =>
+            v.attr("id", "found")
+            for i in 0..found.len() { v.li(key: found[i].name, role: "option") { v =>
+                v.attr("data-at", "$i")
+                v.attr("aria-selected", "${i == f.at}")
+                v.on(web.POINTER_MOVE) { _ => .Some(.Point(i)) }
+                v.link("/stats/player/${found[i].name}") { v => v.attr("tabindex", "-1"); someone(found[i], f.typed, mut v) }
+            } }
+            if found.is_empty() { v.li(class: "none") { v => v.text("Nobody") } }
+        }
+    }
+}
+
+pub fn someone<M: Storable>(p: look.Person, typed: str, mut v: web.View<M>) {
+    look.face(p.name, mut v)
+    v.cls("span", "call") { v =>
+        let wanted = typed.trim()
+        let at = (try p.name.lower().find(wanted.lower())).ok()
+        if at is .Some(from) && !wanted.is_empty() {
+            let to = from + wanted.len()
+            v.text(p.name[..from])
+            v.el("mark") { v => v.text(p.name[from..to]) }
+            v.text(p.name[to..])
+        } else { v.text(p.name) }
+    }
+    v.cls("span", "titles") { v => look.rank(p, mut v) }
+}

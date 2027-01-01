@@ -41,7 +41,7 @@ pub struct Kind { pub sum: u32, pub full: u32, pub most: u32, pub best: Option<l
 
 pub struct Ask { pub what: str, pub when: str, pub raid: str, pub you: str }
 
-pub struct Board { pub kinds: Vec<Kind>, pub what: str, pub when: str, pub raid: str, pub unit: str, pub scores: Vec<Score>, pub days: Vec<Day>, pub total: u32, pub players: u32, pub names: Vec<str> }
+pub struct Board { pub kinds: Vec<Kind>, pub what: str, pub when: str, pub raid: str, pub unit: str, pub scores: Vec<Score>, pub days: Vec<Day>, pub total: u32, pub players: u32, pub people: Vec<look.Person> }
 
 pub struct Places { pub what: str, pub week: str, pub month: str, pub ever: str }
 

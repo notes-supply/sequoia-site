@@ -4,7 +4,7 @@ priv const GUILD: str = "{\"@context\":\"https://schema.org\",\"@type\":\"Organi
 
 pub fn home(front: Front, visit: Visit) -> Vec<u8> {
     let line = "Sequoia (SEQ) is a guild on Wynncraft, the Minecraft MMORPG, with ${front.members} members. Raids, wars, events and stats."
-    let first = head("Sequoia, a Wynncraft guild", line, true, visit)
+    let first = head("Sequoia, the Wynncraft guild", line, true, visit)
     first.more.push(web.Head.Tag { kind: "script", attrs: [("type", "application/ld+json")], body: GUILD })
     web.page_bytes(first) { v =>
         top(visit, mut v)

@@ -5,6 +5,8 @@ pub struct Desk {
     pub plan: look.Plan = look.Plan {}
     pub stamp: str = ""
     pub rows: Vec<live.Row> = []
+    pub people: Vec<look.Person> = []
+    pub seek: str = ""
     pub shown: look.Plan = look.Plan {}
     pub wet: bool = false
     pub swaps: u32 = 0
@@ -15,7 +17,7 @@ pub struct Desk {
 }
 
 @derive(Copy, Eq, Show, web.Wire)
-pub enum Slot { Name, Line, About, Rules, Note, Counts, Starts, Ends, Top, Low, Accent, Second, Star, Sign, Guest, Paid, Coin, Per }
+pub enum Slot { Name, Line, About, More, Seek, Rules, Note, Counts, Starts, Ends, Top, Low, Accent, Second, Star, Sign, Guest, Paid, Coin, Per }
 
 @derive(Copy, Eq, Show, web.Wire)
 pub enum Aim { Face, Gift(Spot), What(Spot), Raffle(u64), Prize(u64), Given(u64), Built(u64), Text(Slot), Word(u64) }
@@ -55,6 +57,8 @@ pub enum Edit {
     Picked
     Read(Result<Vec<web.FileData>, web.FileError>)
     Forget(u64)
+    Host(str)
+    Hosts
 }
 
 priv struct Palette { name: str, tones: [str; 5] }
@@ -130,6 +134,8 @@ priv fn edit(mut s: Desk, move e: Edit, mut c: web.Cmds<Edit>) {
                 .Name => s.plan.name = text
                 .Line => s.plan.line = text
                 .About => s.plan.about = text
+                .More => s.plan.more = text
+                .Seek => s.seek = text
                 .Note => s.plan.note = text
                 .Rules => s.plan.rules = [line.trim().clone() for line in text.split("\n") if !line.trim().is_empty()]
                 .Counts => s.plan.counts = text
@@ -178,6 +184,14 @@ priv fn edit(mut s: Desk, move e: Edit, mut c: web.Cmds<Edit>) {
         .Choose(key) => { s.choose(key); c.hide_popover(web.Id.root().child("icons")) }
         .Forget(i) => { s.swaps += 1; s.plan.icons = [s.plan.icons[j].clone() for j in 0..s.plan.icons.len() if j != i] }
         .What(at, text) => s.change(at) { mut t => t.rewards[at.gift].what = text.clone() }
+        .Hosts => c.show_popover(web.Id.root().child("people"))
+        .Host(name) => {
+            let was = s.plan.hosts.contains(name)
+            s.plan.hosts = [h.clone() for h in s.plan.hosts if h != name]
+            if !was { s.plan.hosts.push(name) }
+            s.seek = ""
+            c.hide_popover(web.Id.root().child("people"))
+        }
         .Count(at, text) => s.change(at) { mut t => t.rewards[at.gift].count = number_in(text) }
     }
 }
@@ -215,6 +229,7 @@ priv fn Desk.choose(mut s: Desk, key: str) {
             .Name => s.plan.name.push(":$key:")
             .Line => s.plan.line.push(":$key:")
             .About => s.plan.about.push(":$key:")
+            .More => s.plan.more.push(":$key:")
             .Note => s.plan.note.push(":$key:")
             .Rules => if s.plan.rules.is_empty() { s.plan.rules.push(":$key:") } else { s.plan.rules[s.plan.rules.len() - 1].push(":$key:") }
             _ => {}
@@ -283,6 +298,7 @@ priv fn draw_editor(s: Desk, mut v: web.View<Edit>) {
         }
     }
     icons(s, mut v)
+    people(s, mut v)
 }
 
 priv fn box(label: str, mut v: web.View<Edit>, body: (mut web.View<Edit>) -> ()) {
@@ -343,6 +359,16 @@ priv fn icons(s: Desk, mut v: web.View<Edit>) {
             v.text(if s.trouble.is_empty() { "Add your own" } else { s.trouble.clone() })
             v.el("input", label: "Add your own") { v => v.attr("type", "file"); v.attr("accept", "image/png,image/jpeg,image/webp"); v.on_change { move _t => .Picked } }
         }
+    }
+}
+
+priv fn people(s: Desk, mut v: web.View<Edit>) {
+    v.div(key: "people", class: "menu picker finder") { v =>
+        v.attr("popover", "")
+        v.field("seek", "Find a member", s.seek, web.FieldOptions { placeholder: "Find a member", autocomplete: "off", attrs: [("spellcheck", "false")] }) { move t => .Text(.Seek, move t) }
+        v.ul(class: "found") { v => for p in live.matching(s.people, s.seek) { v.li(key: p.name) { v =>
+            v.el("button") { v => v.attr("type", "button"); v.on_click(.Host(p.name.clone())); live.someone(p, s.seek, mut v) }
+        } } }
     }
 }
 
@@ -410,6 +436,14 @@ priv fn words(s: Desk, mut v: web.View<Edit>) {
             }
         } }
         written("Rules, one on each line", .Rules, s, mut v) { v => v.field("rules", "Rules", std.text.join(p.rules, "\n"), web.FieldOptions { kind: .Area }) { move t => .Text(.Rules, move t) } }
+        written("About", .More, s, mut v) { v => v.field("more", "About", p.more, web.FieldOptions { kind: .Area, class: "long", placeholder: "# A heading\n\nA paragraph\n\n- A list" }) { move t => .Text(.More, move t) } }
+        v.div(class: "box") { v =>
+            v.span { v => v.text("Hosts") }
+            v.div(class: "mine") { v =>
+                for name in p.hosts { v.div(key: name) { v => look.face(name, mut v); v.text(name); cross(.Host(name.clone()), mut v) } }
+                v.el("button", class: "drop-down add-host") { v => v.attr("type", "button"); v.on_click(.Hosts); v.text("Add a host"); v.el("i", class: "chevron") { _ => } }
+            }
+        }
         flag("Visible outside the guild", p.public, .Public, mut v)
     }
 }
@@ -515,7 +549,7 @@ priv fn raffles(s: Desk, mut v: web.View<Edit>) {
         }
         v.el("button", class: "key quiet") { v => v.attr("type", "button"); v.on_click(.Add(.Raffle)); v.text("Add a raffle") }
         if !s.plan.raffles.is_empty() {
-            flag("One win for each member", s.plan.once, .Once, mut v)
+            flag("Each member can win once", s.plan.once, .Once, mut v)
             flag("Only staff can watch the draw", s.plan.quiet, .Quiet, mut v)
         }
     }
