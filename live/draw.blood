@@ -1,89 +1,446 @@
 namespace live
 
+pub const DRAWN: str = "drawn"
+pub const AGAIN: str = "again"
+
 @derive(Eq, Show, Default, web.Wire)
-pub struct Entrant { pub name: str = "", pub tickets: u32 = 0 }
+pub struct Entrant { pub name: str = "", pub tickets: u32 = 0, pub gone: bool = false }
+
+@derive(Eq, Show, Default, web.Wire, std.Json)
+pub struct Seat { pub place: u32 = 0, pub name: str = "", pub tickets: u32 = 0 }
+
+@derive(Eq, Show, Default, web.Wire, std.Json)
+pub struct Roll {
+    pub raffle: str = ""
+    pub seat: Seat = Seat {}
+    pub of: u32 = 0
+    pub seed: u32 = 1
+    pub revision: u32 = 0
+    pub late: u32 = 0
+}
 
 @derive(Eq, Show, Default, web.Wire)
 pub struct Draw {
-    pub feed: str = ""
-    pub prize: str = ""
+    pub slug: str = ""
+    pub raffle: str = ""
+    pub places: u32 = 1
+    pub revision: u32 = 0
+    pub staff: bool = false
     pub crowd: Vec<Entrant> = []
-    pub all: u32 = 0
-    pub winner: str = ""
-    pub tickets: u32 = 0
-    pub seed: u32 = 1
-    pub late: u32 = 0
-    pub hop: u32 = 0
-    pub over: bool = false
+    pub won: Vec<Seat> = []
+    pub roll: Roll = Roll {}
+}
+
+@derive(Copy, Eq, Show, Default, web.Wire)
+pub struct Spot { pub x: f32 = 0.0, pub y: f32 = 0.0 }
+
+@derive(Copy, Eq, Show, web.Wire)
+pub enum Phase { Waiting, Searching, Found, Rising, Crowned, Done }
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Glade {
+    pub d: Draw = Draw {}
+    pub phase: Phase = .Waiting
+    pub at: f32 = 0.0
+    pub slim: bool = false
+    pub still: bool = false
+    pub sent: bool = false
+    pub all: bool = false
+    pub trouble: str = ""
+    pub wide_spots: Vec<Spot> = []
+    pub slim_spots: Vec<Spot> = []
+    pub path: Vec<Spot> = []
+    pub light: Spot = HOME
 }
 
 pub enum Sway {
-    Hop
-    Drawn(str)
+    News(str)
+    Slim(bool)
+    Ask(u32)
+    Again(str)
+    Came(Result<web.Response, web.NetError>)
+    Seated
+    Next
+    Whole(bool)
 }
 
-pub const HOPS: u32 = 42
+pub const HUSH: f32 = 800.0
+pub const SEARCH: f32 = 6200.0
+priv const FOUND: f32 = HUSH + SEARCH
+priv const RISING: f32 = FOUND + 850.0
+priv const CROWNED: f32 = RISING + 800.0
+priv const DONE: f32 = CROWNED + 1900.0
 
-pub fn hop_wait(hop: u32) -> u32 {
-    let part = hop.to_f32() / HOPS.to_f32()
-    65 + (part * part * part * 640.0).to_u32()
+priv const HOME: Spot = Spot { x: 0.0, y: -128.0 }
+priv const VISITS: u32 = 11
+priv const TAIL: u64 = 5
+
+@derive(Copy)
+priv struct Ground { step: f32, row: f32, half: f32, clear: f32, arch: f32, over: f32, deep: f32 }
+priv const BROAD: Ground = Ground { step: 46.0, row: 34.0, half: 478.0, clear: 100.0, arch: 204.0, over: 88.0, deep: 320.0 }
+priv const NARROW: Ground = Ground { step: 29.0, row: 27.0, half: 163.0, clear: 62.0, arch: 166.0, over: 62.0, deep: 320.0 }
+
+priv fn spots(all: u64, g: Ground) -> Vec<Spot> {
+    if all == 0 { return [] }
+    let across = (g.half * 2.0 / g.step).to_u64()
+    let rows = std.num.max(8, all / across + 4)
+    let high = std.num.min(g.row, g.deep / (all / across + 3).to_f32())
+    let found: Vec<(f32, Spot)> = []
+    for row in 0..rows {
+        for column in 0..across + 1 {
+            let r = art.Random.of(77, (row * 64 + column).to_u32())
+            let x = (column.to_f32() - across.to_f32() / 2.0 + if row % 2 == 0 { 0.25 } else { -0.25 }) * g.step
+            let y = 2.0 - row.to_f32() * high
+            if std.f32.abs(x) > g.half { continue }
+            let (a, b) = (x / g.clear, y / g.arch)
+            if a * a + b * b < 1.0 { continue }
+            let (far, up) = (x / 1.9, y * 1.25)
+            found.push((far * far + up * up, Spot { x: std.f32.round(x + (r.next() - 0.5) * g.step * 0.3), y: std.f32.round(y + (r.next() - 0.5) * 9.0) }))
+        }
+    }
+    found.sort_by { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } }
+    [spot for (_, spot) in found.slice(0, std.num.min(all, found.len()))]
 }
 
-pub fn lit(d: Draw, hop: u32) -> u64 {
-    let last = d.crowd.len() - 1
-    if hop + 1 >= HOPS { for i in 0..d.crowd.len() { if d.crowd[i].name == d.winner { return i } } }
-    let r = art.Random.of(d.seed, hop)
-    std.num.min((r.next() * d.crowd.len().to_f32()).to_u64(), last)
+priv fn Glade.set(mut s: Glade) {
+    let here: u64 = 0
+    for one in s.d.crowd { if !one.gone { here += 1 } }
+    s.wide_spots = spots(here, BROAD)
+    s.slim_spots = spots(here, NARROW)
 }
 
-pub fn draw_app() -> web.App<Draw, Sway, Draw> { web.App.from("draw", gather, draw_stage, sway).on_mount(join).listen(hear_draw) }
-
-priv fn gather(move d: Draw) -> Draw {
-    d.over = d.winner.is_empty()
-    d
+priv fn Glade.spot(s: Glade, name: str) -> Option<u64> {
+    let at: u64 = 0
+    for one in s.d.crowd {
+        if one.gone { continue }
+        if one.name == name { return if at < s.wide_spots.len() && at < s.slim_spots.len() { .Some(at) } else { .None } }
+        at += 1
+    }
+    .None
 }
 
-priv fn join(mut d: Draw, env: web.Env, mut _c: web.Cmds<Sway>) {
-    if d.over { return }
-    let gone = d.late
-    while d.hop + 1 < HOPS && gone >= hop_wait(d.hop) { gone -= hop_wait(d.hop); d.hop += 1 }
-    if !(env.motion is .Full) { d.hop = HOPS - 1; d.over = true }
+priv fn Glade.over(s: Glade, at: u64) -> Spot {
+    let p = if s.slim { s.slim_spots[at] } else { s.wide_spots[at] }
+    Spot { x: p.x, y: p.y - if s.slim { NARROW.over } else { BROAD.over } }
 }
 
-priv fn hear_draw(d: Draw, mut sub: web.Subs<Sway>) {
-    if !d.over { sub.after("hop-${d.hop}", std.time.millis(if d.hop + 1 == HOPS { 900 } else { hop_wait(d.hop).to_i64() }), .Hop) }
-    if !d.feed.is_empty() { sub.events("feed", d.feed, events: ["draw"]) { move news => if news is .Event { data, .. } { .Drawn(data.clone()) } else { .Drawn("") } } }
+pub fn Glade.route(s: Glade) -> Vec<Spot> {
+    let .Some(goal) = s.spot(s.d.roll.seat.name) else { return [s.light, HOME] }
+    let out: Vec<Spot> = [s.light]
+    let all: u64 = 0
+    for one in s.d.crowd { if !one.gone { all += one.tickets.to_u64() } }
+    let count = std.num.min(s.wide_spots.len(), s.slim_spots.len())
+    let r = art.Random.new(s.d.roll.seed)
+    let last = goal
+    if count > 1 { for _ in 0..VISITS {
+        let luck = (r.next() * all.to_f32()).to_u64()
+        let at: u64 = 0
+        for one in s.d.crowd {
+            if one.gone { continue }
+            if luck < one.tickets.to_u64() { break }
+            luck -= one.tickets.to_u64()
+            at += 1
+        }
+        at = std.num.min(at, count - 1)
+        if at == last { at = (at + 1 + (r.next() * (count - 1).to_f32()).to_u64()) % count }
+        last = at
+        out.push(s.over(at))
+    } }
+    let end = s.over(goal)
+    let near: Vec<(f32, Spot)> = []
+    for i in 0..count { if i != goal { let p = s.over(i); near.push((away(p, end), p)) } }
+    near.sort_by { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } }
+    if !near.is_empty() { out.push(near[std.num.min((r.next() * 6.0).to_u64(), near.len() - 1)].1) }
+    out.push(end)
+    out
 }
 
-priv fn sway(mut d: Draw, move s: Sway, mut c: web.Cmds<Sway>) {
-    match s {
-        .Hop => if d.hop + 1 >= HOPS { d.over = true } else { d.hop += 1 }
-        .Drawn(raffle) => if !raffle.is_empty() { c.navigate("?raffle=$raffle") } else { c.skip_draw() }
+priv fn away(a: Spot, b: Spot) -> f32 { std.f32.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)) }
+
+priv fn curve(p: Vec<Spot>, u: f32) -> Spot {
+    let last = p.len() - 1
+    if last == 0 { return p[0] }
+    let i = std.num.min(std.num.max(u, 0.0).to_u64(), last - 1)
+    let t = std.num.clamp(u - i.to_f32(), 0.0, 1.0)
+    let (a, b, c, d) = (p[if i == 0 { 0 } else { i - 1 }], p[i], p[i + 1], p[std.num.min(i + 2, last)])
+    Spot { x: bend(a.x, b.x, c.x, d.x, t), y: bend(a.y, b.y, c.y, d.y, t) }
+}
+
+priv fn bend(a: f32, b: f32, c: f32, d: f32, t: f32) -> f32 { b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a))) }
+
+priv fn part(at: f32, from: f32, to: f32) -> f32 { std.num.clamp((at - from) / (to - from), 0.0, 1.0) }
+priv fn soft(t: f32) -> f32 { t * t * (3.0 - 2.0 * t) }
+
+pub fn Glade.where(s: Glade, at: f32) -> Spot {
+    if s.path.is_empty() { return s.light }
+    let left = std.f32.pow(1.0 - part(at, HUSH * 0.5, FOUND), 1.65)
+    let p = curve(s.path, (1.0 - left) * (s.path.len() - 1).to_f32())
+    let up = soft(part(at, RISING, CROWNED))
+    let top: f32 = if s.slim { -196.0 } else { -240.0 }
+    Spot { x: p.x * (1.0 - up), y: p.y + (top - p.y) * up - 26.0 * std.f32.sin(up * 3.1416) }
+}
+
+priv fn Glade.dark(s: Glade) -> f32 { soft(part(s.at, 0.0, HUSH)) * (0.8 + 0.1 * soft(part(s.at, FOUND, RISING))) * (1.0 - 0.6 * soft(part(s.at, CROWNED + 200.0, DONE))) }
+
+priv fn Glade.reach(s: Glade) -> f32 {
+    let wide: f32 = if s.slim { 104.0 } else { 150.0 }
+    wide * (1.0 - 0.3 * soft(part(s.at, FOUND, FOUND + 400.0)) + 1.1 * soft(part(s.at, RISING, CROWNED)))
+}
+
+priv fn phase_at(at: f32) -> Phase {
+    if at < FOUND { .Searching } else if at < RISING { .Found } else if at < CROWNED { .Rising } else if at < DONE { .Crowned } else { .Done }
+}
+
+pub fn draw_app() -> web.App<Glade, Sway, Draw> { web.App.from("draw", gather, draw_stage, sway).on_mount(join).listen(hear_draw).tick(glow) }
+
+pub fn gather(move d: Draw) -> Glade {
+    let s = Glade { d: move d }
+    s.set()
+    s
+}
+
+priv fn join(mut s: Glade, env: web.Env, mut _c: web.Cmds<Sway>) {
+    s.still = !(env.motion is .Full)
+    if s.d.roll.seat.name.is_empty() { return }
+    let roll = s.d.roll.clone()
+    s.begin(roll)
+}
+
+priv fn hear_draw(s: Glade, mut sub: web.Subs<Sway>) {
+    sub.media("(max-width: 700px)") { yes => .Slim(yes) }
+    if !s.d.slug.is_empty() { sub.events("feed", "/events/${s.d.slug}/live", events: ["draw"]) { move news => .News(if news is .Event { data, .. } { data.clone() } else { "" }) } }
+    sub.broadcast(AGAIN) { move place => .Again(move place) }
+    sub.responses() { _, move r => .Came(move r) }
+    if s.phase is .Crowned | .Done && !s.seated() { sub.after("seat-${s.d.revision}", std.time.millis(1), .Seated) }
+    if s.all && s.ready() && s.next() is .Some(_) { sub.after("next-${s.d.revision}", std.time.millis(if s.phase is .Done { 2200 } else { 1 }), .Next) }
+}
+
+priv fn Glade.seated(s: Glade) -> bool {
+    for seat in s.d.won { if seat.place == s.d.roll.seat.place && seat.name == s.d.roll.seat.name { return true } }
+    false
+}
+
+priv fn Glade.ready(s: Glade) -> bool { !s.sent && s.phase is .Waiting | .Done }
+
+pub fn Glade.next(s: Glade) -> Option<u32> {
+    for place in 0..s.d.places {
+        let taken = false
+        for seat in s.d.won { if seat.place == place { taken = true } }
+        if !taken { return .Some(place) }
+    }
+    .None
+}
+
+pub fn Glade.begin(mut s: Glade, move roll: Roll) {
+    let old = ""
+    for seat in s.d.won { if seat.place == roll.seat.place { old = seat.name.clone() } }
+    s.d.won = [seat.clone() for seat in s.d.won if seat.place != roll.seat.place]
+    let known = false
+    for i in 0..s.d.crowd.len() {
+        let name = s.d.crowd[i].name.clone()
+        let gone = false
+        for seat in s.d.won { if seat.name == name { gone = true } }
+        s.d.crowd[i].gone = gone
+        if name == roll.seat.name { known = true }
+    }
+    if !known { s.d.crowd.push(Entrant { name: roll.seat.name.clone(), tickets: roll.seat.tickets }) }
+    if !old.is_empty() && s.spot(old).is_none() && old != roll.seat.name { s.d.crowd.push(Entrant { name: old, tickets: 1 }) }
+    if s.phase is .Waiting { s.light = HOME }
+    s.d.revision = roll.revision
+    s.at = if s.still { DONE } else { roll.late.to_f32() }
+    s.d.roll = move roll
+    s.phase = phase_at(s.at)
+    s.sent = false
+    s.trouble = ""
+    s.set()
+    s.path = s.route()
+}
+
+priv fn Glade.ask(mut s: Glade, place: u32, mut c: web.Cmds<Sway>) {
+    if !s.d.staff || !s.ready() { return }
+    s.sent = true
+    s.trouble = ""
+    let _ = c.fetch(web.Request { method: .Post, url: "/manage/raffle", body: .Text("slug=${s.d.slug}&raffle=${s.d.raffle}&place=$place&revision=${s.d.revision}"), headers: [("Content-Type", "application/x-www-form-urlencoded")] })
+}
+
+pub fn sway(mut s: Glade, move news: Sway, mut c: web.Cmds<Sway>) {
+    match news {
+        .News(text) => {
+            let .Ok(roll) = try std.json.decode<Roll>(text) else { c.skip_draw(); return }
+            if roll.raffle != s.d.raffle { c.navigate("?raffle=${roll.raffle}") } else { s.begin(roll) }
+        }
+        .Slim(yes) => { s.slim = yes; if !s.path.is_empty() { s.path = s.route() } }
+        .Ask(place) => s.ask(place, mut c)
+        .Again(place) => s.ask(std.num.parse_u32(place) ?? 0, mut c)
+        .Came(answer) => {
+            if answer is .Ok(r) && r.status == 200 { c.skip_draw(); return }
+            s.sent = false
+            s.all = false
+            s.trouble = if answer is .Ok(r) && r.status < 500 && r.status != 403 { r.text() } else { "Nothing was drawn." }
+        }
+        .Seated => if !s.seated() {
+            s.d.won.push(s.d.roll.seat.clone())
+            c.broadcast(DRAWN, std.json.encode(s.d.roll))
+        }
+        .Next => if s.next() is .Some(place) { s.ask(place, mut c) }
+        .Whole(yes) => s.all = yes
     }
 }
 
-priv fn draw_stage(d: Draw, mut v: web.View<Sway>) {
-    let won = d.over && !d.winner.is_empty()
-    let now = if d.winner.is_empty() || d.crowd.is_empty() { 0 } else { lit(d, d.hop) }
-    v.ul(class: if won { "gathering dark" } else if d.over { "gathering" } else { "gathering dim" }) { v => for i in 0..d.crowd.len() {
-        let one = d.crowd[i]
-        v.li(key: one.name, class: if !d.winner.is_empty() && i == now { "lit" } else { "" }) { v =>
-            look.standing(one.name, mut v)
-            look.tip(one.name, { v => v.p { v => v.text("${look.grouped(one.tickets)} tickets, ${look.share(one.tickets, d.all)}") } }, mut v)
+priv fn glow(mut s: Glade, dt: f32, mut f: web.Frame) -> bool {
+    if s.phase is .Waiting { return false }
+    s.at += dt * 1000.0
+    for i in 0..TAIL {
+        let p = s.where(s.at - i.to_f32() * 34.0)
+        if i == 0 { s.light = p }
+        f.set(web.Cell.named("x").index(i), p.x)
+        f.set(web.Cell.named("y").index(i), p.y)
+    }
+    f.set(web.Cell.named("dark"), s.dark())
+    f.set(web.Cell.named("reach"), s.reach())
+    let now = phase_at(s.at)
+    if now != s.phase { s.phase = now; f.request_draw() }
+    !(now is .Done)
+}
+
+priv fn Glade.whole(s: Glade) -> bool { s.d.roll.seat.name.is_empty() && s.next().is_none() }
+
+priv fn draw_stage(s: Glade, mut v: web.View<Sway>) {
+    let d = s.d
+    let winner = d.roll.seat
+    if d.places > 1 && !s.whole() { seats(s, mut v) }
+    v.div(class: "winner", role: "status") { v => if s.phase is .Crowned | .Done {
+        v.p(key: winner.name, class: "lit-name") { v => v.attr("style", "--letters:${winner.name.len()}"); v.text(winner.name) }
+        v.p(class: "when") { v => v.text("${look.grouped(winner.tickets)} of ${look.grouped(d.roll.of)} tickets") }
+    } }
+    if s.whole() { return winners(d.won, mut v) }
+    v.div(class: "clearing") { v =>
+        v.bind_cell(.Style("--wx", .Raw), web.Cell.named("x").index(0))
+        v.bind_cell(.Style("--wy", .Raw), web.Cell.named("y").index(0))
+        v.bind_cell(.Style("--dark", .Raw), web.Cell.named("dark"))
+        v.bind_cell(.Style("--reach", .Raw), web.Cell.named("reach"))
+        v.el("i", class: "pool") { _ => }
+        look.image("stump", "/things/stump-1.png", mut v)
+        let sum: u32 = 0
+        for one in d.crowd { if !one.gone { sum += one.tickets } }
+        v.ul { v =>
+            let at: u64 = 0
+            for one in d.crowd {
+                let risen = one.name == winner.name && s.phase is .Rising | .Crowned | .Done
+                let spot = std.num.min(at, std.num.max(1, std.num.min(s.wide_spots.len(), s.slim_spots.len())) - 1)
+                if !one.gone { at += 1 }
+                v.li(key: one.name, class: if one.gone { "risen gone" } else if risen { "risen" } else if one.name == winner.name && s.phase is .Found { "found" } else { "" }) { v =>
+                    if !one.gone && !s.wide_spots.is_empty() { v.attr("style", "--x:${s.wide_spots[spot].x};--y:${s.wide_spots[spot].y};--a:${s.slim_spots[spot].x};--b:${s.slim_spots[spot].y}") }
+                    look.standing(one.name, mut v)
+                    if !risen && !one.gone { look.tip(one.name, { v => v.p { v => v.text("${look.grouped(one.tickets)} tickets, ${look.share(one.tickets, sum)}") } }, mut v) }
+                }
+            }
+        }
+        v.el("i", class: "night") { _ => }
+        v.div(class: "wisp", decorative: true) { v => for i in 0..TAIL { v.el("i") { v =>
+            v.bind_cell(.Style("--tx", .Raw), web.Cell.named("x").index(TAIL - 1 - i))
+            v.bind_cell(.Style("--ty", .Raw), web.Cell.named("y").index(TAIL - 1 - i))
+        } } }
+        let sparks = "embers-${d.revision}"
+        if s.phase is .Crowned | .Done { v.div(key: sparks, class: "embers", decorative: true) { v => for i in 0u32..26 {
+            let r = art.Random.of(d.roll.seed, i + 500)
+            v.el("b") { v => v.attr("style", "left:${(r.next() * 200.0 - 100.0).to_i32()}px;--drift:${(r.next() * 120.0 - 60.0).to_i32()}px;--up:${(r.next() * -260.0 - 120.0).to_i32()}px;--time:${1800 + (r.next() * 2200.0).to_i32()}ms;--late:${(r.next() * 900.0).to_i32()}ms") }
+        } } }
+        if d.crowd.is_empty() { v.p(class: "soft") { v => v.text("No tickets") } }
+    }
+    if d.staff { controls(s, mut v) }
+}
+
+priv fn controls(s: Glade, mut v: web.View<Sway>) {
+    let left: u32 = s.d.places - std.num.min(s.d.places, s.d.won.len().to_u32())
+    v.div(class: "rolls") { v =>
+        if !s.trouble.is_empty() { v.p(class: "trouble", role: "alert") { v => v.text(s.trouble) } }
+        if s.all && left > 0 { return v.button("stop", "Stop", .Whole(false), web.ButtonOptions { class: "key quiet" }) }
+        let .Some(place) = s.next() else { return }
+        let off = !s.ready() || s.d.crowd.is_empty()
+        v.button("draw", "Draw", .Ask(place), web.ButtonOptions { class: "key", disabled: off })
+        if left > 1 { v.button("all", "Draw all $left", .Whole(true), web.ButtonOptions { class: "key quiet", disabled: off }) }
+    }
+}
+
+priv fn seats(s: Glade, mut v: web.View<Sway>) {
+    let now = !(s.phase is .Waiting) && !s.seated()
+    let row = if s.d.places > 24 { 12 } else { 8 }
+    let rows = (s.d.places + row - 1) / row
+    v.ol(class: if row > 8 { "seats many" } else { "seats" }) { v => v.attr("style", "--row:${(s.d.places + rows - 1) / rows}"); for place in 0..s.d.places {
+        let who: Option<str> = .None
+        for seat in s.d.won { if seat.place == place { who = .Some(seat.name.clone()) } }
+        let key = "$place"
+        v.li(key: key, class: if now && s.d.roll.seat.place == place { "now" } else { "" }) { v =>
+            if who is .Some(name) { look.face(name, mut v); look.tip(name, { _ => }, mut v) }
         }
     } }
-    if d.crowd.is_empty() && d.winner.is_empty() { v.p(class: "soft") { v => v.text("Nobody has a ticket yet") } }
-    if won {
-        v.div(key: "crown", class: "crown", role: "status") { v =>
-            v.el("i", class: "beam-of-light") { _ => }
-            v.div(class: "burst", decorative: true) { v => for i in 0u32..28 {
-                let r = art.Random.of(d.seed, i + 500)
-                v.el("b") { v => v.attr("style", "--x:${(r.next() * 720.0 - 360.0).to_i32()}px;--y:${(r.next() * -300.0 - 40.0).to_i32()}px;--turn:${(r.next() * 720.0).to_i32()}deg;--late:${(r.next() * 260.0).to_i32()}ms") }
-            } }
-            v.p(class: "lit-name") { v => v.text(d.winner) }
-            v.p { v => v.text("${look.grouped(d.tickets)} of ${look.grouped(d.all)} tickets") }
-            look.standing(d.winner, mut v)
-            look.image("stump", "/things/stump-1.png", mut v)
-        }
+}
+
+priv fn winners(won: Vec<Seat>, mut v: web.View<Sway>) {
+    let all = won.len()
+    let (stumps, names) = (all < 7, all < 13)
+    let most: u64 = if stumps { 3 } else if names { 4 } else { 10 }
+    let rows = (all + most - 1) / most
+    v.ol(class: if stumps { "winners" } else if names { "winners named" } else { "winners many" }) { v =>
+        v.attr("style", "--row:${(all + rows - 1) / rows}")
+        for seat in won { v.li { v => v.link("/stats/player/${seat.name}") { v =>
+            if names { v.cls_text("b", "call", seat.name) }
+            look.standing(seat.name, mut v)
+            if stumps { look.image("stump", "/things/stump-1.png", mut v) }
+            if !names { look.tip(seat.name, { _ => }, mut v) }
+        } } }
     }
 }
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Lot { pub key: str = "", pub prize: str = "", pub item: str = "", pub places: u32 = 1, pub won: Vec<Seat> = [] }
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Lots { pub slug: str = "", pub here: str = "", pub staff: bool = false, pub lots: Vec<Lot> = [], pub sure: Option<u32> = .None }
+
+pub enum Pick {
+    Drawn(str)
+    Sure(u32)
+    Again(u32)
+}
+
+pub fn lots_app() -> web.App<Lots, Pick, Lots> { web.App.from("lots", lay, draw_lots, pick_lot).listen(hear_lots) }
+
+priv fn lay(move l: Lots) -> Lots { l }
+priv fn hear_lots(_l: Lots, mut sub: web.Subs<Pick>) { sub.broadcast(DRAWN) { move text => .Drawn(move text) } }
+
+priv fn pick_lot(mut l: Lots, move p: Pick, mut c: web.Cmds<Pick>) {
+    match p {
+        .Drawn(text) => {
+            let .Ok(roll) = try std.json.decode<Roll>(text) else { return }
+            for i in 0..l.lots.len() { if l.lots[i].key == roll.raffle {
+                l.lots[i].won = [seat.clone() for seat in l.lots[i].won if seat.place != roll.seat.place]
+                l.lots[i].won.push(roll.seat.clone())
+                l.lots[i].won.sort_by { a, b => a.place.cmp(b.place) }
+            } }
+        }
+        .Sure(place) => l.sure = if l.sure == .Some(place) { .None } else { .Some(place) }
+        .Again(place) => { l.sure = .None; c.broadcast(AGAIN, "$place"); c.scroll_to(0.0, 0.0) }
+    }
+}
+
+priv fn draw_lots(l: Lots, mut v: web.View<Pick>) { for lot in l.lots {
+    let here = lot.key == l.here
+    v.section(key: lot.key, class: if here { "lot here" } else { "lot" }) { v =>
+        v.link("/events/${l.slug}/raffle?raffle=${lot.key}") { v =>
+            look.slot(look.Reward { item: lot.item.clone(), what: "", count: 1 }, mut v)
+            v.h3 { v => look.rich(lot.prize, mut v) }
+            v.cls_text("span", "soft", if lot.places == 1 && lot.won.len() == 1 { "" } else { "${lot.won.len()} of ${lot.places}" })
+        }
+        if !lot.won.is_empty() { v.ol { v => for seat in lot.won { v.li(key: seat.name) { v =>
+            look.face(seat.name, mut v)
+            v.link("/stats/player/${seat.name}") { v => v.text(seat.name) }
+            if l.staff && here {
+                let sure = l.sure == .Some(seat.place)
+                v.button("again-${seat.place}", if sure { "Keep" } else { "Replace" }, .Sure(seat.place), web.ButtonOptions { class: "plain" })
+                if sure { v.button("sure-${seat.place}", "Draw again", .Again(seat.place), web.ButtonOptions { class: "key" }) }
+            }
+        } } } }
+    }
+} }

@@ -7,7 +7,7 @@ pub fn events(now: Option<Event>, others: Vec<Event>, visit: Visit) -> Vec<u8> {
         top(visit, mut v)
         v.main { v =>
             if now is .Some(e) {
-                stage(e, visit, "tall", { v => v.link("/events/${e.plan.slug}", class: "key") { v => v.text("Rewards and standings") } }, mut v)
+                stage(e, visit, "tall", { v => v.link("/events/${e.plan.slug}", class: "key") { v => v.text("Rewards") } }, mut v)
             }
             v.section(class: if now.is_some() { "page" } else { "page first" }) { v =>
                 v.h2 { v => v.text(if now.is_some() { "Other events" } else { "Events" }) }

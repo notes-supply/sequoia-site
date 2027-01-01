@@ -22,9 +22,9 @@ priv struct Change { before: Option<Named> = .None, after: Option<Named> = .None
 priv struct Listed { changed: Vec<str> = [] }
 
 priv const FIELDS: [(str, str); 36] = [
-    ("name", "Name"), ("line", "One line"), ("about", "Text"), ("more", "About"), ("counts", "Counts"), ("starts", "Starts"), ("ends", "Ends"), ("published", "Published"), ("public", "Visible outside the guild"),
+    ("name", "Name"), ("line", "One line"), ("about", "Text"), ("more", "About"), ("counts", "Counts"), ("starts", "Starts"), ("ends", "Ends"), ("published", "Published"), ("public", "Public"),
     ("goals", "Guild rewards"), ("tiers", "Member rewards"), ("rules", "Rules"), ("gifts", "Prizes from members"), ("note", "Note"), ("builds", "Suggested team"), ("raffles", "Raffles"), ("once", "One win each"),
-    ("quiet", "Draw only for staff"), ("face", "Icon"), ("paid", "Paid"), ("coin", "Currency"), ("per", "Paid for"), ("words", "Texts"), ("hosts", "Hosts"), ("race", "Race"), ("seed", "Stars"), ("top", "Sky"), ("low", "Horizon"),
+    ("quiet", "Private draw"), ("face", "Icon"), ("paid", "Paid"), ("coin", "Currency"), ("per", "Paid for"), ("words", "Texts"), ("hosts", "Hosts"), ("race", "Race"), ("seed", "Stars"), ("top", "Sky"), ("low", "Horizon"),
     ("accent", "Colour"), ("second", "Second colour"), ("star", "Star colour"), ("sign", "In the sky"), ("guest", "In the forest"), ("icons", "Icons"), ("revision", ""), ("slug", ""),
 ]
 

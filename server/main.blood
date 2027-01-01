@@ -287,7 +287,7 @@ priv fn draw_page(req: http.Request, slug: str, key: str, visit: pages.Visit) ->
     for i in 0..all.len() { if all[i].raffle.key == key { at = i } }
     let running: Option<look.Won> = .None
     for w in all[at].raffle.won { if w.at + look.SHOW > visit.now { running = .Some(w.clone()) } }
-    page(req, pages.stage_page(e, all, at, running, [], visit))
+    page(req, pages.stage_page(e, all, at, running, visit))
 }
 
 priv fn roll(form: web.Form, by: str) -> http.Response needs { Guild, Plans, http.SseHub, std.sys.Clock, std.sys.Random } {
@@ -295,7 +295,8 @@ priv fn roll(form: web.Form, by: str) -> http.Response needs { Guild, Plans, htt
     let key = form.get("raffle") ?? ""
     let place = std.num.parse_u32(form.get("place") ?? "") ?? 9999
     let .Some(plan) = Plans.one(slug) else { return http.Response.status(404) }
-    if "${plan.revision}" != (form.get("revision") ?? "") { return http.Response.text(409, "Somebody else changed this event. Go back, load the page again and draw then.") }
+    if "${plan.revision}" != (form.get("revision") ?? "") { return http.Response.text(409, "Somebody else changed this event. Load the page again.") }
+    for r in plan.raffles { for w in r.won { if w.at + look.SHOW > clock() { return http.Response.text(409, "The last draw is still running.") } } }
     for i in 0..plan.raffles.len() {
         let r = plan.raffles[i].clone()
         if r.key != key || place >= r.places { continue }
@@ -307,9 +308,10 @@ priv fn roll(form: web.Form, by: str) -> http.Response needs { Guild, Plans, htt
         let of: u32 = 0
         for t in pool { of += t.tickets }
         plan.raffles[i].won = [w.clone() for w in r.won if w.place != place]
-        plan.raffles[i].won.push(look.Won { place, id: match Guild.viewer(won.name) { .Some(v) => v.id, .None => "" }, name: won.name.clone(), tickets: won.tickets, of, at: clock() })
+        let winner = look.Won { place, id: match Guild.viewer(won.name) { .Some(v) => v.id, .None => "" }, name: won.name.clone(), tickets: won.tickets, of, at: clock() }
+        plan.raffles[i].won.push(winner.clone())
         return match Plans.save(plan, by) {
-            .Done(_) => { tell(slug, "draw", key); web.http.see_other("/events/$slug/raffle?raffle=$key") }
+            .Done(saved) => { tell(slug, "draw", std.json.encode(pages.roll(key, winner, saved.revision, winner.at))); http.Response.text(200, "") }
             .Changed => http.Response.text(409, "Somebody else changed this event. Nothing was drawn."),
             .Missing => http.Response.status(404),
             .Failed => http.Response.text(500, "The winner could not be saved. Nothing was drawn."),

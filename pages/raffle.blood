@@ -21,24 +21,21 @@ priv fn terms(pool: Pool, p: look.Plan, name: str) -> Vec<look.Fact> {
     if !r.ranks.is_empty() { out.push(look.Fact { name: if r.ranks.len() == 1 { "Rank" } else { "Ranks" }, value: std.text.join(r.ranks, ", ") }) }
     if r.from != 0 { out.push(look.Fact { name: "Counted", value: look.span(r.from, r.to) }) }
     if told(r, 9_999_999_999).len().to_u32() >= r.places { return out }
-    if all_of(pool.tickets) > 0 { out.push(look.Fact { name: "In the draw", value: look.grouped(all_of(pool.tickets)) }) }
+    if all_of(pool.tickets) > 0 { out.push(look.Fact { name: "Tickets", value: look.grouped(all_of(pool.tickets)) }) }
     for t in pool.tickets { if t.name == name { out.push(look.Fact { name: "You", value: "${look.grouped(t.tickets)}, ${look.share(t.tickets, all_of(pool.tickets))}" }) } }
     out
 }
 
 pub fn raffles(e: Event, pools: Vec<Pool>, visit: Visit, mut v: web.View<()>) {
     v.div(class: "draws") { v =>
-        v.div(class: "ends") { v =>
-            v.h2 { v => look.rich(e.plan.word("raffles", "Raffles"), mut v) }
-            if !e.plan.quiet || visit.may("events") { v.link("/events/${e.plan.slug}/raffle", class: "key quiet") { v => v.text("Watch the draw") } }
-        }
+        v.h2 { v => look.rich(e.plan.word("raffles", "Raffles"), mut v) }
         v.ul { v => for pool in pools {
             let r = pool.raffle
             let won = told(r, visit.now)
             v.li { v =>
                 look.slot(look.Reward { item: r.item.clone(), what: "", count: 1 }, mut v)
                 v.div { v =>
-                    v.h3 { v => look.rich(r.prize, mut v) }
+                    v.h3 { v => if !e.plan.quiet || visit.may("events") { v.link("/events/${e.plan.slug}/raffle?raffle=${r.key}") { v => look.rich(r.prize, mut v) } } else { look.rich(r.prize, mut v) } }
                     v.dl(class: "odds") { v => for f in terms(pool, e.plan, visit.name()) { v.div { v => v.dt { v => v.text(f.name) }; v.dd { v => v.text(f.value) } } } }
                     if !won.is_empty() { v.div(class: "crowd") { v => for w in won { v.link("/stats/player/${w.name}", class: "won") { v =>
                         look.face(w.name, mut v)
@@ -50,61 +47,40 @@ pub fn raffles(e: Event, pools: Vec<Pool>, visit: Visit, mut v: web.View<()>) {
     }
 }
 
-pub fn stage_page(e: Event, pools: Vec<Pool>, at: u64, running: Option<look.Won>, faces: Vec<look.Person>, visit: Visit) -> Vec<u8> {
+pub fn stage_page(e: Event, pools: Vec<Pool>, at: u64, running: Option<look.Won>, visit: Visit) -> Vec<u8> {
     let pool = pools[at]
     let r = pool.raffle
-    let crowd = [live.Entrant { name: t.name.clone(), tickets: t.tickets } for t in pool.tickets]
-    if running is .Some(w) { if !holds(crowd, w.name) { crowd.push(live.Entrant { name: w.name.clone(), tickets: w.tickets }) } }
+    let staff = visit.may("events")
     let draw = live.Draw {
-        feed: "/events/${e.plan.slug}/live", prize: r.prize.clone(), crowd, all: all_of(pool.tickets),
-        winner: match running { .Some(w) => w.name.clone(), .None => "" }, tickets: match running { .Some(w) => w.tickets, .None => 0 },
-        seed: match running { .Some(w) => (w.at % 100_000).to_u32() + w.place, .None => 1 }, late: match running { .Some(w) => ((visit.now - w.at) * 1000).to_u32(), .None => 0 },
+        slug: e.plan.slug.clone(), raffle: r.key.clone(), places: r.places, revision: e.plan.revision, staff,
+        crowd: [live.Entrant { name: t.name.clone(), tickets: t.tickets } for t in pool.tickets], won: seats(r, visit.now),
+        roll: match running { .Some(w) => roll(r.key, w, e.plan.revision, visit.now), .None => live.Roll {} },
+    }
+    let lots = live.Lots {
+        slug: e.plan.slug.clone(), here: r.key.clone(), staff,
+        lots: [live.Lot { key: p.raffle.key.clone(), prize: p.raffle.prize.clone(), item: p.raffle.item.clone(), places: p.raffle.places, won: seats(p.raffle, visit.now) } for p in pools],
     }
     let title = "${look.plain(r.prize)}, ${look.plain(e.plan.name)}"
     web.page_bytes(head(title, "", true, visit)) { v =>
         top(visit, mut v)
         v.main { v =>
+            look.own_style(e.plan, mut v)
             look.scene(e.plan.sky(), art.Colour.parse(e.plan.second), visit.stamp, "tall stage", "", { v =>
-                v.p(class: "when") { v => v.link("/events/${e.plan.slug}") { v => v.text(e.plan.name) } }
+                v.p(class: "when") { v => v.link("/events/${e.plan.slug}") { v => look.rich(e.plan.name, mut v) } }
                 v.h1(class: "lit-name") { v => look.rich(r.prize, mut v) }
-                v.p(class: "when") { v => v.text(match running { .Some(w) => "Winner ${w.place + 1} of ${r.places}", .None => "${look.grouped(all_of(pool.tickets))} tickets, ${pool.tickets.len()} members" }) }
                 v.mount(live.draw_app().with(draw.clone()), src: visit.wasm(), build_id: visit.stamp, class: "draw")
             }, mut v)
-            v.div(class: "page lots") { v =>
-                v.attr("style", "--one:${e.plan.sky().accent.css()};--two:${art.Colour.parse(e.plan.second).css()}")
-                for i in 0..pools.len() { lot(e, pools[i], i == at, visit, mut v) }
-            }
+            v.mount(live.lots_app().with(lots.clone()), src: visit.wasm(), build_id: visit.stamp, class: "page lots")
         }
         foot(visit, mut v)
     }
 }
 
-priv fn holds(crowd: Vec<live.Entrant>, name: str) -> bool {
-    for c in crowd { if c.name == name { return true } }
-    false
-}
-
-priv fn lot(e: Event, pool: Pool, here: bool, visit: Visit, mut v: web.View<()>) {
-    let r = pool.raffle
-    let won = told(r, visit.now)
-    v.section(class: if here { "lot here" } else { "lot" }) { v =>
-        v.link("/events/${e.plan.slug}/raffle?raffle=${r.key}") { v =>
-            look.slot(look.Reward { item: r.item.clone(), what: "", count: 1 }, mut v)
-            v.h3 { v => look.rich(r.prize, mut v) }
-        }
-        v.ol { v => for place in 0..r.places { v.li { v =>
-            let who: Option<str> = .None
-            for w in won { if w.place == place { who = .Some(w.name.clone()) } }
-            match who {
-                .Some(name) => { look.face(name, mut v); v.link("/stats/player/$name") { v => v.text(name) } }
-                .None => v.cls_text("span", "soft", if won.len().to_u32() + 1 < r.won.len().to_u32() { "" } else { "Not drawn" }),
-            }
-            if visit.may("events") { v.el("form") { v =>
-                v.attr("method", "post")
-                v.attr("action", "/manage/raffle")
-                for (name, value) in [("slug", e.plan.slug.clone()), ("raffle", r.key.clone()), ("place", "$place"), ("revision", "${e.plan.revision}")] { v.el("input") { v => v.attr("type", "hidden"); v.attr("name", name); v.attr("value", value) } }
-                v.el("button", class: if who.is_some() { "plain" } else { "key" }) { v => v.text(if who.is_some() { "Draw again" } else { "Draw" }) }
-            } }
-        } } }
+pub fn roll(key: str, w: look.Won, revision: u32, now: i64) -> live.Roll {
+    live.Roll {
+        raffle: key.clone(), seat: live.Seat { place: w.place, name: w.name.clone(), tickets: w.tickets }, of: w.of,
+        seed: (w.at % 100_000).to_u32() * 7 + w.place + 1, revision, late: (std.num.max(0, now - w.at) * 1000).to_u32(),
     }
 }
+
+priv fn seats(r: look.Raffle, now: i64) -> Vec<live.Seat> { [live.Seat { place: w.place, name: w.name.clone(), tickets: w.tickets } for w in told(r, now)] }

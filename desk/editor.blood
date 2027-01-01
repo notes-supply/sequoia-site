@@ -316,7 +316,7 @@ priv fn draw_editor(s: Desk, mut v: web.View<Edit>) {
         rewards(s, false, mut v)
         rewards(s, true, mut v)
         raffles(s, mut v)
-        pairs(s, .Gift, Words { title: "Prizes from members", left: "Who gives it", right: "What", add: "Add a prize" }, mut v)
+        pairs(s, .Gift, Words { title: "Prizes from members", left: "From", right: "What", add: "Add a prize" }, mut v)
         pairs(s, .Build, Words { title: "Suggested team", left: "Role", right: "Build", add: "Add a role" }, mut v)
         texts(s, mut v)
         let faults = p.faults()
@@ -327,12 +327,12 @@ priv fn draw_editor(s: Desk, mut v: web.View<Edit>) {
             v.el("button", class: "key quiet", disabled: shut) { v =>
                 v.attr("name", "publish")
                 v.attr("value", if p.published { "no" } else { "yes" })
-                v.text(if p.published { "Take it down" } else { "Publish" })
+                v.text(if p.published { "Unpublish" } else { "Publish" })
             }
             v.el("button", class: "key quiet", disabled: shut) { v =>
                 v.attr("formaction", "/manage/events/preview")
                 v.attr("formtarget", "preview")
-                v.text("See the page")
+                v.text("View")
             }
         }
     }
@@ -396,8 +396,8 @@ priv fn icons(s: Desk, mut v: web.View<Edit>) {
             for i in look.ICONS { one_icon(i.key, mut v) }
         }
         v.el("label", class: "own") { v =>
-            v.text(if s.trouble.is_empty() { "Add your own" } else { s.trouble.clone() })
-            v.el("input", label: "Add your own") { v => v.attr("type", "file"); v.attr("accept", "image/png,image/jpeg,image/webp"); v.on_change { move _t => .Picked } }
+            v.text(if s.trouble.is_empty() { "Upload" } else { s.trouble.clone() })
+            v.el("input", label: "Upload") { v => v.attr("type", "file"); v.attr("accept", "image/png,image/jpeg,image/webp"); v.on_change { move _t => .Picked } }
         }
     }
 }
@@ -472,7 +472,7 @@ priv fn words(s: Desk, mut v: web.View<Edit>) {
                 v.on_change { move t => .Text(.Coin, move t) }
                 for (key, name) in [("le", "LE"), ("eb", "Emerald blocks"), ("em", "Emeralds")] { v.option(key, name, p.coin == key) }
             } }
-            box(if p.counts == "wars" { "For this many war points" } else { "For this many raids" }, mut v) { v => v.field("per", "For this many", "${p.per}", web.FieldOptions { inputmode: "numeric" }) { move t => .Text(.Per, move t) } }
+            box(if p.counts == "wars" { "War points" } else { "Raids" }, mut v) { v => v.field("per", "Raids or war points", "${p.per}", web.FieldOptions { inputmode: "numeric" }) { move t => .Text(.Per, move t) } }
         }
         v.div(class: "pairs") { v => for (label, slot, at, i) in [("Starts, UTC", Slot.Starts, p.starts, 0u64), ("Ends, UTC", Slot.Ends, p.ends, 1)] {
             box(label, mut v) { v =>
@@ -480,20 +480,20 @@ priv fn words(s: Desk, mut v: web.View<Edit>) {
                 if s.real.len() == 2 && at > 0 { v.cls_text("span", "soft", "${s.real[i]} for you") }
             }
         } }
-        written("Rules, one on each line", .Rules, s, mut v) { v => v.field("rules", "Rules", std.text.join(p.rules, "\n"), web.FieldOptions { kind: .Area }) { move t => .Text(.Rules, move t) } }
+        written("Rules, one per line", .Rules, s, mut v) { v => v.field("rules", "Rules", std.text.join(p.rules, "\n"), web.FieldOptions { kind: .Area }) { move t => .Text(.Rules, move t) } }
         written("About", .More, s, mut v) { v => v.field("more", "About", p.more, web.FieldOptions { kind: .Area, class: "long", placeholder: "# A heading\n\nA paragraph\n\n- A list" }) { move t => .Text(.More, move t) } }
         v.div(class: "box") { v =>
             v.span { v => v.text("Hosts") }
             v.div(class: "mine") { v =>
                 for name in p.hosts { v.div(key: name) { v => look.face(name, mut v); v.text(name); cross(.Host(name.clone()), mut v) } }
-                if !p.hosts.is_empty() { v.select(label: "Where hosts are shown") { v =>
+                if !p.hosts.is_empty() { v.select(label: "Hosts") { v =>
                     v.on_change { move t => .Text(.HostAt, move t) }
-                    for (key, name) in [("", "Not shown"), ("top", "Shown at the top"), ("bottom", "Shown at the bottom")] { v.option(key, name, p.host_at == key) }
+                    for (key, name) in [("", "Not shown"), ("top", "At the top"), ("bottom", "At the bottom")] { v.option(key, name, p.host_at == key) }
                 } }
                 v.el("button", class: "drop-down add-host") { v => v.attr("type", "button"); v.on_click(.Hosts); v.text("Add a host"); v.el("i", class: "chevron") { _ => } }
             }
         }
-        flag("Visible outside the guild", p.public, .Public, mut v)
+        flag("Public", p.public, .Public, mut v)
     }
 }
 
@@ -527,7 +527,7 @@ priv fn colours(s: Desk, mut v: web.View<Edit>) {
             let sky = art.Sky { sign: .None, guest: c.one, ..s.shown.sky() }
             pick(c.name, c.key, p.guest == c.key, sky, .Guest, s.stamp, mut v)
         } }
-        v.el("button", class: "plain") { v => v.attr("type", "button"); v.on_click(.Shuffle); v.text("Move the stars") }
+        v.el("button", class: "plain") { v => v.attr("type", "button"); v.on_click(.Shuffle); v.text("Shuffle stars") }
     }
 }
 
@@ -544,7 +544,7 @@ priv fn rewards(s: Desk, mine: bool, mut v: web.View<Edit>) {
     let tiers = s.plan.side(mine)
     let unit = s.plan.short_unit()
     v.section(id: if mine { "rewards-member" } else { "rewards" }) { v =>
-        v.h2 { v => v.text(if mine { "Rewards for each member" } else { "Rewards for the guild" }) }
+        v.h2 { v => v.text(if mine { "Member rewards" } else { "Guild rewards" }) }
         for i in 0..tiers.len() {
             let row = "tier-$mine-$i-${s.swaps}"
             let at = Spot { mine, tier: i, gift: 0 }
@@ -555,7 +555,7 @@ priv fn rewards(s: Desk, mine: bool, mut v: web.View<Edit>) {
                 }
                 v.div(class: "gifts") { v =>
                     for j in 0..tiers[i].rewards.len() { gift(tiers[i].rewards[j], Spot { mine, tier: i, gift: j }, tiers[i].rewards.len() > 1, s, mut v) }
-                    v.el("button", class: "plain") { v => v.attr("type", "button"); v.on_click(.Give(at)); v.text("Add another here") }
+                    v.el("button", class: "plain") { v => v.attr("type", "button"); v.on_click(.Give(at)); v.text("Add") }
                 }
                 cross(.Less(at), mut v)
             }
@@ -598,8 +598,8 @@ priv fn raffles(s: Desk, mut v: web.View<Edit>) {
         }
         v.el("button", class: "key quiet") { v => v.attr("type", "button"); v.on_click(.Add(.Raffle)); v.text("Add a raffle") }
         if !s.plan.raffles.is_empty() {
-            flag("Each member can win once", s.plan.once, .Once, mut v)
-            flag("Only staff can watch the draw", s.plan.quiet, .Quiet, mut v)
+            flag("One win each", s.plan.once, .Once, mut v)
+            flag("Private draw", s.plan.quiet, .Quiet, mut v)
         }
     }
 }
@@ -622,7 +622,7 @@ priv fn pairs(s: Desk, row: Row, w: Words, mut v: web.View<Edit>) {
                 cross(.Drop(row, i), mut v)
             }
         }
-        if row is .Gift && !all.is_empty() { v.div(class: "with-icon") { v => v.field("note", "Note", s.plan.note, web.FieldOptions { placeholder: "A note under the prizes" }) { move t => .Text(.Note, move t) }; add_icon(.Text(.Note), s, mut v) } }
+        if row is .Gift && !all.is_empty() { v.div(class: "with-icon") { v => v.field("note", "Note", s.plan.note, web.FieldOptions { placeholder: "Note" }) { move t => .Text(.Note, move t) }; add_icon(.Text(.Note), s, mut v) } }
         v.el("button", class: "key quiet") { v => v.attr("type", "button"); v.on_click(.Add(row)); v.text(w.add) }
     }
 }

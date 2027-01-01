@@ -33,7 +33,7 @@ priv fn shell(name: str, here: str, visit: Visit, body: (mut web.View<()>) -> ()
         v.main { v => v.div(class: "page first manage") { v =>
             v.nav(class: "tabs", label: "Manage") { v =>
                 for a in AREAS { if visit.may(a.key) { v.link(a.href) { v => if here == a.key { v.attr("aria-current", "page") }; v.text(a.name) } } }
-                v.link("/manage/access") { v => if here == "access" { v.attr("aria-current", "page") }; v.text("Who can do what") }
+                v.link("/manage/access") { v => if here == "access" { v.attr("aria-current", "page") }; v.text("Permissions") }
             }
             body(mut v)
         } }
@@ -68,7 +68,7 @@ priv fn drawn(p: look.Plan) -> str {
 }
 
 pub fn access(all: Vec<Holder>, visit: Visit) -> Vec<u8> {
-    shell("Who can do what", "access", visit) { v => for a in AREAS {
+    shell("Permissions", "access", visit) { v => for a in AREAS {
         v.section { v =>
             v.h2 { v => v.text(a.name) }
             v.dl(class: "terms") { v => for why in reasons(all, a.key) { v.div { v =>
@@ -77,7 +77,7 @@ pub fn access(all: Vec<Holder>, visit: Visit) -> Vec<u8> {
             } } }
         }
     }
-    v.p(class: "soft") { v => v.text("Website admins can do everything") } }
+    v.p(class: "soft") { v => v.text("All areas: website admins") } }
 }
 
 priv fn reasons(all: Vec<Holder>, area: str) -> Vec<str> {

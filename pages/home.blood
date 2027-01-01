@@ -26,7 +26,7 @@ pub fn home(front: Front, visit: Visit) -> Vec<u8> {
             match front.now {
                 .Some(e) => night(e.plan.sky(), art.Colour.parse(e.plan.second), front.online, visit, { v =>
                     hero(e, visit, false, mut v)
-                    v.link("/events/${e.plan.slug}", class: "key") { v => v.text("Rewards and standings") }
+                    v.link("/events/${e.plan.slug}", class: "key") { v => v.text("Rewards") }
                 }, mut v),
                 .None => night(DUSK, art.Colour.of(0xffe9a8), front.online, visit, { _ => }, mut v),
             }

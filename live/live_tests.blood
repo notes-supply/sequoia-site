@@ -83,8 +83,35 @@ test "somebody new joins the standings with their first raid" {
 }
 
 test "the light ends on the winner whatever the seed" {
-    let d = Draw { winner: "Rowan", crowd: [Entrant { name: "Hazel", tickets: 5 }, Entrant { name: "Rowan", tickets: 1 }, Entrant { name: "Birch", tickets: 9 }] }
-    for seed in 0u32..50 { d.seed = seed; assert lit(d, HOPS - 1) == 1 }
+    let s = gather(Draw { crowd: [Entrant { name: "Hazel", tickets: 5 }, Entrant { name: "Rowan", tickets: 1 }, Entrant { name: "Birch", tickets: 9 }] })
+    for seed in 0u32..50 {
+        s.begin(Roll { seat: Seat { name: "Rowan", tickets: 1 }, of: 15, seed })
+        let (end, goal) = (s.where(HUSH + SEARCH), s.route())
+        assert std.f32.abs(end.x - goal[goal.len() - 1].x) < 0.5 && std.f32.abs(end.y - goal[goal.len() - 1].y) < 0.5
+    }
+}
+
+test "the next draw lets the last winner go and a replaced one comes back" {
+    let s = gather(Draw { places: 3, crowd: [Entrant { name: "Hazel", tickets: 5 }, Entrant { name: "Rowan", tickets: 1 }, Entrant { name: "Birch", tickets: 9 }] })
+    s.begin(Roll { seat: Seat { place: 0, name: "Rowan", tickets: 1 }, of: 15, revision: 4 })
+    s.d.won.push(s.d.roll.seat.clone())
+    assert s.next() == .Some(1) && s.d.revision == 4
+    s.begin(Roll { seat: Seat { place: 1, name: "Hazel", tickets: 5 }, of: 14, revision: 5 })
+    assert [one.name.clone() for one in s.d.crowd if one.gone] == ["Rowan"]
+    s.begin(Roll { seat: Seat { place: 0, name: "Birch", tickets: 9 }, of: 15, revision: 6 })
+    assert s.d.won.is_empty() && s.next() == .Some(0)
+    for one in s.d.crowd { assert !one.gone }
+}
+
+test "everybody in the crowd has a place of their own" {
+    for all in [1u64, 2, 30, 79, 150] {
+        let s = gather(Draw { crowd: [Entrant { name: "m$i", tickets: 1 } for i in 0..all] })
+        for spots in [s.wide_spots.clone(), s.slim_spots.clone()] {
+            assert spots.len() == all
+            for i in 0..all { for j in 0..i { assert spots[i] != spots[j] } }
+            for p in spots { assert p.y > -360.0 && p.y < 12.0 }
+        }
+    }
 }
 
 test "every ticket can win and nobody wins twice" {
@@ -150,4 +177,11 @@ test "the search puts an exact guild tag first and members before strangers" {
 test "the search shows only members until two letters are typed" {
     let f = Finder { people: [look.Person { name: "Acorn" }], typed: "a", far: [Far { name: "Alder", tag: "ALD", guild: true }] }
     assert f.finds().len() == 1 && f.finds()[0].name == "Acorn"
+}
+
+test "the list takes in a winner" {
+    let l = lay(Lots { here: "a", lots: [Lot { key: "b", places: 2 }, Lot { key: "a", places: 2, won: [Seat { place: 1, name: "Hazel" }] }] })
+    let c = web.Cmds.new<Pick>()
+    pick_lot(mut l, .Drawn(std.json.encode(Roll { raffle: "a", seat: Seat { place: 0, name: "Rowan", tickets: 3 } })), mut c)
+    assert [seat.name.clone() for seat in l.lots[1].won] == ["Rowan", "Hazel"] && l.lots[0].won.is_empty()
 }
