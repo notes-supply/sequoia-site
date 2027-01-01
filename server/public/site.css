@@ -96,26 +96,27 @@ a:hover > .call { color: #fff; }
 .more:has(:checked) .all, .more:not(:has(:checked)) .few { display: none; }
 :not(:has(+ .more :checked)) > .far { display: none !important; }
 
-.scene { position: relative; isolation: isolate; overflow: clip; margin-bottom: -190px; --art: 2; --wide: var(--across); --floor: 520px; --air: linear-gradient(var(--top), var(--low) calc(100% - var(--floor) - 110px), color-mix(in srgb, var(--low), var(--one) 24%) calc(100% - var(--floor) + 40px)); }
+.scene { position: relative; overflow: clip; margin-bottom: -190px; --art: 2; --wide: var(--across); --floor: 520px; --air: linear-gradient(var(--top), var(--low) calc(100% - var(--floor) - 110px), color-mix(in srgb, var(--low), var(--one) 24%) calc(100% - var(--floor) + 40px)); }
 @media (max-width: 3840px) { :root { --across: 1920px; } }
 @media (max-width: 2560px) { :root { --across: 1280px; } }
 @media (max-width: 1920px) { :root { --across: 960px; } }
 @media (max-width: 1440px) { :root { --across: 720px; } }
 @media (max-width: 600px) { :root { --across: 420px; } .stars { --hole: 305px; } .scene > .glints { width: max(100%, 420px); height: auto; aspect-ratio: 420 / 610; } }
-.scene::after { content: ""; position: absolute; z-index: 0; inset: auto 0 0; height: calc(var(--floor) - 40px); background: linear-gradient(color-mix(in srgb, color-mix(in srgb, var(--low), var(--one) 10%), var(--ground) 58%), var(--ground) 86%); }
-.scene::before { content: ""; position: absolute; inset: 0 0 calc(var(--floor) - 60px); background: var(--air); background-size: 100% calc(100% + var(--floor) - 60px); }
-.scene > * { position: relative; z-index: 4; }
+.scene::after { content: ""; position: absolute; z-index: -6; inset: auto 0 0; height: calc(var(--floor) - 40px); background: linear-gradient(color-mix(in srgb, color-mix(in srgb, var(--low), var(--one) 10%), var(--ground) 58%), var(--ground) 86%); }
+.scene::before { content: ""; position: absolute; z-index: -7; inset: 0 0 calc(var(--floor) - 60px); background: var(--air); background-size: 100% calc(100% + var(--floor) - 60px); }
+.scene > * { position: relative; }
+.scene:has(:is(:hover, :focus-visible) > .tip), .scene:has(.stumps :focus-visible) { view-transition-name: none !important; }
 .scene > picture { position: static; }
 .scene + * { position: relative; }
 .layer { position: absolute !important; bottom: 0; left: 50%; width: calc(var(--wide) * var(--art)); max-width: none; height: auto; transform: translateX(-50%); pointer-events: none; }
-.stars { z-index: 1 !important; bottom: calc(var(--floor) - 80px); width: calc(var(--wide) * 2); mask: radial-gradient(ellipse 400px 190px at 50% calc(100% - 730px), rgb(0 0 0 / 0.16) 62%, #000 100%) intersect, radial-gradient(ellipse 370px 220px at 50% calc(100% - var(--hole, 370px)), rgb(0 0 0 / 0.24) 60%, #000 100%); }
+.stars { z-index: -5 !important; bottom: calc(var(--floor) - 80px); width: calc(var(--wide) * 2); mask: radial-gradient(ellipse 400px 190px at 50% calc(100% - 730px), rgb(0 0 0 / 0.16) 62%, #000 100%) intersect, radial-gradient(ellipse 370px 220px at 50% calc(100% - var(--hole, 370px)), rgb(0 0 0 / 0.24) 60%, #000 100%); }
 .twinkling { animation: twinkle 5s ease-in-out infinite alternate; }
 @keyframes twinkle { to { opacity: 0.35; } }
-.scene > .glints { position: absolute; z-index: 1; left: 50%; bottom: calc(var(--floor) - 80px); width: calc(var(--wide) * 2); height: 740px; transform: translateX(-50%); pointer-events: none; }
+.scene > .glints { position: absolute; z-index: -5; left: 50%; bottom: calc(var(--floor) - 80px); width: calc(var(--wide) * 2); height: 740px; transform: translateX(-50%); pointer-events: none; }
 .glints i { position: absolute; left: calc(round(down, var(--a), 2px) + 1px); width: 30px; height: 30px; margin: -14px -15px; opacity: 0; background: linear-gradient(90deg, transparent, var(--c) 40% 60%, transparent) 50% 50% / 30px 2px no-repeat, linear-gradient(transparent, var(--c) 40% 60%, transparent) 50% 50% / 2px 30px no-repeat, radial-gradient(closest-side, color-mix(in srgb, var(--c) 62%, transparent), transparent) 50% 50% / 20px 20px no-repeat; animation: shine 9s ease-in-out infinite; }
 @keyframes shine { 0%, 78%, 100% { opacity: 0; transform: scale(0.4); } 89% { opacity: 0.95; transform: scale(1); } }
-.sights { z-index: 2 !important; bottom: calc(var(--floor) - 28px); }
-.forest, .woods { z-index: 3 !important; }
+.sights { z-index: -4 !important; bottom: calc(var(--floor) - 28px); }
+.forest, .woods { z-index: -3 !important; }
 
 .lit-name { background: linear-gradient(180deg, rgb(255 255 255 / 0.62), rgb(255 255 255 / 0) 52%), linear-gradient(in oklab 96deg, var(--ink-one, var(--one)), var(--two)); background-clip: text; color: transparent; filter: drop-shadow(0 0 22px color-mix(in srgb, var(--ink-one, var(--one)) 38%, transparent)); }
 .tall { min-height: 1150px; display: flex; flex-direction: column; align-items: center; padding: calc(var(--bar) + 62px) 24px 354px; text-align: center; }
@@ -206,7 +207,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 24px; }
 .card { transition: transform 0.25s var(--ease); }
 .card:hover { transform: translateY(-4px); }
-.small { --wide: 300px !important; --floor: 0px; margin: 0; --air: linear-gradient(var(--top), var(--low) 72%, color-mix(in srgb, var(--low), var(--one) 24%)); height: 240px; padding: 26px 28px; display: grid; align-content: start; justify-items: start; }
+.small { isolation: isolate; --wide: 300px !important; --floor: 0px; margin: 0; --air: linear-gradient(var(--top), var(--low) 72%, color-mix(in srgb, var(--low), var(--one) 24%)); height: 240px; padding: 26px 28px; display: grid; align-content: start; justify-items: start; }
 .small::before { inset: 0; background-size: auto; }
 .small .stars, .small .sights { bottom: 0; }
 .small .stars { mask: none; }
@@ -408,7 +409,7 @@ dd { font-size: var(--title); line-height: 1.15; }
 .open .stars { mask: linear-gradient(transparent calc(100% - 740px), #000 calc(100% - 444px)) intersect, radial-gradient(ellipse 370px 210px at 50% calc(100% - 400px), rgb(0 0 0 / 0.24) 60%, #000 100%); }
 .open > .key { margin-bottom: 180px; }
 .camp { margin-top: auto; height: calc(var(--floor) - 14px); }
-.camp ul, .camp > p { position: relative; z-index: 4; }
+.camp ul, .camp > p { position: relative; }
 .camp > p { margin-top: 22px; color: color-mix(in srgb, var(--two) 45%, var(--ground)); }
 .camp ul { display: flex; flex-wrap: wrap; justify-content: center; align-items: start; gap: 0 12px; max-width: 840px; margin-top: -12px; }
 .camp li { padding: var(--down) var(--aside) 0; }
