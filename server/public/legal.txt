@@ -1,4 +1,4 @@
-Effective date: 25 June 2026
+Effective date: 2 January 2027
 This Privacy Policy explains how Sequoia [SEQ] ("we", "us", or "our") collects, uses, stores, and protects personal data when you use our Discord server, Discord bot, Minecraft guild chat bridge, website, and related services.
 Controller/contact: Sequoia [SEQ] community administrators. Privacy and data requests can be sent to contact@notes.supply or to the Sequoia [SEQ] Discord moderation or administration team through the official Sequoia [SEQ] Discord server.
 This policy is intended to describe our actual moderation and service operations. It does not replace Discord's own privacy policy or Mojang/Microsoft's policies for Minecraft accounts.
