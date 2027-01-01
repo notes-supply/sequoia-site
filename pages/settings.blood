@@ -1,0 +1,86 @@
+namespace pages
+
+@derive(std.Json)
+pub struct Linked { pub minecraft_uuid: str, pub minecraft_username: str = "", pub primary: bool = false }
+
+@derive(std.Json)
+pub struct Owned { pub accounts: Vec<Linked> = [], pub leaf_to_primary: bool = false }
+
+priv const LEVELS: [(str, str, str); 3] = [
+    ("all", "Everything", "Invites, kicks, new leader, party about to close"),
+    ("important_only", "Important", "Invites, kicks, new leader"),
+    ("none", "None", ""),
+]
+
+pub fn settings(owned: Option<Owned>, people: Vec<look.Person>, level: str, link: str, trouble: bool, visit: Visit) -> Vec<u8> {
+    web.page_bytes(web.Head { noindex: true, ..head("Settings, Sequoia", "", false, visit) }) { v =>
+        top(visit, mut v)
+        v.main { v => v.div(class: "page first settings") { v =>
+            v.h1 { v => v.text("Settings") }
+            if trouble { v.p(class: "trouble", role: "alert") { v => v.text("That was not saved. Try again.") } }
+            v.section(id: "accounts") { v =>
+                v.h2 { v => v.text("Minecraft accounts") }
+                match owned {
+                    .Some(o) => accounts(o, people, link, mut v),
+                    .None => v.p(class: "soft") { v => v.text("Not available right now") },
+                }
+            }
+            v.section(id: "messages") { v =>
+                v.h2 { v => v.text("Party Finder messages on Discord") }
+                if level.is_empty() { v.p(class: "soft") { v => v.text("Not available right now") } }
+                else { v.el("form", class: "choices") { v =>
+                    v.attr("method", "post")
+                    v.attr("action", "/settings/messages")
+                    for (key, name, what) in LEVELS { v.el("button", class: if key == level { "choice here" } else { "choice" }) { v =>
+                        v.attr("name", "level")
+                        v.attr("value", key)
+                        v.attr("aria-pressed", "${key == level}")
+                        v.el("i", class: "tick") { _ => }
+                        v.cls_text("b", "name", name)
+                        v.cls_text("span", "soft", what)
+                    } }
+                } }
+            }
+            v.link("/sign-out?to=/", class: "key quiet") { v => v.text("Sign out") }
+        } }
+        foot(visit, mut v)
+    }
+}
+
+priv fn post(action: str, name: str, value: str, mut v: web.View<()>, body: (mut web.View<()>) -> ()) {
+    v.el("form") { v =>
+        v.attr("method", "post")
+        v.attr("action", action)
+        v.el("input") { v => v.attr("type", "hidden"); v.attr("name", name); v.attr("value", value) }
+        body(mut v)
+    }
+}
+
+priv fn accounts(o: Owned, people: Vec<look.Person>, link: str, mut v: web.View<()>) {
+    v.ul(class: "mine-all") { v =>
+        for a in o.accounts { v.li(class: if a.primary { "main-one" } else { "" }) { v =>
+            look.standing(a.minecraft_username, mut v)
+            v.cls_text("b", "call", a.minecraft_username)
+            v.cls("span", "titles") { v => for p in people { if p.name == a.minecraft_username { look.rank(p, mut v) } } }
+            if a.primary { v.cls_text("span", "chosen-one", "Main account") } else {
+                post("/settings/primary", "account", a.minecraft_uuid, mut v) { v => v.el("button", class: "key quiet") { v => v.text("Make main") } }
+                v.el("details") { v =>
+                    v.el("summary", class: "plain") { v => v.text("Remove") }
+                    post("/settings/remove", "account", a.minecraft_uuid, mut v) { v => v.el("button", class: "key quiet") { v => v.text("Yes, remove") } }
+                }
+            }
+        } }
+        v.li(class: "another") { v => v.link(link) { v => v.el("i", class: "plus") { _ => }; v.text("Link another") } }
+    }
+    if o.accounts.len() > 1 {
+        let main = ""
+        for a in o.accounts { if a.primary { main = a.minecraft_username.clone() } }
+        post("/settings/leaf", "on", if o.leaf_to_primary { "false" } else { "true" }, mut v) { v =>
+            v.el("button", class: if o.leaf_to_primary { "switch on" } else { "switch" }, role: "switch") { v =>
+                v.attr("aria-checked", "${o.leaf_to_primary}")
+                v.el("i") { _ => }
+                v.text("All Leaf goes to $main")
+            }
+        }
+    }
+}

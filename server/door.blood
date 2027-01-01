@@ -4,11 +4,15 @@ pub shareable service Door {
     fn viewer(session: str) -> Option<pages.Viewer>
     fn sign_in(back: str) -> http.Response
     fn sign_out(back: str) -> http.Response
+    fn renew(back: str) -> http.Response
+    fn link(back: str) -> str
 }
 
 pub layer Door.Local(name: str): Door needs { Guild } {
     fn viewer(session: str) -> Option<pages.Viewer> { if name.is_empty() || session == "away" { .None } else { Guild.viewer(name) } }
     fn sign_in(back: str) -> http.Response { web.http.see_other(back).with_header("Set-Cookie", "$SESSION=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax") }
+    fn renew(back: str) -> http.Response { web.http.see_other(back) }
+    fn link(back: str) -> str { back.clone() }
     fn sign_out(back: str) -> http.Response { web.http.see_other(back).with_header("Set-Cookie", "$SESSION=away; Path=/; HttpOnly; SameSite=Lax") }
 }
 
@@ -43,6 +47,11 @@ pub layer Door.Live(move accounts: str, move home: str): Door needs { Guild, Bac
         .Some(pages.Viewer { admin: me.website_admin, ..known })
     }
     fn sign_in(back: str) -> http.Response { leave("$accounts/auth/web/start?return_to=${quoted("$home$back")}") }
+    fn renew(back: str) -> http.Response {
+        passes.with { mut p => p = Map.new() }
+        leave("$accounts/auth/web/accounts/session?return_to=${quoted("$home$back")}")
+    }
+    fn link(back: str) -> str { "$accounts/auth/web/accounts/link?return_to=${quoted("$home$back")}" }
     fn sign_out(back: str) -> http.Response { leave("$accounts/auth/web/logout?return_to=${quoted("$home$back")}") }
 }
 

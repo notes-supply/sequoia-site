@@ -1,0 +1,128 @@
+namespace server
+
+@derive(std.Json)
+priv struct Edited { at: i64, by: str = "", slug: str, name: str = "", made: bool = false, gone: bool = false, @std.Json(raw) changes: str = "[]" }
+
+@derive(std.Json)
+priv struct Acted { at: i64, by: str = "", action: str, subject: str = "", @std.Json(raw) detail: str = "null" }
+
+@derive(std.Json)
+priv struct Before { at: i64, by: str = "", action: str, subject: str = "", name: str = "", detail: str = "" }
+
+@derive(std.Json)
+priv struct Ledger { events: Vec<Edited> = [], discord: Vec<Acted> = [], history: Vec<Before> = [] }
+
+@derive(std.Json)
+priv struct Named { name: str = "" }
+
+@derive(std.Json)
+priv struct Change { before: Option<Named> = .None, after: Option<Named> = .None }
+
+@derive(std.Json)
+priv struct Listed { changed: Vec<str> = [] }
+
+priv const FIELDS: [(str, str); 36] = [
+    ("name", "Name"), ("line", "One line"), ("about", "Text"), ("more", "About"), ("counts", "Counts"), ("starts", "Starts"), ("ends", "Ends"), ("published", "Published"), ("public", "Visible outside the guild"),
+    ("goals", "Guild rewards"), ("tiers", "Member rewards"), ("rules", "Rules"), ("gifts", "Prizes from members"), ("note", "Note"), ("builds", "Suggested team"), ("raffles", "Raffles"), ("once", "One win each"),
+    ("quiet", "Draw only for staff"), ("face", "Icon"), ("paid", "Paid"), ("coin", "Currency"), ("per", "Paid for"), ("words", "Texts"), ("hosts", "Hosts"), ("race", "Race"), ("seed", "Stars"), ("top", "Sky"), ("low", "Horizon"),
+    ("accent", "Colour"), ("second", "Second colour"), ("star", "Star colour"), ("sign", "In the sky"), ("guest", "In the forest"), ("icons", "Icons"), ("revision", ""), ("slug", ""),
+]
+
+priv fn field_name(key: str) -> str {
+    for (k, name) in FIELDS { if k == key { return name.clone() } }
+    key.clone()
+}
+
+priv fn elements(raw: str) -> u32 fails { std.json.Bad } {
+    let (all, n) = (std.json.Cursor.new(raw), 0u32)
+    while all.next_elem()?.is_some() { n += 1 }
+    n
+}
+
+priv fn short(key: str, raw: str) -> str {
+    if raw.is_empty() || raw == "null" { return "" }
+    if key == "starts" || key == "ends" { let at: Option<i64> = try std.num.parse_i64(raw); return look.typed(at ?? 0).replace("T", ", ") }
+    if key == "race" || key == "counts" { let code = (try std.json.decode<str>(raw)).ok() ?? ""; return if look.ranking(code) is .Some(r) { r.name.clone() } else { look.Plan { counts: code }.unit() } }
+    if raw == "true" { return "Yes" }
+    if raw == "false" { return "No" }
+    if raw.starts_with("\"") { return (try std.json.decode<str>(raw)).ok() ?? "" }
+    if key == "hosts" || key == "rules" { return std.text.join((try std.json.decode<Vec<str>>(raw)).ok() ?? [], if key == "hosts" { ", " } else { "\n" }) }
+    if raw.starts_with("[") { return "${elements(raw) ?? 0}" }
+    raw.clone()
+}
+
+priv fn fresh_winners(before: str, after: str) -> Vec<pages.Told> {
+    let out: Vec<pages.Told> = []
+    let (old, new) = ((try std.json.decode<Vec<look.Raffle>>(before)).ok() ?? [], (try std.json.decode<Vec<look.Raffle>>(after)).ok() ?? [])
+    for r in new {
+        let had: Vec<look.Won> = []
+        for o in old { if o.key == r.key { had = o.won.clone() } }
+        for w in r.won { if !had.contains(w) { out.push(pages.Told { what: look.plain(r.prize), before: "", after: w.name.clone() }) } }
+    }
+    out
+}
+
+priv fn told(e: Edited) -> pages.Entry {
+    let did = if e.made { if e.by.is_empty() { "Copied" } else { "Made" } } else if e.gone { "Deleted" } else { "Changed" }
+    let out = pages.Entry { at: e.at, by: e.by.clone(), area: "events", did, what: look.plain(e.name), href: if e.gone { "" } else { "/events/${e.slug}" } }
+    for (key, before, after) in changes_of(e.changes) ?? [] {
+        let won = if key == "raffles" { fresh_winners(before, after) } else { [] }
+        if !won.is_empty() { out.did = "Drew"; for w in won { out.changes.push(w.clone()) } }
+        else if key == "published" { out.did = if after == "true" { "Published" } else { "Took down" } }
+        else { out.changes.push(pages.Told { what: field_name(key), before: short(key, before), after: short(key, after) }) }
+    }
+    out
+}
+
+priv fn changes_of(raw: str) -> Vec<(str, str, str)> fails { std.json.Bad } {
+    let out: Vec<(str, str, str)> = []
+    let rows = std.json.Cursor.new(raw)
+    while rows.next_elem()? is .Some(row) { out.push((row.index(0)?.decode<str>()?, std.text.from_utf8_lossy(row.index(1)?.raw()?), std.text.from_utf8_lossy(row.index(2)?.raw()?))) }
+    out
+}
+
+priv const DEEDS: [(str, str, str); 16] = [
+    ("message.publish", "Published", "a message"), ("message.publish.requested", "", ""), ("message.save", "Edited", "a message"), ("message.create", "Made", "a message"), ("message.delete", "Deleted", "a message"),
+    ("message.adopt", "Took over", "a message"), ("message.retire-source", "Removed the old copy of", "a message"), ("message.pin", "Pinned", "a message"), ("message.recover", "Recovered", "a message"),
+    ("welcome.settings.save", "Changed", "the welcomes"), ("ceremony.settings.save", "Changed", "the achievement posts"), ("achievements.catalog.save", "Changed", "the achievements"),
+    ("role.enable", "Opened", "a role for everybody"), ("role.disable", "Closed", "a role for everybody"), ("emoji.create", "Added", "an emoji"), ("message.unpin", "Unpinned", "a message"),
+]
+
+priv fn acted(a: Acted) -> Option<pages.Entry> {
+    let (did, what) = ("Did", a.action.clone())
+    for (key, verb, thing) in DEEDS { if key == a.action { did = verb.clone(); what = thing.clone() } }
+    if did.is_empty() { return .None }
+    let out = pages.Entry { at: a.at, by: a.by.clone(), area: "discord", did, what, href: "/manage/discord" }
+    if (try std.json.decode<Change>(a.detail)) is .Ok(c) {
+        let name = match c.after { .Some(n) => n.name.clone(), .None => "" }
+        let old = match c.before { .Some(n) => n.name.clone(), .None => "" }
+        if !name.is_empty() || !old.is_empty() { out.what = if name.is_empty() { old.clone() } else { name.clone() } }
+        if !name.is_empty() && !old.is_empty() && name != old { out.changes.push(pages.Told { what: "Name", before: old, after: name }) }
+    }
+    if (try std.json.decode<Listed>(a.detail)) is .Ok(l) { for key in l.changed { out.changes.push(pages.Told { what: look.capital(key.replace("_", " ").replace("raid:", "").replace("profession:", "")), before: "", after: "" }) } }
+    .Some(out)
+}
+
+priv fn earlier(b: Before) -> Option<pages.Entry> {
+    let event = b.action.starts_with("event.")
+    let out = pages.Entry { at: b.at, by: b.by.clone(), area: if event { "events" } else { "news" }, did: "Changed", what: if b.name.is_empty() { b.subject.clone() } else { b.name.clone() }, href: if event { "/events/${b.subject}" } else { "/news/${b.subject}" } }
+    match b.action {
+        "event.create" | "post.create" => out.did = "Made",
+        "event.update" | "post.update" => {}
+        "event.rollRaffle" => {
+            out.did = "Drew"
+            if (try b.detail.split_once("→")) is .Ok(both) { out.changes.push(pages.Told { what: "Winner", before: "", after: both.after.trim().split(" ")[0].clone() }) }
+        }
+        _ => return .None,
+    }
+    .Some(out)
+}
+
+pub fn read_log(text: str) -> Vec<pages.Entry> {
+    let all = (try std.json.decode<Ledger>(text)).ok() ?? Ledger {}
+    let out = [told(e) for e in all.events]
+    for a in all.discord { if acted(a) is .Some(e) { out.push(e) } }
+    for b in all.history { if earlier(b) is .Some(e) { out.push(e) } }
+    out.sort_by { a, b => b.at.cmp(a.at) }
+    out
+}

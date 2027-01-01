@@ -1,0 +1,39 @@
+namespace look
+
+@derive(Eq, Show, Default, web.Wire, std.Json)
+pub struct Season { pub number: u32 = 0, pub place: u32 = 0, pub rating: u32 = 0, pub rival: str = "", pub theirs: u32 = 0 }
+
+pub const SEASONS: [Season; 26] = [
+    Season { number: 8, place: 32, rating: 261_424, rival: "The Aquarium", theirs: 7_409_899 },
+    Season { number: 9, place: 67, rating: 23_968, rival: "Avicia", theirs: 10_360_659 },
+    Season { number: 10, place: 52, rating: 49_456, rival: "Avicia", theirs: 9_996_712 },
+    Season { number: 11, place: 18, rating: 908_339, rival: "Avicia", theirs: 6_429_598 },
+    Season { number: 12, place: 6, rating: 6_545_072, rival: "Avicia", theirs: 9_477_002 },
+    Season { number: 13, place: 2, rating: 9_160_160, rival: "Avicia", theirs: 9_649_790 },
+    Season { number: 14, place: 3, rating: 9_384_118, rival: "The Aquarium", theirs: 10_184_361 },
+    Season { number: 15, place: 5, rating: 7_907_464, rival: "Idiot Co", theirs: 9_695_019 },
+    Season { number: 16, place: 1, rating: 8_256_660, rival: "Idiot Co", theirs: 7_873_315 },
+    Season { number: 17, place: 2, rating: 11_057_047, rival: "Idiot Co", theirs: 11_396_656 },
+    Season { number: 18, place: 2, rating: 10_390_599, rival: "KongoBoys", theirs: 10_651_722 },
+    Season { number: 19, place: 1, rating: 13_480_252, rival: "Idiot Co", theirs: 12_305_900 },
+    Season { number: 20, place: 1, rating: 11_786_413, rival: "Idiot Co", theirs: 10_182_002 },
+    Season { number: 21, place: 1, rating: 10_801_762, rival: "Idiot Co", theirs: 9_248_601 },
+    Season { number: 22, place: 1, rating: 10_358_368, rival: "The Aquarium", theirs: 8_184_909 },
+    Season { number: 23, place: 1, rating: 14_602_939, rival: "Aequitas", theirs: 11_082_978 },
+    Season { number: 24, place: 1, rating: 11_552_721, rival: "Aequitas", theirs: 10_217_913 },
+    Season { number: 25, place: 1, rating: 12_695_257, rival: "Aequitas", theirs: 10_407_737 },
+    Season { number: 26, place: 1, rating: 12_766_609, rival: "Aequitas", theirs: 9_361_017 },
+    Season { number: 27, place: 1, rating: 10_994_464, rival: "Aequitas", theirs: 8_768_887 },
+    Season { number: 28, place: 1, rating: 11_824_684, rival: "Aequitas", theirs: 9_332_691 },
+    Season { number: 29, place: 1, rating: 15_782_119, rival: "Aequitas", theirs: 13_994_687 },
+    Season { number: 30, place: 1, rating: 17_805_405, rival: "Aequitas", theirs: 16_629_046 },
+    Season { number: 31, place: 1, rating: 15_107_093, rival: "Aequitas", theirs: 14_436_544 },
+    Season { number: 32, place: 1, rating: 21_433_403, rival: "Aequitas", theirs: 13_001_622 },
+    Season { number: 33, place: 2, rating: 12_726_866, rival: "Eden", theirs: 16_540_162 },
+]
+
+pub fn seasons_won() -> u32 {
+    let n: u32 = 0
+    for s in SEASONS { if s.place == 1 { n += 1 } }
+    n
+}

@@ -4,10 +4,10 @@ namespace server
 pub struct Lap { pub name: str, pub prefix: str, pub place: u32, pub home: bool = false, pub points: Vec<(i64, i64, i64)> }
 
 @derive(std.Json)
-priv struct Seasonal { entries: Vec<Entrant> = [] }
+priv struct Seasonal { season_id: u32 = 0, entries: Vec<Entrant> = [] }
 
 @derive(std.Json)
-priv struct Entrant { guild_name: str, guild_prefix: str = "", current_rank: u32 = 0, series: Vec<Sample> = [] }
+priv struct Entrant { guild_name: str, guild_prefix: str = "", current_rank: u32 = 0, current_sr: i64 = 0, series: Vec<Sample> = [] }
 
 @derive(std.Json)
 priv struct Sample { sampled_at: str, season_rating: i64 }
@@ -20,6 +20,17 @@ priv fn course_of(key: str, from: i64, to: i64) -> Option<str> {
     let (a, b) = (std.time.format_rfc3339(look.stamp(from)), std.time.format_rfc3339(look.stamp(to)))
     let ranking = look.ranking(key)?
     .Some(if ranking.board.is_empty() { "/internal/site/season?at=$a" } else { "/internal/site/race?board=${ranking.board}&from=$a&to=$b" })
+}
+
+priv fn this_season(now: i64) -> Option<look.Season> needs { Backend } {
+    let all = (try std.json.decode<Option<Seasonal>>(Backend.read("/internal/site/season?at=${std.time.format_rfc3339(look.stamp(now / 600 * 600))}")?)).ok()?
+    let season = all?
+    let ours: Option<Entrant> = .None
+    for e in season.entries { if e.guild_prefix == US { ours = .Some(e.clone()) } }
+    let us = ours?
+    let out = look.Season { number: season.season_id, place: us.current_rank, rating: std.num.max(0, us.current_sr).to_u32() }
+    for e in season.entries { if e.current_rank == (if us.current_rank == 1 { 2 } else { 1 }) { out.rival = e.guild_name.clone(); out.theirs = std.num.max(0, e.current_sr).to_u32() } }
+    .Some(out)
 }
 
 priv fn read_laps(path: str, from: i64, to: i64) -> Option<Vec<Lap>> needs { Backend } {

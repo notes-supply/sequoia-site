@@ -1,0 +1,103 @@
+namespace server
+
+@derive(std.Json)
+priv struct Milestone { id: str, at: u32 = 0, label: str = "", tier: str = "" }
+
+@derive(std.Json)
+priv struct Field { key: str, kind: str = "", label: str = "", enabled: bool = true, milestones: Vec<Milestone> = [] }
+
+@derive(std.Json)
+pub struct Merits {
+    categories: Vec<Field> = []
+    held: Map<str, Vec<(str, str)>> = Map.new()
+    levels: Map<str, Map<str, u32>> = Map.new()
+    values: Map<str, Map<str, u32>> = Map.new()
+}
+
+pub struct Got { id: str, key: str, label: str, threshold: u32, at: i64 }
+
+@derive(std.Json)
+pub struct Standing { pub board: str, pub place: u32, pub score: i64 = 0, pub runs: u32 = 0, pub rival: str = "", pub rival_score: i64 = 0, pub rival_runs: u32 = 0 }
+
+priv fn read_merits(text: str) -> (Merits, Vec<Got>) fails { std.json.Bad } {
+    let got: Vec<Got> = []
+    let rows = std.json.Cursor.new(text).field("newest")?
+    while rows.next_elem()? is .Some(row) {
+        got.push(Got { id: row.index(0)?.decode<str>()?, key: row.index(1)?.decode<str>()?, label: row.index(2)?.decode<str>()?, threshold: row.index(3)?.decode<u32>()?, at: row.index(4)?.as_i64()? })
+    }
+    (std.json.decode<Merits>(text)?, got)
+}
+
+priv fn titled(key: str, label: str) -> (str, str) {
+    match key {
+        "raid:all raids" => ("All raids", "raids"), "war:completed" => ("Guild wars", "tower"),
+        "raid:NOL" => ("Nexus of Light", "nol"), "raid:TWP" => ("The Wartorn Palace", "twp"), "raid:TNA" => ("The Nameless Anomaly", "tna"),
+        "raid:TCC" => ("The Canyon Colossus", "tcc"), "raid:NOTG" => ("Nest of the Grootslangs", "notg"),
+        _ => (label.clone(), ""),
+    }
+}
+
+priv fn Merits.level(m: Merits, id: str, c: Field) -> u64 {
+    let best: u64 = 0
+    let value: u32 = match m.values.get_view(id) { .Some(all) => all.get_cloned(c.key) ?? 0, .None => 0 }
+    let old: u32 = match m.levels.get_view(id) { .Some(all) => all.get_cloned(c.key) ?? 0, .None => 0 }
+    for i in 0..c.milestones.len() {
+        let step = c.milestones[i]
+        let has = value >= step.at || (c.kind != "profession" && i.to_u32() < old)
+        if !has { if m.held.get_view(id) is .Some(all) { for (key, step_id) in all { if key == c.key && step_id == step.id { has = true } } } }
+        if has { best = i + 1 }
+    }
+    best
+}
+
+priv const ORDER: [str; 7] = ["raid:all raids", "raid:NOL", "raid:TWP", "raid:TNA", "raid:TCC", "raid:NOTG", "war:completed"]
+
+pub fn ladders_of(s: World, m: Merits, who: str, own: bool) -> Vec<pages.Ladder> {
+    let out: Vec<pages.Ladder> = []
+    let fields: Vec<Field> = []
+    for key in ORDER { for c in m.categories { if c.key == key { fields.push(c.clone()) } } }
+    for c in m.categories { if c.kind == "profession" { fields.push(c.clone()) } }
+    for c in fields {
+        if !c.enabled || c.milestones.is_empty() { continue }
+        let (name, icon) = titled(c.key, c.label)
+        let l = pages.Ladder { name, icon, craft: c.kind == "profession", steps: [pages.Step { tier: step.tier.clone(), label: step.label.clone(), at: step.at } for step in c.milestones] }
+        for p in s.people {
+            if !p.member { continue }
+            let level = m.level(p.id, c)
+            for i in 0..level { l.steps[i].count += 1 }
+            if level > 0 { l.steps[level - 1].top.push(p.who.name.clone()) }
+            if p.who.name == who {
+                l.level = level
+                if (own || p.hidden.is_empty()) && m.values.get_view(p.id) is .Some(all) { if all.get_cloned(c.key) is .Some(n) { l.yours = true; l.value = n } }
+            }
+        }
+        out.push(l)
+    }
+    out
+}
+
+pub fn earned_of(s: World, m: Merits, got: Vec<Got>, who: str, most: u64) -> Vec<pages.Earned> {
+    let out: Vec<pages.Earned> = []
+    for g in got {
+        if out.len() >= most { break }
+        for p in s.people {
+            if p.id != g.id || (!who.is_empty() && p.who.name != who) { continue }
+            for c in m.categories { if c.key == g.key {
+                let tier = "gold"
+                for step in c.milestones { if step.at == g.threshold { tier = step.tier.clone() } }
+                out.push(pages.Earned { who: p.who.clone(), tier, label: g.label.clone(), name: titled(c.key, c.label).0, count: g.threshold, craft: c.kind == "profession", at: g.at })
+            } }
+        }
+    }
+    out
+}
+
+pub fn honours_of(all: Vec<Standing>, season: Option<look.Season>) -> pages.Glory {
+    let g = pages.Glory { season: season.clone() }
+    for r in look.RANKINGS { for s in all {
+        if s.board != r.board || r.board.is_empty() { continue }
+        let wars = r.key == "wars"
+        g.boards.push(pages.Crest { key: r.key.clone(), name: r.name.clone(), place: s.place, ours: if wars { s.runs.to_i64() } else { s.score }, runs: s.runs, rival: s.rival.clone(), theirs: if wars { s.rival_runs.to_i64() } else { s.rival_score } })
+    } }
+    g
+}

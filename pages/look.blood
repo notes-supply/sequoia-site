@@ -10,13 +10,13 @@ priv const DOORS: [Door; 3] = [
 pub const HOME: str = "https://seqwawa.com"
 
 pub fn Visit.hidden(visit: Visit) -> bool {
-    for start in ["/manage", "/stats/player/", "/stats/find"] { if visit.path.starts_with(start) { return true } }
+    for start in ["/manage", "/settings", "/stats/player/", "/stats/find"] { if visit.path.starts_with(start) { return true } }
     visit.path.ends_with("/raffle")
 }
 
 pub fn sitemap() -> str {
     let out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">"
-    for path in ["/", "/guild", "/stats", "/services", "/services/bagshop", "/services/tower-calc", "/news", "/statistics/global/rankings", "/legal", "/licenses"] { out.push("<url><loc>$HOME$path</loc></url>") }
+    for path in ["/", "/guild", "/stats", "/achievements", "/services", "/services/bagshop", "/services/tower-calc", "/news", "/statistics/global/rankings", "/legal", "/licenses"] { out.push("<url><loc>$HOME$path</loc></url>") }
     "$out</urlset>"
 }
 

@@ -11,6 +11,9 @@ pub fn medal(tier: str) -> Option<Pic> {
         "silver" => Colour.of(0xc9d2df),
         "gold" => Colour.of(0xf2bf3e),
         "diamond" => Colour.of(0x6be0f7),
+        "platinum" => Colour.of(0xa9c4c9),
+        "obsidian" => Colour.of(0x8560c9),
+        "mythril" => Colour.of(0x74dcb2),
         _ => return .None,
     }
     let pic = Pic.new(16, 16)

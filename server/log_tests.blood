@@ -1,0 +1,14 @@
+namespace server
+
+test "the log names what changed and who won" {
+    let text = "{\"events\":[{\"at\":200,\"by\":\"Hazel\",\"slug\":\"owl\",\"name\":\"Owl night\",\"changes\":[[\"ends\",3600,7200],[\"raffles\",[{\"key\":\"a\",\"prize\":\"A pet\",\"won\":[]}],[{\"key\":\"a\",\"prize\":\"A pet\",\"won\":[{\"place\":0,\"name\":\"Rowan\"}]}]]]}],\"discord\":[{\"at\":300,\"by\":\"Birch\",\"action\":\"message.publish.requested\",\"detail\":null},{\"at\":100,\"by\":\"Birch\",\"action\":\"message.save\",\"detail\":{\"after\":{\"name\":\"Rules\"},\"before\":{\"name\":\"Rule\"}}}]}"
+    let all = read_log(text)
+    assert all.len() == 2 && all[0].did == "Drew" && all[0].what == "Owl night" && all[0].href == "/events/owl"
+    assert all[0].changes.len() == 2 && all[0].changes[0].what == "Ends" && all[0].changes[0].after == "1970-01-01, 02:00" && all[0].changes[1].after == "Rowan"
+    assert all[1].what == "Rules" && all[1].changes[0].before == "Rule"
+    assert read_log("").is_empty()
+}
+
+test "only whole ids and known levels change a setting" {
+    assert is_id("00000000-0000-4000-8000-000000000101") && !is_id("../accounts") && !is_id("00000000-0000-4000-8000-00000000010/")
+}

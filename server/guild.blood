@@ -15,6 +15,9 @@ pub shareable service Guild {
     fn online() -> Vec<look.Person>
     fn holders() -> Vec<pages.Holder>
     fn catalog() -> look.Catalog
+    fn ladders(who: str, own: bool) -> Vec<pages.Ladder>
+    fn earned(who: str, most: u64) -> Vec<pages.Earned>
+    fn glory() -> pages.Glory
 }
 
 priv fn viewer_of(s: World, who: str) -> Option<pages.Viewer> {

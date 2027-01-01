@@ -14,7 +14,7 @@ pub shareable service Keeper {
     fn beat(n: u64)
 }
 
-priv struct Shelf { world: World = World {}, plans: Vec<look.Plan> = [], results: Map<str, Record> = Map.new(), races: Map<str, Vec<Lap>> = Map.new(), depths: Map<str, Depth> = Map.new(), drawings: Vec<Drawing> = [] }
+priv struct Shelf { world: World = World {}, plans: Vec<look.Plan> = [], results: Map<str, Record> = Map.new(), races: Map<str, Vec<Lap>> = Map.new(), depths: Map<str, Depth> = Map.new(), merits: Option<Merits> = .None, got: Vec<Got> = [], boards: Vec<Standing> = [], season: Option<look.Season> = .None, drawings: Vec<Drawing> = [] }
 
 priv struct Stock { everyone: Option<Everyone> = .None, feed: Option<Feed> = .None, spent: Map<str, Vec<Spent>> = Map.new(), first: i64 = 0, faces: Map<str, art.Pic> = Map.new(), names: Vec<str> = [] }
 
@@ -126,6 +126,10 @@ pub layer Hall: Guild, Plans, Crowd, Keeper needs { Place, Backend, http.SseHub,
     fn holders() -> Vec<pages.Holder> { kept.with { s => [pages.Holder { who: m.who.clone(), titles: m.titles.clone() } for m in s.world.people if m.member] } }
     fn catalog() -> look.Catalog { kept.with { s => s.world.titles.clone() } }
 
+    fn ladders(who: str, own: bool) -> Vec<pages.Ladder> { kept.with { s => match s.merits { .Some(m) => ladders_of(s.world, m, who, own), .None => [] } } }
+    fn earned(who: str, most: u64) -> Vec<pages.Earned> { kept.with { s => match s.merits { .Some(m) => earned_of(s.world, m, s.got, who, most), .None => [] } } }
+    fn glory() -> pages.Glory { kept.with { s => honours_of(s.boards, s.season) } }
+
     fn all() -> Vec<look.Plan> { kept.with { s => s.plans.clone() } }
     fn one(slug: str) -> Option<look.Plan> { kept.with { s => for p in s.plans { if p.slug == slug { return .Some(p.clone()) } }; .None } }
     fn save(plan: look.Plan, by: str) -> Saved {
@@ -172,10 +176,12 @@ pub layer Hall: Guild, Plans, Crowd, Keeper needs { Place, Backend, http.SseHub,
     fn load() -> bool {
         if !refresh(kept, back, true) { return false }
         follow(kept, kept.with { s => s.plans.clone() }, true)
+        boast(kept)
         true
     }
     fn beat(n: u64) {
         if n % 20 == 0 { let _ = refresh(kept, back, n % 1200 == 0) }
+        if n % 100 == 50 { boast(kept) }
         let now = clock()
         let plans: Vec<look.Plan> = kept.with { s => s.plans.clone() }
         if n % 20 == 10 { follow(kept, plans, n % 1200 == 10) }
@@ -193,6 +199,12 @@ pub layer Hall: Guild, Plans, Crowd, Keeper needs { Place, Backend, http.SseHub,
 priv fn run(laps: Vec<Lap>, plan: look.Plan, e: pages.Event, now: i64) -> Option<live.Race> {
     let r = race_of(laps, plan.race, plan.starts, plan.ends, now)?
     .Some(live.Race { name: plan.word("race", r.name), feed: if r.live { e.tally.feed.clone() } else { "" }, carrier: if e.standings.rows.is_empty() { "" } else { e.standings.rows[0].who.name.clone() }, ..r })
+}
+
+priv fn boast(kept: std.sync.Mutex<Shelf>) needs { Backend, std.sys.Clock } {
+    if (try read_merits(Backend.read("/internal/site/achievements") ?? "")) is .Ok(both) { kept.with { mut s => s.merits = .Some(both.0.clone()); s.got = both.1.clone() } }
+    if (try std.json.decode<Vec<Standing>>(Backend.read("/internal/site/places") ?? "")) is .Ok(all) { if !all.is_empty() { kept.with { mut s => s.boards = all.clone() } } }
+    if this_season(clock()) is .Some(now) { kept.with { mut s => s.season = .Some(now.clone()) } }
 }
 
 priv fn follow(kept: std.sync.Mutex<Shelf>, plans: Vec<look.Plan>, whole: bool) needs { Backend, http.SseHub, std.sys.Clock } {

@@ -5,6 +5,9 @@ pub shareable service Backend {
     fn save(slug: str, revision: u32, by: str, plan: str) -> u16
     fn who(token: str) -> Option<str>
     fn skin(id: str) -> Option<Vec<u8>>
+    fn owned(token: str) -> Option<str>
+    fn change(token: str, what: str, body: str) -> u16
+    fn choose(id: str, level: str) -> u16
 }
 
 pub struct Places { pub api: str, pub accounts: str, pub faces: str, pub token: str }
@@ -27,6 +30,16 @@ pub layer Backend.Live(move at: Places): Backend needs { http.Client } {
     }
     fn who(token: str) -> Option<str> { (try fetch("${at.accounts}/auth/web/me", token, SOON)?.text()).ok() }
     fn skin(id: str) -> Option<Vec<u8>> { .Some(fetch("${at.faces}/skin/$id", "", LATER)?.bytes().to_vec()) }
+    fn owned(token: str) -> Option<str> { (try fetch("${at.accounts}/auth/web/accounts", token, SOON)?.text()).ok() }
+    fn change(token: str, what: str, body: str) -> u16 {
+        let options = http.RequestOptions { bearer: .Some(token.clone()), headers: [("Content-Type", "application/json")], timeout: .Some(SOON) }
+        let url = "${at.accounts}/auth/web/accounts/$what"
+        match if body.is_empty() { try http.Client.delete(url, options) } else { try http.Client.put(url, .Bytes(std.bytes.of_str(body)), options) } { .Ok(answer) => answer.status, .Err(_) => 503 }
+    }
+    fn choose(id: str, level: str) -> u16 {
+        let options = http.RequestOptions { bearer: .Some(at.token.clone()), headers: [("Content-Type", "application/json")], timeout: .Some(SOON) }
+        match try http.Client.put("${at.api}/internal/site/notifications/$id", .Bytes(std.bytes.of_str("{\"dm_level\":\"$level\"}")), options) { .Ok(answer) => answer.status, .Err(_) => 503 }
+    }
 }
 
 pub layer Backend.Folder(move at: str): Backend needs { std.sys.Fs } {
@@ -45,11 +58,14 @@ pub layer Backend.Folder(move at: str): Backend needs { std.sys.Fs } {
     }
     fn who(_token: str) -> Option<str> { .None }
     fn skin(id: str) -> Option<Vec<u8>> { (try std.sys.Fs.read("$at/skins/$id.png")).ok() }
+    fn owned(_token: str) -> Option<str> { (try std.sys.Fs.read_text("$at/accounts.json")).ok() }
+    fn change(_token: str, _what: str, _body: str) -> u16 { 200 }
+    fn choose(id: str, level: str) -> u16 { if (try std.sys.Fs.write("$at/${file_of("notifications/$id")}", std.bytes.of_str("{\"dm_level\":\"$level\"}"))).is_ok() { 200 } else { 503 } }
 }
 
 priv fn file_of(path: str) -> str {
     let out = ""
-    for c in std.bytes.of_str(path.replace("/internal/site/", "").replace("/v1/", "").split("?extra")[0]) {
+    for c in std.bytes.of_str(path.replace("/internal/site/", "").replace("/v1/", "").split("?extra")[0].split("?at=")[0]) {
         out.push_byte(if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') { c } else { '-' })
     }
     "$out.json"

@@ -1,0 +1,158 @@
+namespace pages
+
+pub struct Step { pub tier: str, pub label: str, pub at: u32, pub count: u32 = 0, pub top: Vec<str> = [] }
+pub struct Ladder { pub name: str, pub icon: str, pub craft: bool, pub steps: Vec<Step>, pub level: u64 = 0, pub value: u32 = 0, pub yours: bool = false }
+pub struct Earned { pub who: look.Person, pub tier: str, pub label: str, pub name: str, pub count: u32, pub craft: bool, pub at: i64 }
+pub struct Crest { pub key: str, pub name: str, pub place: u32, pub ours: i64, pub runs: u32, pub rival: str, pub theirs: i64 }
+pub struct Glory { pub boards: Vec<Crest> = [], pub season: Option<look.Season> = .None }
+
+pub fn Glory.first(g: Glory, key: str) -> bool {
+    for b in g.boards { if b.key == key { return b.place == 1 } }
+    false
+}
+
+priv fn big(n: i64) -> str { look.grouped(std.num.max(0, n).to_u32()) }
+
+pub fn Ladder.part(l: Ladder) -> f32 {
+    let from: u32 = 0
+    for i in 0..l.steps.len() {
+        let to = l.steps[i].at
+        if l.value < to && i >= l.level { return (i.to_f32() + std.num.max(0.0, (l.value - std.num.min(l.value, from)).to_f32() / (to - from).to_f32())) * 100.0 / l.steps.len().to_f32() }
+        from = to
+    }
+    100.0
+}
+
+pub fn achievements(ladders: Vec<Ladder>, latest: Vec<Earned>, g: Glory, visit: Visit) -> Vec<u8> {
+    web.page_bytes(head("Achievements, Sequoia", "Sequoia won ${look.seasons_won()} Wynncraft guild seasons. Season results, leaderboards and members' achievements.", false, visit)) { v =>
+        top(visit, mut v)
+        v.main { v =>
+            brow("Achievements", "", GROVE, visit, mut v)
+            v.div(class: "page glory") { v =>
+                v.section { v =>
+                    v.div(class: "ends") { v =>
+                        v.h2 { v => v.text("Seasons") }
+                        v.p { v => v.cls_text("b", "won-count", "${look.seasons_won()}"); v.text(" won") }
+                    }
+                    seasons(g, mut v)
+                }
+                if !g.boards.is_empty() { v.section { v =>
+                    v.h2 { v => v.text("Leaderboards") }
+                    v.ol(class: "crests") { v => for b in g.boards { crest(b, mut v) } }
+                } }
+                if !latest.is_empty() { v.section { v =>
+                    v.h2 { v => v.text("Latest") }
+                    v.ol(class: "latest") { v => for e in latest { fresh(e, visit.now, mut v) } }
+                } }
+                v.section { v =>
+                    v.h2 { v => v.text("Members") }
+                    v.div(class: "ladders") { v => for l in ladders { if !l.craft { ladder(l, visit, mut v) } } }
+                }
+                v.section { v =>
+                    v.h2 { v => v.text("Professions") }
+                    crafts(ladders, mut v)
+                }
+            }
+        }
+        foot(visit, mut v)
+    }
+}
+
+priv fn seasons(g: Glory, mut v: web.View<()>) {
+    v.ol(class: "seasons") { v =>
+        for s in look.SEASONS { season(s, false, mut v) }
+        if g.season is .Some(s) { if s.number > look.SEASONS[look.SEASONS.len() - 1].number { season(s, true, mut v) } }
+    }
+}
+
+priv fn season(s: look.Season, running: bool, mut v: web.View<()>) {
+    let class = "${if s.place == 1 { "won" } else { "" }}${if running { " running" } else { "" }}"
+    v.li(class: class, tab: .Yes) { v =>
+        v.el("i", class: "cup") { v => v.attr("style", "--tall:${std.num.max(8, 100 - std.num.min(92, (s.place - 1) * 9))}%") }
+        v.cls_text("b", "value", "#${s.place}")
+        v.cls_text("span", "soft", "${s.number}")
+        look.tip("Season ${s.number}", { v =>
+            v.p(class: "main") { v => v.text(if running { "#${s.place} now" } else { "#${s.place}" }) }
+            v.p { v => v.span { v => v.text("Sequoia") }; v.cls_text("b", "value", look.grouped(s.rating)) }
+            v.p { v => v.span { v => v.text(s.rival) }; v.cls_text("b", "value", look.grouped(s.theirs)) }
+        }, mut v)
+    }
+}
+
+priv fn crest(b: Crest, mut v: web.View<()>) {
+    let gap = b.ours - b.theirs
+    v.li(class: if b.place == 1 { "first-place" } else { "" }) { v =>
+        look.icon(if b.key == "wars" { "tower" } else { b.key.clone() }, mut v)
+        v.cls_text("b", "rank-now", "#${b.place}")
+        v.div { v =>
+            v.cls_text("span", "name", b.name.replace(" rating", ""))
+            v.cls_text("span", "soft", "${big(if gap < 0 { -gap } else { gap })} ${if gap < 0 { "behind" } else { "ahead of" }} ${b.rival}")
+        }
+        v.cls_text("b", "value", big(b.ours))
+    }
+}
+
+pub fn medal_pic(tier: str, mut v: web.View<()>) { look.image("medal-pic", "/things/honour_$tier.png", mut v) }
+
+priv fn fresh(e: Earned, now: i64, mut v: web.View<()>) {
+    v.li { v => v.link("/stats/player/${e.who.name}") { v =>
+        medal_pic(e.tier, mut v)
+        v.div { v =>
+            v.span { v => look.face(e.who.name, mut v); v.cls_text("span", "call", e.who.name) }
+            v.cls_text("span", "soft", "${e.name}, ${if e.craft { "level " } else { "" }}${look.grouped(e.count)}")
+        }
+        v.cls_text("span", "soft when", look.ago(now - e.at))
+    } }
+}
+
+pub fn ladder(l: Ladder, visit: Visit, mut v: web.View<()>) {
+    v.div(class: "ladder-row") { v =>
+        v.div(class: "ends") { v =>
+            v.h3 { v => if !l.icon.is_empty() { look.icon(l.icon, mut v) }; v.text(l.name) }
+            if l.yours { v.p { v => v.text(look.grouped(l.value)) } }
+        }
+        v.ol(class: "steps") { v =>
+            v.attr("style", "--n:${l.steps.len()};--part:${l.part()}%")
+            if l.yours { v.el("i", class: "way") { v => v.el("i") { _ => } } }
+            for i in 0..l.steps.len() {
+                let s = l.steps[i]
+                v.li(class: if l.yours && i >= l.level { "not" } else { "" }, tab: .Yes) { v =>
+                    medal_pic(s.tier, mut v)
+                    v.cls_text("b", "at", look.grouped(s.at))
+                    v.cls_text("span", "soft", if s.count == 1 { "1 member" } else { "${s.count} members" })
+                    look.tip(s.label, { v =>
+                        v.p(class: "main") { v => v.text("${look.grouped(s.at)}, ${if s.count == 1 { "1 member" } else { "${s.count} members" }}") }
+                        if !s.top.is_empty() { v.div(class: "heads") { v => for name in s.top { look.face(name, mut v) } } }
+                    }, mut v)
+                }
+            }
+        }
+    }
+}
+
+priv fn crafts(ladders: Vec<Ladder>, mut v: web.View<()>) {
+    v.ul(class: "crafts-done") { v => for l in ladders { if l.craft {
+        let last = l.steps[l.steps.len() - 1]
+        v.li(class: if l.yours && l.level >= l.steps.len() { "done" } else { "" }, tab: .Yes) { v =>
+            v.span { v => v.text(l.name) }
+            v.cls_text("b", "value", "${last.count}")
+            v.cls_text("span", "soft", "level ${last.at}")
+            look.tip(l.name, { v =>
+                if l.yours { v.p(class: "main") { v => v.text("You: level ${l.value}") } }
+                if !last.top.is_empty() { v.div(class: "heads") { v => for name in last.top { look.face(name, mut v) } } }
+            }, mut v)
+        }
+    } } }
+}
+
+pub fn plaques(g: Glory, mut v: web.View<()>) {
+    v.ul(class: "plaques") { v =>
+        if g.season is .Some(s) { if s.place == 1 { plaque("#1", "Season ${s.number}", mut v) } }
+        plaque("${look.seasons_won()}", "Seasons won", mut v)
+        for (key, name) in [("raids", "Guild raids"), ("nol", "Nexus of Light"), ("tna", "Nameless Anomaly"), ("wars", "Wars")] { if g.first(key) { plaque("#1", name, mut v) } }
+    }
+}
+
+priv fn plaque(n: str, name: str, mut v: web.View<()>) {
+    v.li { v => v.link("/achievements") { v => v.cls_text("b", "rank-now", n); v.span { v => v.text(name) } } }
+}

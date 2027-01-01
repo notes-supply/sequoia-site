@@ -165,7 +165,7 @@ priv fn kinds(b: Board, mut v: web.View<()>) {
     }
 }
 
-pub fn player(p: Profile, all: Vec<Holder>, catalog: look.Catalog, visit: Visit) -> Vec<u8> {
+pub fn player(p: Profile, all: Vec<Holder>, catalog: look.Catalog, ladders: Vec<Ladder>, visit: Visit) -> Vec<u8> {
     let name = "${p.who.name}, Sequoia"
     let line = "${p.who.name}, ${p.who.rank} in Sequoia."
     web.page_bytes(head(name, line, false, visit)) { v =>
@@ -193,6 +193,10 @@ pub fn player(p: Profile, all: Vec<Holder>, catalog: look.Catalog, visit: Visit)
                     v.h2 { v => v.text("Honours") }
                     shelves(p.titles, all, mut v)
                 }
+                if p.hidden.is_empty() && !ladders.is_empty() { v.section { v =>
+                    v.h2 { v => v.text("Achievements") }
+                    v.div(class: "ladders") { v => for l in ladders { if !l.craft && l.level > 0 { ladder(l, visit, mut v) } } }
+                } }
                 if p.hidden.is_empty() { v.section(class: "pair") { v =>
                     v.div { v =>
                         v.h2 { v => v.text("Raids") }

@@ -69,6 +69,10 @@ priv const EXPORT: u32 = 35
 priv const PREVIEW: u32 = 36
 priv const ROBOTS: u32 = 37
 priv const SITEMAP: u32 = 38
+priv const ACHIEVEMENTS: u32 = 39
+priv const SETTINGS: u32 = 40
+priv const LOG: u32 = 41
+priv const CHANGE: u32 = 42
 
 priv const PAGE: http.RoutePolicy = http.RoutePolicy { body_plan: .Worker { max_bytes: .Some(600_000) } }
 
@@ -79,6 +83,7 @@ pub layer Site: http.Exchange needs { Place, Door, Plans, http.SseHub, std.sys.C
         b.add(.Post, "/manage/raffle", ROLL, PAGE)?
         b.add(.Post, "/manage/events/remove", REMOVE, PAGE)?
         b.add(.Post, "/manage/events/preview", PREVIEW, PAGE)?
+        b.add(.Post, "/settings/{what}", CHANGE, PAGE)?
         b.add_stream(.Get, "/events/{slug}/live", FEED)?
     }
     fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
@@ -91,7 +96,7 @@ pub layer Site: http.Exchange needs { Place, Door, Plans, http.SseHub, std.sys.C
     fn on_close(meta: http.RequestMeta, _reason: http.StreamCloseReason) { http.SseHub.unsubscribe_all(meta.conn_id) }
 }
 
-pub layer Desk: http.WorkerHandler needs { Place, Door, Guild, Plans, Crowd, Skies, http.SseHub, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+pub layer Desk: http.WorkerHandler needs { Place, Backend, Door, Guild, Plans, Crowd, Skies, http.SseHub, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
         let first = req.param(0) ?? ""
         if picture_or_file(meta.route_id, req, first) is .Some(answer) { return .Reply(settled(move answer)) }
@@ -103,7 +108,8 @@ pub layer Desk: http.WorkerHandler needs { Place, Door, Guild, Plans, Crowd, Ski
     }
 }
 
-priv const PATHS: [(str, u32); 29] = [
+priv const PATHS: [(str, u32); 34] = [
+    ("/achievements", ACHIEVEMENTS), ("/settings", SETTINGS), ("/account/settings", SETTINGS), ("/manage/log", LOG), ("/manage/development/audit", LOG),
     ("/", HOME), ("/events", EVENTS), ("/events/{slug}", EVENT), ("/events/{slug}/raffle", DRAW), ("/stats", STATS), ("/stats/find", FIND), ("/stats/player/{name}", PLAYER),
     ("/guild", GUILD), ("/services", SERVICES), ("/legal", LEGAL), ("/licenses", LICENSES), ("/manage", MANAGE), ("/manage/events", MANAGE_EVENTS), ("/manage/events/new", NEW), ("/manage/events/{slug}", EDIT), ("/manage/events/{slug}/export", EXPORT), ("/manage/access", ACCESS),
     ("/sign-in", SIGN_IN), ("/sign-out", SIGN_OUT), ("/sky/{slug}/{file}", SKY), ("/people/{file}", PEOPLE), ("/things/{file}", THINGS), ("/assets/{file}", ASSETS), ("/health", HEALTH), ("/healthz", HEALTHZ),
@@ -131,7 +137,7 @@ priv fn picture_or_file(route: u32, req: http.Request, first: str) -> Option<htt
     }
 }
 
-priv fn answer(route: u32, req: http.Request, first: str, visit: pages.Visit) -> http.Response needs { Place, Door, Guild, Plans, http.SseHub, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+priv fn answer(route: u32, req: http.Request, first: str, visit: pages.Visit) -> http.Response needs { Place, Backend, Door, Guild, Plans, http.SseHub, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     let query = std.text.from_utf8_lossy(req.query())
     let staff = visit.may("events")
     match route {
@@ -174,6 +180,14 @@ priv fn answer(route: u32, req: http.Request, first: str, visit: pages.Visit) ->
             _ => http.Response.status(404),
         },
         ROLL => if staff && web.http.check_csrf(req) { roll(web.Form.from_urlencoded(std.text.from_utf8_lossy(req.body_bytes())), visit.id()) } else { http.Response.status(403) },
+        ACHIEVEMENTS => page(req, pages.achievements(Guild.ladders(visit.name(), true), Guild.earned("", 12), Guild.glory(), visit)),
+        LOG => if visit.may("development") { page(req, pages.log(read_log(Backend.read("/internal/site/log") ?? ""), web.query(query, "area") ?? "", web.query(query, "who") ?? "", visit)) } else { page(req, pages.closed("Manage", visit)) },
+        SETTINGS => if visit.viewer.is_none() { page(req, pages.closed("Settings", visit)) } else { page(req, settings(session(req), Door.link("/settings"), web.query(query, "trouble").is_some(), visit)).with_header("Cache-Control", "private, no-store") },
+        CHANGE => {
+            if visit.viewer.is_none() || !web.http.check_csrf(req) { return http.Response.status(403) }
+            let done = change(first, web.Form.from_urlencoded(std.text.from_utf8_lossy(req.body_bytes())), session(req), visit)
+            if !done { web.http.see_other("/settings?trouble=1") } else if first == "primary" || first == "remove" { Door.renew("/settings") } else { web.http.see_other("/settings") }
+        }
         ACTIVE => active_events(visit.viewer.clone(), Place.home(), visit.now),
         SIGN_IN => Door.sign_in(here(web.query(query, "to") ?? "/")),
         SIGN_OUT => Door.sign_out(here(web.query(query, "to") ?? "/")),
@@ -192,7 +206,7 @@ priv fn first_live(all: Vec<look.Plan>, visit: pages.Visit) -> Option<pages.Even
 }
 
 priv fn front(visit: pages.Visit) -> pages.Front needs { Guild, Plans } {
-    pages.Front { now: first_live([plan.clone() for plan in Plans.all() if visit.sees(plan)], visit), online: Guild.online(), masters: Guild.leaders("branchmaster"), novices: Guild.leaders("branch_novice"), members: Guild.names().len() }
+    pages.Front { now: first_live([plan.clone() for plan in Plans.all() if visit.sees(plan)], visit), online: Guild.online(), masters: Guild.leaders("branchmaster"), novices: Guild.leaders("branch_novice"), members: Guild.names().len(), glory: Guild.glory() }
 }
 
 priv fn example(visit: pages.Visit) -> Vec<live.Row> needs { Guild, Plans } {
@@ -302,7 +316,7 @@ priv fn export(plan: look.Plan) -> str needs { Guild } {
 
 priv fn player_page(req: http.Request, name: str, visit: pages.Visit) -> http.Response needs { Guild } {
     match Guild.profile(name) {
-        .Some(p) => page(req, pages.player(p, Guild.holders(), Guild.catalog(), visit)),
+        .Some(p) => page(req, pages.player(p, Guild.holders(), Guild.catalog(), Guild.ladders(p.who.name, p.who.name == visit.name()), visit)),
         .None => page(req, pages.nobody(name, Guild.roll(), visit)),
     }
 }
@@ -398,7 +412,7 @@ pub fn main() -> u8 fails { std.sys.IoError, http.WorkerLimitExceeded } {
 
 priv const DESKS: u64 = 4
 
-priv fn serve(args: Args) -> u8 needs { Place, Door, Guild, Plans, Crowd, Keeper, Skies, http.SseHub, std.tasks.Tasks, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { std.sys.IoError, http.WorkerLimitExceeded } {
+priv fn serve(args: Args) -> u8 needs { Place, Backend, Door, Guild, Plans, Crowd, Keeper, Skies, http.SseHub, std.tasks.Tasks, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { std.sys.IoError, http.WorkerLimitExceeded } {
     let began = std.sys.Clock.now()
     let tries: u32 = 0
     while !Keeper.load() {

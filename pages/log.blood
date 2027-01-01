@@ -1,0 +1,63 @@
+namespace pages
+
+pub struct Told { pub what: str, pub before: str, pub after: str }
+pub struct Entry { pub at: i64, pub by: str, pub area: str, pub did: str, pub what: str, pub href: str, pub changes: Vec<Told> = [] }
+
+priv fn link_to(area: str, who: str) -> str {
+    let parts: Vec<str> = []
+    if !area.is_empty() { parts.push("area=$area") }
+    if !who.is_empty() { parts.push("who=$who") }
+    if parts.is_empty() { "/manage/log" } else { "/manage/log?${std.text.join(parts, "&")}" }
+}
+
+pub fn log(all: Vec<Entry>, area: str, who: str, visit: Visit) -> Vec<u8> {
+    let shown = [e.clone() for e in all if (area.is_empty() || e.area == area) && (who.is_empty() || e.by == who)]
+    let people: Vec<(str, u32)> = []
+    for e in all {
+        if e.by.is_empty() { continue }
+        let known = false
+        for i in 0..people.len() { if people[i].0 == e.by { people[i].1 += 1; known = true } }
+        if !known { people.push((e.by.clone(), 1)) }
+    }
+    people.sort_by { a, b => b.1.cmp(a.1) }
+    shell("Log", "development", visit) { v => v.section { v =>
+        v.div(class: "sieve") { v =>
+            v.nav(class: "whens", label: "Area") { v => for (key, name) in [("", "Everything"), ("events", "Events"), ("news", "News"), ("discord", "Discord")] { v.link(link_to(key, who)) { v => if key == area { v.attr("aria-current", "true") }; v.text(name) } } }
+            v.nav(class: "whose", label: "Person") { v => for (name, n) in people { v.link(link_to(area, if name == who { "" } else { name }), class: if name == who { "won here" } else { "won" }) { v => look.face(name, mut v); v.text(name); v.cls_text("span", "soft", "$n") } } }
+        }
+        if shown.is_empty() { v.p(class: "soft") { v => v.text("Nothing here") } }
+        let day: i64 = -1
+        for e in shown {
+            if e.at / 86_400 != day { day = e.at / 86_400; v.h3 { v => v.text(date_of(e.at, visit.now)) } }
+            entry(e, mut v)
+        }
+    } }
+}
+
+priv fn date_of(at: i64, now: i64) -> str {
+    let d = look.moment(at).date
+    if at / 86_400 == now / 86_400 { "Today" } else { "${d.day.to_i64()} ${std.time.month_long(d.month)}${if d.year == look.moment(now).date.year { "" } else { " ${d.year}" }}" }
+}
+
+priv fn clock_of(at: i64) -> str { look.typed(at)[11..].clone() }
+
+priv fn entry(e: Entry, mut v: web.View<()>) {
+    v.div(class: "deed-row") { v =>
+        v.cls_text("span", "soft", clock_of(e.at))
+        if e.by.is_empty() { v.el("i") { _ => } } else { look.face(e.by, mut v) }
+        v.div { v =>
+            v.p { v =>
+                if !e.by.is_empty() { v.link("/stats/player/${e.by}", class: "call") { v => v.text(e.by) } }
+                v.cls_text("span", "soft", " ${if e.by.is_empty() { e.did.clone() } else { e.did.lower() }} ")
+                if e.href.is_empty() { v.text(e.what) } else { v.link(e.href) { v => v.text(e.what) } }
+            }
+            if !e.changes.is_empty() { v.dl(class: "diff") { v => for c in e.changes { v.div { v =>
+                v.dt { v => v.text(c.what) }
+                v.dd { v =>
+                    if !c.before.is_empty() { v.el("del") { v => v.text(c.before) } }
+                    if !c.after.is_empty() { v.el("ins") { v => v.text(c.after) } }
+                }
+            } } } }
+        }
+    }
+}

@@ -1,0 +1,31 @@
+namespace server
+
+@derive(std.Json)
+priv struct Chosen { dm_level: str }
+
+priv const KNOWN: [str; 3] = ["all", "important_only", "none"]
+
+priv fn is_id(id: str) -> bool {
+    if id.len() != 36 { return false }
+    for c in std.bytes.of_str(id) { if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || c == '-') { return false } }
+    true
+}
+
+priv fn settings(token: str, link: str, trouble: bool, visit: pages.Visit) -> Vec<u8> needs { Backend, Guild } {
+    let owned = (try std.json.decode<pages.Owned>(Backend.owned(token) ?? "")).ok()
+    let level = match try std.json.decode<Chosen>(Backend.read("/internal/site/notifications/${visit.id()}") ?? "") { .Ok(c) => c.dm_level.clone(), .Err(_) => "" }
+    pages.settings(owned, Guild.roll(), level, link, trouble, visit)
+}
+
+priv fn change(what: str, form: web.Form, token: str, visit: pages.Visit) -> bool needs { Backend } {
+    let (account, level) = (form.get("account") ?? "", form.get("level") ?? "")
+    let known = std.slice.any<str>(KNOWN, { k => k == level })
+    let status = match what {
+        "primary" if is_id(account) => Backend.change(token, "primary", "{\"minecraft_uuid\":\"$account\"}"),
+        "remove" if is_id(account) => Backend.change(token, account, ""),
+        "leaf" => Backend.change(token, "leaf-to-primary", "{\"leaf_to_primary\":${(form.get("on") ?? "") == "true"}}"),
+        "messages" if known && is_id(visit.id()) => Backend.choose(visit.id(), level),
+        _ => 400,
+    }
+    status == 200
+}
