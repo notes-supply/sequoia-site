@@ -1,0 +1,53 @@
+name: Site
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  BLOOD_CACHE_DIR: /home/runner/blood/cache
+  BLOOD_DB: /home/runner/blood/store
+  BLOOD_TOOLCHAIN: local
+
+jobs:
+  site:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: tools
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/tools
+          key: tools-${{ hashFiles('package.lock', '.github/tools.sh') }}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/blood
+          key: blood-${{ hashFiles('package.lock') }}-${{ github.sha }}
+          restore-keys: blood-${{ hashFiles('package.lock') }}-
+      - if: steps.tools.outputs.cache-hit != 'true'
+        run: .github/tools.sh
+      - run: echo "$HOME/tools" >> "$GITHUB_PATH"; echo "$HOME/tools/blood/bin" >> "$GITHUB_PATH"
+      - name: Build and check
+        run: ./build.sh --check
+      - if: github.ref == 'refs/heads/main' && steps.tools.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/tools
+          key: tools-${{ hashFiles('package.lock', '.github/tools.sh') }}
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/blood
+          key: blood-${{ hashFiles('package.lock') }}-${{ github.sha }}

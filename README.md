@@ -1,6 +1,6 @@
 # Sequoia's website
 
-The website of Sequoia, a Wynncraft guild, written in [Blood](https://blood-lang.org). It will replace [sequoia-web](https://github.com/SequoiaWynncraft/sequoia-web) at seqwawa.com and is not live yet.
+The website of Sequoia, a Wynncraft guild, written in [Blood](https://blood-lang.org). It takes over from [sequoia-web](https://github.com/SequoiaWynncraft/sequoia-web) at seqwawa.com.
 
 ## Run it
 
