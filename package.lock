@@ -77,7 +77,7 @@ Lock {
       name: "sync"
       url: "https://github.com/anomalyco/blood-web.git"
       version: "0.1.0"
-      commit: "6584f92cfdea503d8c436a8d6c6c21040738aab4"
+      commit: "8c85c3e72a82c64792a0ede1a312526b9948f596"
       hash: "blake3:6835f19a6d96185fbaec34536181e25281a382a482b81838d82d3f29ed270e94"
       path: "pkg/sync"
     }
@@ -104,8 +104,8 @@ Lock {
       name: "web"
       url: "https://github.com/anomalyco/blood-web.git"
       version: "0.1.0"
-      commit: "6584f92cfdea503d8c436a8d6c6c21040738aab4"
-      hash: "blake3:e062f6e1dffabce12b27a1450286afe00e128e13a2762b3a1fb6b29f67453b87"
+      commit: "8c85c3e72a82c64792a0ede1a312526b9948f596"
+      hash: "blake3:bede3e8250e921a7869dcb86165e3cf7e03ef3ddadca9f46892598a22766d9a5"
       path: "pkg/web"
       deps: ["motion"]
     }
@@ -113,7 +113,7 @@ Lock {
       name: "web.auth"
       url: "https://github.com/anomalyco/blood-web.git"
       version: "0.1.0"
-      commit: "6584f92cfdea503d8c436a8d6c6c21040738aab4"
+      commit: "8c85c3e72a82c64792a0ede1a312526b9948f596"
       hash: "blake3:8bd18f468ab7dbe16543484c67701b966c5949a6087ce7171974175e00377acb"
       path: "pkg/web/auth"
       deps: ["cbor", "crypto", "web"]
@@ -122,8 +122,8 @@ Lock {
       name: "web.http"
       url: "https://github.com/anomalyco/blood-web.git"
       version: "0.1.0"
-      commit: "6584f92cfdea503d8c436a8d6c6c21040738aab4"
-      hash: "blake3:f75458c5b16c2d9d8d53dee4a624f0fba641646d96d65cf57181de59280c92af"
+      commit: "8c85c3e72a82c64792a0ede1a312526b9948f596"
+      hash: "blake3:523c3a2a0e38c1c23dbae4275dd8099368b794222b2c47faed9c7a46c0beff0b"
       path: "pkg/web/http"
       deps: ["brotli", "http", "sync", "web", "web.auth", "web.runtime"]
       caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
@@ -132,8 +132,8 @@ Lock {
       name: "web.runtime"
       url: "https://github.com/anomalyco/blood-web.git"
       version: "0.1.0"
-      commit: "6584f92cfdea503d8c436a8d6c6c21040738aab4"
-      hash: "blake3:d0b8d0bb0b48ba068c3709dbf53e646070f58ca2f9c7b3977137aeef76206e91"
+      commit: "8c85c3e72a82c64792a0ede1a312526b9948f596"
+      hash: "blake3:5418cbd9db6601bd076b94774076101fd7315d22549d0fb7e8af5a1f55c08435"
       path: "pkg/web/runtime"
     }
   ]
