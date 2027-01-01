@@ -39,7 +39,7 @@ pub fn at_guild(name: str) -> str {
 }
 
 pub fn flag<M: Storable>(src: str, class: str, mut v: web.View<M>) {
-    let all = "banner $class${if src.is_empty() { " plain" } else { "" }}"
+    let all = "banner $class${if src.is_empty() { " bare" } else { "" }}"
     v.cls("span", all) { v => if !src.is_empty() { image("", src, mut v) } }
 }
 
