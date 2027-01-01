@@ -189,7 +189,7 @@ priv fn answer(route: u32, req: http.Request, first: str, visit: pages.Visit) ->
         GUILD => page(req, pages.guild(Guild.holders(), Guild.catalog(), Guild.online().len(), visit)),
         SERVICES => page(req, pages.services(visit)),
         LEGAL => page(req, pages.privacy(std.sys.Fs.read_text("${Place.files()}/legal.txt") ?? "", visit)).with_header("Cache-Control", "no-transform"),
-        LICENSES => page(req, pages.licenses(Guild.person("Fire_Burns_Cold"), std.sys.Fs.read_text("${Place.files()}/license.txt") ?? "", visit)),
+        LICENSES => page(req, pages.licenses(Guild.person("Fire_Burns_Cold"), std.sys.Fs.read_text("${Place.files()}/license.txt") ?? "", visit)).with_header("Cache-Control", "no-transform"),
         MANAGE => web.http.see_other(if staff { "/manage/events" } else { "/manage/access" }),
         ACCESS => if visit.manages() { page(req, pages.access(Guild.holders(), visit)) } else { page(req, pages.closed("Manage", visit)) },
         MANAGE_EVENTS => if staff { page(req, pages.manage_events([Guild.event(plan, visit.name()) for plan in Plans.all()], visit)) } else { page(req, pages.closed("Manage", visit)) },
