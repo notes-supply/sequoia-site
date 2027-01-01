@@ -231,8 +231,15 @@ priv fn roster(h: Hall, mut v: web.View<()>) {
     look.more(all.len(), live.SHOWN, mut v)
 }
 
-pub fn nowhere(what: str, name: str, busy: bool, people: Vec<look.Person>, visit: Visit) -> Vec<u8> {
-    let said = if busy { "Wynncraft is busy. Try again in a minute." } else if what == "guild" { "No guild is called $name." } else { "No player is called $name." }
+@derive(Copy)
+pub enum Gap { Unknown, Busy, Broken }
+
+pub fn nowhere(what: str, name: str, gap: Gap, people: Vec<look.Person>, visit: Visit) -> Vec<u8> {
+    let said = match gap {
+        .Unknown => if what == "guild" { "No guild is called $name." } else { "No player is called $name." }
+        .Busy => "Too many lookups right now. Try again in a minute."
+        .Broken => "Something is wrong with this page. We have it in our log."
+    }
     web.page_bytes(web.Head { noindex: true, ..head("Stats, Sequoia", "Stats of Wynncraft players and guilds.", true, visit) }) { v =>
         top(visit, mut v)
         v.main { v => look.scene(DUSK, art.Colour.of(0xffe9a8), visit.stamp, "podium", "", { v => v.div(class: "seek") { v => scopes("", mut v); find(said, people, visit, mut v) } }, mut v) }

@@ -34,3 +34,8 @@ test "a name with a space survives the way into and out of an address" {
     assert readable("Lost%20Oak") == "Lost Oak" && look.at_guild("Lost Oak") == "/stats/guild/Lost%20Oak"
     assert look.at_guild(readable("Lost%20Oak")) == "/stats/guild/Lost%20Oak" && readable("50%") == "50%"
 }
+
+test "a raid of an unknown kind doesn't take the guild's page down" {
+    let h = castle("{\"uuid\":\"1\",\"name\":\"Oak\",\"page\":{\"level\":9},\"days\":[[5,null,2],[6,9,1],[7,5,3]],$RAID_IDS}", "raids", 20_010 * 86_400)?
+    assert h.days.len() == 30 && pages.total(h.days[5].parts) == 0 && pages.total(h.days[6].parts) == 0 && h.days[7].parts[0] == 3
+}

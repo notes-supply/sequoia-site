@@ -106,7 +106,7 @@ pub layer Site: http.Exchange needs { Place, Door, Plans, http.SseHub, std.sys.C
     fn on_close(meta: http.RequestMeta, _reason: http.StreamCloseReason) { http.SseHub.unsubscribe_all(meta.conn_id) }
 }
 
-pub layer Desk: http.WorkerHandler needs { Place, Backend, Abroad, Door, Guild, Plans, Crowd, Skies, http.SseHub, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+pub layer Desk: http.WorkerHandler needs { Place, Backend, Abroad, Door, Guild, Plans, Crowd, Skies, http.SseHub, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Stdio } {
     fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
         let first = req.param(0) ?? ""
         if picture_or_file(meta.route_id, req, first) is .Some(answer) { return .Reply(settled(move answer)) }
@@ -154,7 +154,7 @@ priv fn picture_or_file(route: u32, req: http.Request, first: str) -> Option<htt
     }
 }
 
-priv fn answer(route: u32, req: http.Request, first: str, visit: pages.Visit) -> http.Response needs { Place, Backend, Abroad, Door, Guild, Plans, http.SseHub, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+priv fn answer(route: u32, req: http.Request, first: str, visit: pages.Visit) -> http.Response needs { Place, Backend, Abroad, Door, Guild, Plans, http.SseHub, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Stdio } {
     let query = std.text.from_utf8_lossy(req.query())
     let staff = visit.may("events")
     match route {
@@ -379,14 +379,16 @@ priv fn pick(query: str, key: str, usual: str, all: Vec<str>) -> str {
     if all.contains(asked) { asked } else { usual.clone() }
 }
 
-priv fn ranks_page(guilds: bool, query: str, visit: pages.Visit) -> Vec<u8> needs { Guild, Abroad } {
+priv fn ranks_page(guilds: bool, query: str, visit: pages.Visit) -> Vec<u8> needs { Guild, Abroad, std.sys.Stdio } {
     let ask = pages.Ask { what: pick(query, "what", "raids", if guilds { ["raids", "wars"] } else { ["raids", "wars", "playtime"] }), when: pick(query, "when", "7d", ["1d", "7d", "30d", "all"]), raid: "", you: "" }
     if guilds && ask.what == "raids" { ask.raid = pick(query, "raid", "", [r.key.clone() for r in look.RAIDS]) }
     let path = if !guilds { "/public/global/player-rankings?metric=${ask.what}&range=${ask.when}" }
         else if ask.what == "wars" { "/public/global/guild-war-rankings?range=${ask.when}" }
         else { "/public/global/guild-raid-rankings?range=${ask.when}${if ask.raid.is_empty() { "" } else { "&raid=${if ask.raid == "twp" { "wtp" } else { ask.raid.clone() }}" }}" }
     if Abroad.ask(path, 120) is .Said(text) {
-        if (try { if guilds { guild_ranks(text, ask)? } else { player_ranks(text, ask)? } }) is .Ok(r) {
+        let read = try { if guilds { guild_ranks(text, ask)? } else { player_ranks(text, ask)? } }
+        if read is .Err(why) { std.sys.Stdio.eprintln("the ranking $path could not be read: $why") }
+        if read is .Ok(r) {
             let ranks = r.clone()
             for i in 0..ranks.rows.len() { if guilds && Guild.flag(ranks.rows[i].uuid).is_none() { ranks.rows[i].flag = "" } }
             return pages.rankings(ranks, Guild.roll(), visit)
@@ -395,27 +397,35 @@ priv fn ranks_page(guilds: bool, query: str, visit: pages.Visit) -> Vec<u8> need
     pages.rankings(pages.Ranks { of: if guilds { "guilds" } else { "players" }, what: ask.what.clone(), when: ask.when.clone(), raid: ask.raid.clone(), unit: "", since: "", rows: [] }, Guild.roll(), visit)
 }
 
-priv fn absent(req: http.Request, what: str, name: str, busy: bool, visit: pages.Visit) -> http.Response needs { Guild } {
-    let answer = page(req, pages.nowhere(what, name, busy, Guild.roll(), visit))
-    answer.status = if busy { 503 } else { 404 }
-    if busy { answer.with_header("Retry-After", "60") } else { answer }
+priv fn absent(req: http.Request, what: str, name: str, gap: pages.Gap, visit: pages.Visit) -> http.Response needs { Guild } {
+    let answer = page(req, pages.nowhere(what, name, gap, Guild.roll(), visit))
+    match gap {
+        .Unknown => { answer.status = 404; answer }
+        .Busy => { answer.status = 503; answer.with_header("Retry-After", "60") }
+        .Broken => { answer.status = 500; answer }
+    }
 }
 
-priv fn hall_page(req: http.Request, name: str, by: str, visit: pages.Visit) -> http.Response needs { Guild, Abroad } {
+priv fn unread(req: http.Request, what: str, name: str, why: std.json.Bad, visit: pages.Visit) -> http.Response needs { Guild, std.sys.Stdio } {
+    std.sys.Stdio.eprintln("the $what $name could not be read: $why")
+    absent(req, what, name, .Broken, visit)
+}
+
+priv fn hall_page(req: http.Request, name: str, by: str, visit: pages.Visit) -> http.Response needs { Guild, Abroad, std.sys.Stdio } {
     match Abroad.ask(named_path("/internal/site/guild?name=", name), 300) {
         .Said(text) => {
-            let .Ok(h) = try castle(text, by, visit.now) else { return absent(req, "guild", name, true, visit) }
+            let h = castle(text, by, visit.now) catch { why => return unread(req, "guild", name, why, visit) }
             if h.name != name { return moved(look.at_guild(h.name)) }
             if !h.cloth.is_empty() { Abroad.hoist(h.uuid, h.cloth) }
             let running = match Guild.glory().season { .Some(s) => s.number, .None => 0 }
             page(req, pages.hall(h, running, Guild.roll(), visit))
         }
-        .Nobody => absent(req, "guild", name, false, visit),
-        .Busy => absent(req, "guild", name, true, visit),
+        .Nobody => absent(req, "guild", name, .Unknown, visit),
+        .Busy => absent(req, "guild", name, .Busy, visit),
     }
 }
 
-priv fn player_page(req: http.Request, name: str, visit: pages.Visit) -> http.Response needs { Guild, Abroad } {
+priv fn player_page(req: http.Request, name: str, visit: pages.Visit) -> http.Response needs { Guild, Abroad, std.sys.Stdio } {
     if Guild.profile(name) is .Some(p) {
         if p.who.name != name { return moved("/stats/player/${p.who.name}") }
         return page(req, pages.player(p, Guild.holders(), Guild.catalog(), Guild.ladders(p.who.name, p.who.name == visit.name()), visit))
@@ -423,12 +433,12 @@ priv fn player_page(req: http.Request, name: str, visit: pages.Visit) -> http.Re
     let first = first_day(visit.now)
     match Abroad.ask(named_path("/internal/site/player?from=${std.time.format_date(date(first))}&name=", name), 300) {
         .Said(text) => {
-            let .Ok(p) = try somebody(text, first, visit.now) else { return absent(req, "player", name, true, visit) }
+            let p = somebody(text, first, visit.now) catch { why => return unread(req, "player", name, why, visit) }
             if p.who.name != name { return moved("/stats/player/${p.who.name}") }
             page(req, pages.player(p, [], Guild.catalog(), [], visit))
         }
-        .Nobody => absent(req, "player", name, false, visit),
-        .Busy => absent(req, "player", name, true, visit),
+        .Nobody => absent(req, "player", name, .Unknown, visit),
+        .Busy => absent(req, "player", name, .Busy, visit),
     }
 }
 

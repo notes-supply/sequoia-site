@@ -105,7 +105,7 @@ priv struct Leaf {
 @derive(std.Json)
 priv struct Castle {
     uuid: str, name: str, prefix: str = "", level: Option<u32> = .None, page: Option<Leaf> = .None
-    kinds: Map<str, str> = Map.new(), days: Vec<(i64, i64, u32)> = [], online: Vec<str> = []
+    kinds: Map<str, str> = Map.new(), days: Vec<(i64, Option<i64>, u32)> = [], online: Vec<str> = []
 }
 
 pub fn castle(text: str, by: str, now: i64) -> pages.Hall fails { std.json.Bad } {
@@ -114,7 +114,10 @@ pub fn castle(text: str, by: str, now: i64) -> pages.Hall fails { std.json.Bad }
     let leaf = c.page.clone() ?? Leaf {}
     let days: Vec<pages.Day> = []
     if !c.days.is_empty() { for i in 0..30i64 { days.push(pages.Day { name: look.short_day(now / 86_400 - 29 + i), parts: Vec.filled(look.RAIDS.len(), 0) }) } }
-    for (day, kind, n) in c.days { if day >= 0 && day < 30 && kinds.get_cloned("$kind") is .Some(at) { days[day.to_u64()].parts[at] += n } }
+    for (day, kind, n) in c.days {
+        let .Some(id) = kind else { continue }
+        if day >= 0 && day < 30 && kinds.get_cloned("$id") is .Some(at) { days[day.to_u64()].parts[at] += n }
+    }
     let members = [pages.Seat { uuid: m.uuid.clone(), name: m.name.clone(), rank: m.rank.clone(), joined: m.joined, last: m.last, given: m.given, raids: m.raids, wars: m.wars, online: c.online.contains(m.uuid) } for m in leaf.members]
     let online: u64 = 0
     for m in members { if m.online { online += 1 } }
