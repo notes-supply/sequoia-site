@@ -4,13 +4,15 @@ pub shareable service Backend {
     fn read(path: str) -> Option<str>
     fn save(slug: str, revision: u32, by: str, plan: str) -> u16
     fn who(token: str) -> Option<str>
-    fn skin(id: str) -> Option<Vec<u8>>
+    fn skin(id: str) -> Option<Skin>
     fn owned(token: str) -> Option<str>
     fn change(token: str, what: str, body: str) -> u16
     fn choose(id: str, level: str) -> u16
     fn ask(path: str) -> (u16, str)
     fn sight(id: str) -> Option<Vec<u8>>
 }
+
+pub struct Skin { pub sheet: Vec<u8>, pub is_real: bool }
 
 pub struct Places { pub api: str, pub accounts: str, pub faces: str, pub token: str }
 
@@ -25,6 +27,8 @@ priv fn fetch(url: str, token: str, wait: http.ClientTimeout) -> Option<http.Cli
     if answer.status == 200 { .Some(answer) } else { .None }
 }
 
+priv fn skin_in(answer: http.ClientResponse) -> Skin { Skin { sheet: answer.bytes().to_vec(), is_real: answer.header("x-nmsr-fallback").is_none() } }
+
 pub layer Backend.Live(move at: Places): Backend needs { http.Client } {
     fn read(path: str) -> Option<str> { (try fetch("${at.api}$path", if path.starts_with("/internal/") { at.token } else { "" }, LATER)?.text()).ok() }
     fn save(slug: str, revision: u32, by: str, plan: str) -> u16 {
@@ -37,9 +41,12 @@ pub layer Backend.Live(move at: Places): Backend needs { http.Client } {
         let .Ok(answer) = try http.Client.get("${at.api}$path", http.RequestOptions { bearer, timeout: .Some(PATIENT), max_response_bytes: .Some(4_000_000) }) else { return (503, "") }
         (answer.status, (try answer.text()).ok() ?? "")
     }
-    fn sight(id: str) -> Option<Vec<u8>> { .Some(fetch("${at.faces}/skin/$id", "", SOON)?.bytes().to_vec()) }
+    fn sight(id: str) -> Option<Vec<u8>> {
+        let worn = skin_in(fetch("${at.faces}/skin/$id", "", SOON)?)
+        if worn.is_real { .Some(worn.sheet) } else { .None }
+    }
     fn who(token: str) -> Option<str> { (try fetch("${at.accounts}/auth/web/me", token, SOON)?.text()).ok() }
-    fn skin(id: str) -> Option<Vec<u8>> { .Some(fetch("${at.faces}/skin/$id", "", LATER)?.bytes().to_vec()) }
+    fn skin(id: str) -> Option<Skin> { .Some(skin_in(fetch("${at.faces}/skin/$id", "", LATER)?)) }
     fn owned(token: str) -> Option<str> { (try fetch("${at.accounts}/auth/web/accounts", token, SOON)?.text()).ok() }
     fn change(token: str, what: str, body: str) -> u16 {
         let options = http.RequestOptions { bearer: .Some(token.clone()), headers: [("Content-Type", "application/json")], timeout: .Some(SOON) }
@@ -73,7 +80,7 @@ pub layer Backend.Folder(move at: str): Backend needs { std.sys.Fs } {
      }
     fn sight(id: str) -> Option<Vec<u8>> { (try std.sys.Fs.read("$at/skins/$id.png")).ok() }
     fn who(_token: str) -> Option<str> { .None }
-    fn skin(id: str) -> Option<Vec<u8>> { (try std.sys.Fs.read("$at/skins/$id.png")).ok() }
+    fn skin(id: str) -> Option<Skin> { .Some(Skin { sheet: (try std.sys.Fs.read("$at/skins/$id.png")).ok()?, is_real: true }) }
     fn owned(_token: str) -> Option<str> { (try std.sys.Fs.read_text("$at/accounts.json")).ok() }
     fn change(_token: str, _what: str, _body: str) -> u16 { 200 }
     fn choose(id: str, level: str) -> u16 { if (try std.sys.Fs.write("$at/${file_of("notifications/$id")}", std.bytes.of_str("{\"dm_level\":\"$level\"}"))).is_ok() { 200 } else { 503 } }
