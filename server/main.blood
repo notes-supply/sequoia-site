@@ -367,7 +367,7 @@ priv fn named_path(start: str, name: str) -> str {
 }
 
 priv fn way_to(name: str) -> str needs { Guild, Abroad } {
-    if Guild.profile(name) is .Some(p) { return "/stats/player/${p.who.name}" }
+    if Guild.profile(name, "") is .Some(p) { return "/stats/player/${p.who.name}" }
     if Abroad.ask(named_path("/internal/site/search?name=", name.lower()), 300) is .Said(text) {
         if (try std.json.decode<live.Hits>(text)) is .Ok(found) {
             for (player, _) in found.players { if std.text.eq_ignore_ascii_case(player, name) { return "/stats/player/$player" } }
@@ -429,7 +429,7 @@ priv fn hall_page(req: http.Request, name: str, by: str, visit: pages.Visit) -> 
 }
 
 priv fn player_page(req: http.Request, name: str, visit: pages.Visit) -> http.Response needs { Guild, Abroad, std.sys.Stdio } {
-    if Guild.profile(name) is .Some(p) {
+    if Guild.profile(name, visit.name()) is .Some(p) {
         if p.who.name != name { return moved("/stats/player/${p.who.name}") }
         return page(req, pages.player(p, Guild.holders(), Guild.catalog(), Guild.ladders(p.who.name, p.who.name == visit.name()), visit))
     }

@@ -14,7 +14,7 @@ pub shareable service Keeper {
     fn beat(n: u64)
 }
 
-priv struct Shelf { world: World = World {}, plans: Vec<look.Plan> = [], results: Map<str, Record> = Map.new(), races: Map<str, Vec<Lap>> = Map.new(), heroes: Map<str, Hero> = Map.new(), depths: Map<str, Depth> = Map.new(), merits: Option<Merits> = .None, got: Vec<Got> = [], boards: Vec<Standing> = [], season: Option<look.Season> = .None, count: Counted = Counted {}, flags: Map<str, str> = Map.new(), drawings: Vec<Drawing> = [] }
+priv struct Shelf { world: World = World {}, plans: Vec<look.Plan> = [], results: Map<str, Record> = Map.new(), races: Map<str, Vec<Lap>> = Map.new(), heroes: Map<str, Hero> = Map.new(), depths: Map<str, Depth> = Map.new(), merits: Option<Merits> = .None, got: Vec<Got> = [], boards: Vec<Standing> = [], season: Option<look.Season> = .None, count: Counted = Counted {}, flags: Map<str, str> = Map.new(), drawings: Vec<Drawing> = [], runs: Vec<Run> = [] }
 
 priv struct Stock { everyone: Option<Everyone> = .None, feed: Option<Feed> = .None, spent: Map<str, Vec<Spent>> = Map.new(), first: i64 = 0, faces: Map<str, art.Pic> = Map.new(), unsure: Set<str> = Set.new(), names: Vec<str> = [] }
 
@@ -67,6 +67,17 @@ priv fn restock(mut stock: Stock, now: i64, whole: bool) -> bool needs { Backend
         true
     }
     done.is_some()
+}
+
+priv fn recall(kept: std.sync.Mutex<Shelf>, whole: bool) needs { Backend, std.sys.Clock } {
+    let today = clock() / 86_400
+    let old: Vec<Run> = kept.with { s => s.runs.clone() }
+    let oldest = (today - LATELY + 1) * 86_400
+    let from = if whole || old.is_empty() { oldest } else { (today - 1) * 86_400 }
+    let .Ok(fresh) = try read_runs(Backend.read("/internal/site/runs?from=${std.time.format_date(date(from / 86_400))}") ?? "") else { return }
+    let all = [r.clone() for r in old if r.at >= oldest && r.at < from]
+    for r in fresh { all.push(r.clone()) }
+    kept.with { mut s => s.runs = all.clone() }
 }
 
 priv fn everybody(people: Vec<Member>, plans: Vec<look.Plan>, results: Map<str, Record>) -> Vec<str> {
@@ -129,7 +140,7 @@ pub layer Hall: Guild, Plans, Crowd, Keeper needs { Place, Backend, http.SseHub,
     }
     fn viewer(who: str) -> Option<pages.Viewer> { kept.with { s => viewer_of(s.world, who) } }
     fn board(ask: pages.Ask) -> pages.Board { kept.with { s => board_of(s.world, ask) } }
-    fn profile(name: str) -> Option<pages.Profile> { kept.with { s => profile_of(s.world, name) } }
+    fn profile(name: str, you: str) -> Option<pages.Profile> { kept.with { s => profile_of(s.world, s.runs, name, you) } }
     fn leaders(lead: str) -> Vec<look.Leader> { kept.with { s => leaders_of(s.world, lead) } }
     fn online() -> Vec<look.Person> { kept.with { s => [m.who.clone() for m in s.world.people if m.online && m.member] } }
     fn holders() -> Vec<pages.Holder> { kept.with { s => [pages.Holder { who: m.who.clone(), titles: m.titles.clone() } for m in s.world.people if m.member] } }
@@ -189,12 +200,15 @@ pub layer Hall: Guild, Plans, Crowd, Keeper needs { Place, Backend, http.SseHub,
         follow(kept, kept.with { s => s.plans.clone() }, true)
         boast(kept)
         count(kept, true)
+        recall(kept, true)
         true
     }
     fn beat(n: u64) {
         if n % 20 == 0 { let _ = refresh(kept, back, n % 1200 == 0) }
         if n % 100 == 50 { boast(kept) }
+        let before = kept.with { s => s.count.newest }
         count(kept, n % 100 == 50)
+        if n % 20 == 5 || kept.with({ s => s.count.newest }) != before { recall(kept, n % 1200 == 5) }
         if n % 1200 == 2 { scout(kept); let _ = refresh(kept, back, false) }
         let now = clock()
         let plans: Vec<look.Plan> = kept.with { s => s.plans.clone() }

@@ -1,0 +1,100 @@
+namespace server
+
+@derive(std.Json)
+priv struct Logged { people: Vec<str> = [], runs: Vec<(i64, str, Vec<u64>)> = [] }
+
+pub struct Run { pub at: i64, pub kind: u64, pub who: Vec<str> }
+
+pub struct Bout { pub kind: u64, pub n: u32, pub first: i64, pub last: i64, pub others: Vec<str> }
+
+pub const LATELY: i64 = 30
+priv const PAUSE: i64 = 3 * 3_600
+priv const ROWS: u64 = 40
+priv const MATES: u64 = 10
+
+pub fn read_runs(text: str) -> Vec<Run> fails { std.json.Bad } {
+    let all = std.json.decode<Logged>(text)?
+    let out: Vec<Run> = []
+    for (at, name, who) in all.runs {
+        let .Some(kind) = kind_called(name) else { continue }
+        out.push(Run { at, kind, who: [all.people[i].clone() for i in who if i < all.people.len()] })
+    }
+    out
+}
+
+priv fn within(a: Vec<str>, b: Vec<str>) -> bool {
+    for id in a { if !b.contains(id) { return false } }
+    true
+}
+
+pub fn bouts(runs: Vec<Run>, who: str, most: u64) -> Vec<Bout> {
+    let out: Vec<Bout> = []
+    let at = runs.len()
+    while at > 0 {
+        at -= 1
+        let run = runs[at].clone()
+        if !run.who.contains(who) { continue }
+        let others = [id.clone() for id in run.who if id != who]
+        if !out.is_empty() {
+            let i = out.len() - 1
+            let wider = within(out[i].others, others)
+            if out[i].kind == run.kind && out[i].first - run.at <= PAUSE && (wider || within(others, out[i].others)) {
+                out[i].n += 1
+                out[i].first = run.at
+                if wider { out[i].others = others }
+                continue
+            }
+        }
+        if out.len() == most { break }
+        out.push(Bout { kind: run.kind, n: 1, first: run.at, last: run.at, others })
+    }
+    out
+}
+
+pub fn partners(runs: Vec<Run>, who: str) -> Vec<(str, Vec<u32>)> {
+    let found: Map<str, Vec<u32>> = Map.new()
+    for run in runs {
+        if !run.who.contains(who) { continue }
+        for id in run.who {
+            if id == who { continue }
+            let parts = found.get_cloned(id) ?? Vec.filled(look.RAIDS.len(), 0)
+            parts[run.kind] += 1
+            let _ = found.insert(id.clone(), parts)
+        }
+    }
+    let out = [(id.clone(), parts.clone()) for (id, parts) in found.entries()]
+    out.sort_by { a, b => if pages.total(a.1) == pages.total(b.1) { a.0.cmp(b.0) } else { pages.total(b.1).cmp(pages.total(a.1)) } }
+    out
+}
+
+priv fn shown(s: World, id: str) -> Option<look.Person> {
+    for m in s.people { if m.id == id { return if m.member && m.hidden != "Private" { .Some(m.who.clone()) } else { .None } } }
+    .None
+}
+
+pub fn month(today: i64) -> Vec<pages.Day> { [pages.Day { name: look.short_day(today - LATELY + 1 + i), parts: Vec.filled(look.RAIDS.len(), 0) } for i in 0..LATELY] }
+
+pub fn lately_of(s: World, runs: Vec<Run>, m: Member, own: bool) -> pages.Lately {
+    if !m.hidden.is_empty() && !own { return pages.Lately {} }
+    let days = month(s.today)
+    if !m.hidden.is_empty() { for run in runs {
+        let at = run.at / 86_400 - s.today + LATELY - 1
+        if at >= 0 && at < LATELY && run.who.contains(m.id) { days[at.to_u64()].parts[run.kind] += 1 }
+    } }
+    for d in m.days {
+        let at = s.since + d.at.to_i64() - s.today + LATELY - 1
+        if at >= 0 && at < LATELY { for k in 0..look.RAIDS.len() { days[at.to_u64()].parts[k] += d.raids[k] + d.away[k] } }
+    }
+    let mates: Vec<pages.Mate> = []
+    for (id, parts) in partners(runs, m.id) {
+        if mates.len() == MATES { break }
+        if shown(s, id) is .Some(who) { mates.push(pages.Mate { who, parts: parts.clone() }) }
+    }
+    let rows: Vec<pages.Bout> = []
+    for b in bouts(runs, m.id, ROWS) {
+        let team: Vec<look.Person> = []
+        for id in b.others { if shown(s, id) is .Some(who) { team.push(who) } }
+        rows.push(pages.Bout { kind: b.kind, n: b.n, first: b.first, last: b.last, team })
+    }
+    pages.Lately { days, bouts: rows, mates }
+}

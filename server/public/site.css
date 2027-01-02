@@ -422,6 +422,41 @@ dd { font-size: var(--title); line-height: 1.15; }
 .by-kind { display: grid; gap: 14px; }
 .by-kind li { display: grid; grid-template-columns: 30px 1fr auto; gap: 4px 12px; align-items: center; }
 .by-kind li > i { grid-column: 2 / 4; height: 10px; background: linear-gradient(#fff6 0 2px, transparent 2px 7px, #0005 7px), var(--c); }
+.lately { display: grid; grid-template: "sums newest" auto "over newest" 1fr / minmax(0, 1fr) minmax(0, 1fr); gap: 0 72px; align-items: start; }
+.lately.alone { grid-template: "sums over" auto / minmax(0, 1fr) minmax(0, 1fr); }
+.lately .over-time { grid-area: over; }
+.lately .newest { grid-area: newest; }
+.lately.alone .pile { height: 300px; }
+.spans-top { display: grid; grid-template-columns: minmax(0, 1fr) 84px 84px; gap: 12px; align-items: baseline; text-align: right; white-space: nowrap; }
+.spans-top h2 { margin-bottom: 20px; text-align: left; }
+.spans li { grid-template-columns: 30px minmax(0, 1fr) 84px 84px; }
+.spans li > i { grid-column: 2 / 5; }
+.spans li > .value { color: var(--c); }
+.spans .none { opacity: 0.4; }
+.spans .sum > :first-child { grid-column: 1 / 3; }
+.spans .sum .value { font-size: var(--title); line-height: 1.1; }
+.spans a { transition: color 0.15s; }
+.spans a:hover { color: #fff; }
+.bouts { margin: 0 -12px; }
+.bouts li { position: relative; display: grid; grid-template: "raid name team n" auto "raid ago team n" auto / 30px minmax(0, 1fr) auto 40px; gap: 0 14px; align-items: center; padding: 8px 12px 10px; transition: background 0.15s; }
+.bouts li:hover { background: color-mix(in srgb, var(--c) 14%, transparent); }
+.bouts .thing { grid-area: raid; }
+.bouts li > .call { grid-area: name; line-height: 1.25; }
+.bouts li > .soft { grid-area: ago; font-size: 16px; line-height: 1.25; }
+.bouts li > .value { grid-area: n; color: var(--c); font-size: var(--title); line-height: 1; }
+.team { grid-area: team; display: flex; gap: 6px; --face: 32px; }
+.team .face { --face: 32px; }
+.team a:hover .face { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px #fff; }
+.bouts .about { width: 360px; }
+.bouts .squad { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.nobody { width: 32px; height: 32px; background: #151926; }
+.lately:has(li.nol:hover) .pile i:not(.nol),
+.lately:has(li.twp:hover) .pile i:not(.twp),
+.lately:has(li.tna:hover) .pile i:not(.tna),
+.lately:has(li.tcc:hover) .pile i:not(.tcc),
+.lately:has(li.notg:hover) .pile i:not(.notg) { opacity: 0.16; }
+.partners { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 72px; }
+.partners li { grid-template: "face who value" 30px "face blocks blocks" 10px / 32px minmax(0, 1fr) auto; }
 .places { width: 100%; border-collapse: collapse; }
 .places th { font-weight: 400; color: var(--soft); text-align: right; padding: 0 0 12px; }
 .places th:first-child { color: var(--ink); text-align: left; }
@@ -1148,7 +1183,9 @@ dd { font-size: var(--title); line-height: 1.15; }
 @media (max-width: 1000px) {
   .portrait .facts { grid-template-columns: repeat(3, max-content); grid-auto-flow: row; }
   .deeds { grid-template-columns: minmax(0, 1fr); }
-  .two, .board, .pair { grid-template-columns: minmax(0, 1fr); }
+  .two, .board, .pair, .partners { grid-template-columns: minmax(0, 1fr); }
+  .lately, .lately.alone { grid-template: "sums" auto "over" auto "newest" auto / minmax(0, 1fr); }
+  .newest { margin-top: 56px; }
   .whens { justify-content: flex-start; }
   .beside { position: static; }
 }
@@ -1227,6 +1264,13 @@ dd { font-size: var(--title); line-height: 1.15; }
   .place-3 .stump { height: 30px; }
   .stumps .rank, .race .rank, .spark,  .ladder .rank { display: none; }
   .race li { grid-template: "place face who moved value" 30px "place face blocks blocks blocks" 10px / 28px 32px minmax(0, 1fr) 34px 62px; gap: 5px 10px; }
+  .partners li { grid-template: "face who value" 30px "face blocks blocks" 10px / 32px minmax(0, 1fr) auto; }
+  .partners .rank { display: inline; }
+  .spans-top { grid-template-columns: minmax(0, 1fr) 52px 62px; gap: 8px; font-size: 15px; }
+  .spans li { grid-template-columns: 26px minmax(0, 1fr) 52px 62px; gap: 4px 8px; font-size: 15px; }
+  .spans .sum .value { font-size: 22px; }
+  .bouts li { grid-template: "raid name name n" auto "raid ago team n" auto / 30px minmax(0, 1fr) auto 36px; gap: 4px 12px; }
+  .team .face, .nobody { --face: 24px; width: 24px; height: 24px; }
   .portrait .stars { mask-image: linear-gradient(#000 calc(100% - 488px), rgb(0 0 0 / 0.15) calc(100% - 366px) calc(100% - 152px), #000); }
   .facts { grid-template-columns: repeat(2, max-content); gap: 12px 30px; }
   .year { grid-auto-columns: 15px; overflow-x: auto; padding-bottom: 8px; }

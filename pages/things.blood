@@ -46,6 +46,12 @@ pub struct Board { pub kinds: Vec<Kind>, pub what: str, pub when: str, pub raid:
 
 pub struct Places { pub what: str, pub week: str, pub month: str, pub ever: str }
 
+pub struct Mate { pub who: look.Person, pub parts: Vec<u32> }
+
+pub struct Bout { pub kind: u64, pub n: u32, pub first: i64, pub last: i64, pub team: Vec<look.Person> }
+
+pub struct Lately { pub days: Vec<Day> = [], pub bouts: Vec<Bout> = [], pub mates: Vec<Mate> = [] }
+
 pub struct Profile {
     pub who: look.Person
     pub joined: str
@@ -64,6 +70,7 @@ pub struct Profile {
     pub prefix: str = ""
     pub spots: Vec<look.Standing> = []
     pub past: Vec<Stay> = []
+    pub lately: Lately = Lately {}
 }
 
 pub struct Front { pub now: Option<Event>, pub online: Vec<look.Person>, pub masters: Vec<look.Leader>, pub novices: Vec<look.Leader>, pub members: u64, pub glory: Glory, pub totals: live.Totals }

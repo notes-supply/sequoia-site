@@ -10,7 +10,7 @@ pub shareable service Guild {
     fn record(plan: look.Plan) -> Record
     fn viewer(who: str) -> Option<pages.Viewer>
     fn board(ask: pages.Ask) -> pages.Board
-    fn profile(name: str) -> Option<pages.Profile>
+    fn profile(name: str, you: str) -> Option<pages.Profile>
     fn leaders(lead: str) -> Vec<look.Leader>
     fn online() -> Vec<look.Person>
     fn holders() -> Vec<pages.Holder>
@@ -31,12 +31,12 @@ priv fn leaders_of(s: World, lead: str) -> Vec<look.Leader> {
     [look.Leader { who: m.who.clone(), online: m.online, facts: m.facts.slice(0, std.num.min(3, m.facts.len())), hidden: m.hidden.clone() } for m in s.people if m.lead == lead]
 }
 
-priv fn profile_of(s: World, name: str) -> Option<pages.Profile> {
+priv fn profile_of(s: World, runs: Vec<Run>, name: str, you: str) -> Option<pages.Profile> {
     for m in s.people {
         if !std.text.eq_ignore_ascii_case(m.who.name, name) { continue }
         return .Some(pages.Profile {
             who: m.who.clone(), joined: m.joined.clone(), seen: m.seen.clone(), facts: m.facts.clone(), places: places_of(s, m.who.name),
-            raids: m.raids.clone(), professions: m.professions.clone(), craft: place_in(s, "professions", "all", m.who.name), hidden: m.hidden.clone(), titles: m.titles.clone(), year: m.year.clone(), since: std.time.format_date(date(s.since)),
+            raids: m.raids.clone(), professions: m.professions.clone(), craft: place_in(s, "professions", "all", m.who.name), hidden: m.hidden.clone(), titles: m.titles.clone(), year: m.year.clone(), since: std.time.format_date(date(s.since)), lately: lately_of(s, runs, m, m.who.name == you),
         })
     }
     .None

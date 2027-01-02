@@ -1,0 +1,51 @@
+namespace server
+
+priv const OAK: i64 = 20_000 * 86_400
+
+priv fn went(minutes: i64, kind: u64, who: Vec<str>) -> Run { Run { at: OAK + minutes * 60, kind, who: who.clone() } }
+
+test "runs are read by raid, and unknown raids are left out" {
+    let all = read_runs("{\"people\":[\"a\",\"b\"],\"runs\":[[5,\"Orphion's Nexus of Light\",[0,1]],[9,\"The Wartorn Palace\",[1]],[12,\"A new one\",[0]]]}")?
+    assert all.len() == 2 && all[0].kind == 0 && all[0].who == ["a", "b"] && all[1].at == 9 && all[1].who == ["b"]
+}
+
+test "the same raid with the same team becomes one row, newest first" {
+    let rows = bouts([went(0, 0, ["a", "b", "c", "d"]), went(20, 0, ["a", "b", "c"]), went(40, 0, ["a", "b", "c", "d"]), went(60, 1, ["a", "b", "c", "d"]), went(70, 1, ["b", "c"])], "a", 40)
+    assert rows.len() == 2 && rows[0].kind == 1 && rows[0].n == 1
+    assert rows[1].n == 3 && rows[1].others == ["b", "c", "d"] && rows[1].first == OAK && rows[1].last == OAK + 2_400
+}
+
+test "a long pause, another team or another raid starts a new row" {
+    let rows = bouts([went(0, 0, ["a", "b"]), went(200, 0, ["a", "b"]), went(210, 0, ["a", "c"]), went(220, 2, ["a", "c"])], "a", 40)
+    assert rows.len() == 4 && rows[0].kind == 2 && rows[3].last == OAK
+    assert bouts([went(0, 0, ["a", "b"]), went(200, 0, ["a", "b"])], "a", 1).len() == 1
+}
+
+test "partners are counted by raid, most raids first" {
+    let all = partners([went(0, 0, ["a", "b"]), went(1, 1, ["a", "b", "c"]), went(2, 1, ["b", "c"])], "a")
+    assert all.len() == 2 && all[0].0 == "b" && all[0].1[0] == 1 && all[0].1[1] == 1 && pages.total(all[1].1) == 1
+}
+
+priv fn someone(id: str, hidden: str, move days: Vec<Spent>) -> Member {
+    Member {
+        id: id.clone(), who: look.Person { name: id.upper() }, member: true, online: false, lead: "", joined: "", seen: "", facts: [], raids: [], wars: 0, hours: 0,
+        professions: [], year: [], hidden: hidden.clone(), titles: look.Titles {}, days,
+    }
+}
+
+test "private members keep their raids to themselves" {
+    let spent: Vec<Spent> = [Spent { at: 9, hours: 0, wars: 0, raids: [2, 0, 0, 0, 0], away: [0, 1, 0, 0, 0] }]
+    let s = World { since: 19_991, today: 20_000, people: [someone("a", "", move spent), someone("b", "Private", []), someone("c", "", [])] }
+    let runs: Vec<Run> = [went(0, 0, ["a", "b", "c"]), went(9, 0, ["a", "b", "c"])]
+    let open = lately_of(s, runs, s.people[0], false)
+    assert pages.total(open.days[29].parts) == 3 && open.days[29].parts[1] == 1 && open.bouts.len() == 1 && open.bouts[0].n == 2
+    assert open.bouts[0].team.len() == 1 && open.bouts[0].team[0].name == "C" && open.mates.len() == 1 && open.mates[0].who.name == "C"
+    assert lately_of(s, runs, s.people[1], false).days.is_empty() && lately_of(s, runs, s.people[1], false).bouts.is_empty()
+    let own = lately_of(s, runs, s.people[1], true)
+    assert own.days[29].parts[0] == 2 && own.bouts.len() == 1 && own.mates.len() == 2
+}
+
+test "a player from another guild shows the last 30 days by raid" {
+    let p = somebody("{\"uuid\":\"1\",\"name\":\"Acorn\",\"raids\":9,\"lately\":[[10,7,4],[9,5,2],[10,1,3]],$RAID_IDS}", 20_000, 20_010 * 86_400)?
+    assert p.lately.days.len() == 30 && p.lately.days[29].parts[1] == 4 && p.lately.days[28].parts[0] == 2 && pages.total(p.lately.days[29].parts) == 4
+}

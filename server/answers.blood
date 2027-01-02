@@ -54,12 +54,17 @@ pub fn Feed.leaders(f: Feed) -> Vec<str> {
     out
 }
 
-pub struct Spent { pub at: u32, pub hours: u32, pub wars: u32, pub raids: Vec<u32>, pub away: u32 }
+pub struct Spent { pub at: u32, pub hours: u32, pub wars: u32, pub raids: Vec<u32>, pub away: Vec<u32> }
 
 priv fn raid_kinds(kinds: Map<str, str>) -> Map<str, u64> {
     let out: Map<str, u64> = Map.new()
-    kinds.for_each { id, name => for i in 0..look.RAIDS.len() { if name.contains(look.RAIDS[i].name.replace("The ", "")) { let _ = out.insert(id.clone(), i) } } }
+    kinds.for_each { id, name => if kind_called(name) is .Some(i) { let _ = out.insert(id.clone(), i) } }
     out
+}
+
+priv fn kind_called(name: str) -> Option<u64> {
+    for i in 0..look.RAIDS.len() { if name.contains(look.RAIDS[i].name.replace("The ", "")) { return .Some(i) } }
+    .None
 }
 
 priv fn by_raid(counts: Map<str, u32>, kinds: Map<str, u64>) -> Vec<u32> {
@@ -76,7 +81,7 @@ pub fn read_days(text: str, kinds: Map<str, u64>, shift: u32) -> Map<str, Vec<Sp
         let days: Vec<Spent> = []
         while rows.next_elem()? is .Some(row) {
             let here = by_raid(row.index(4)?.decode<Map<str, u32>>()?, kinds)
-            let away = pages.total(by_raid(row.index(5)?.decode<Map<str, u32>>()?, kinds))
+            let away = by_raid(row.index(5)?.decode<Map<str, u32>>()?, kinds)
             days.push(Spent { at: shift + row.index(0)?.as_u64()?.to_u32(), hours: row.index(1)?.as_u64()?.to_u32(), wars: row.index(2)?.as_u64()?.to_u32(), raids: here, away })
         }
         let _ = out.insert(std.text.from_utf8_lossy(player.key_raw), move days)

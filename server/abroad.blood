@@ -69,7 +69,7 @@ priv struct Somebody {
     uuid: str, name: str, guild: str = "", prefix: str = "", guild_rank: str = "", online: bool = false, seen: i64 = 0, known: bool = false
     raids: Option<u32> = .None, by_raid: Map<str, u32> = Map.new(), guild_raids: Option<u32> = .None, wars: u32 = 0, hours: u32 = 0, level: u32 = 0, quests: u32 = 0
     support: str = "", staff: str = "", crafts: Map<str, u32> = Map.new(), boards: Map<str, i64> = Map.new()
-    days: Vec<(i64, u32)> = [], past: Vec<pages.Stay> = [], joined: i64 = 0, kinds: Map<str, str> = Map.new()
+    days: Vec<(i64, u32)> = [], lately: Vec<(i64, i64, u32)> = [], past: Vec<pages.Stay> = [], joined: i64 = 0, kinds: Map<str, str> = Map.new()
 }
 
 pub fn somebody(text: str, first: i64, now: i64) -> pages.Profile fails { std.json.Bad } {
@@ -82,13 +82,18 @@ pub fn somebody(text: str, first: i64, now: i64) -> pages.Profile fails { std.js
     } else { [] }
     let year: Vec<u32> = Vec.filled((now / 86_400 - first + 1).to_u64(), 0)
     for (day, n) in p.days { if day >= 0 && day.to_u64() < year.len() { year[day.to_u64()] = n } }
+    let lately = month(now / 86_400)
+    for (day, kind, n) in p.lately {
+        let at = first + day - now / 86_400 + LATELY - 1
+        if at >= 0 && at < LATELY && kinds.get_cloned("$kind") is .Some(k) { lately[at.to_u64()].parts[k] += n }
+    }
     let days = now / 86_400 - p.seen / 86_400
     pages.Profile {
         who: look.Person { name: p.name.clone() }, joined: "", places: [], craft: "", since: std.time.format_date(date(first)), year, facts, raids: by_raid(p.by_raid, kinds)
         seen: if p.online { "Online" } else if p.seen == 0 { "" } else if days <= 0 { "Seen today" } else if days == 1 { "Seen yesterday" } else if days < 60 { "Seen $days days ago" } else { "Seen in ${pages.month(p.seen)}" }
         professions: if p.crafts.is_empty() || p.raids.is_none() { [] } else { [p.crafts.get_cloned(name.lower()) ?? 0 for name in pages.PROFESSIONS] }, hidden: if p.raids.is_some() { "" } else if p.known { "Private" } else { "Unknown" }
         titles: look.Titles { guild: p.guild_rank.clone(), support: p.support.lower().replace("+", "plus"), staff: p.staff.clone() }
-        uuid: p.uuid.clone(), guild: p.guild.clone(), prefix: p.prefix.clone(), spots: look.player_spots(p.boards)
+        uuid: p.uuid.clone(), guild: p.guild.clone(), prefix: p.prefix.clone(), spots: look.player_spots(p.boards), lately: pages.Lately { days: if p.lately.is_empty() { [] } else { lately } }
         past: [if s.gone == 0 && p.joined > 0 { pages.Stay { joined: p.joined, earlier: false, ..s.clone() } } else { s.clone() } for s in p.past]
     }
 }

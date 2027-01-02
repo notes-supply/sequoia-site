@@ -186,6 +186,7 @@ pub fn player(p: Profile, all: Vec<Holder>, catalog: look.Catalog, ladders: Vec<
                 v.div(class: "feet") { v => if away { look.figure(p.uuid, p.who.name, mut v) } else { look.standing(p.who.name, mut v) } }
             }, mut v)
             v.div(class: "page") { v =>
+                lately(p, visit.now, mut v)
                 if !p.spots.is_empty() { v.section { v => v.h2 { v => v.text("Leaderboards") }; spots(p.spots, mut v) } }
                 if !away || !p.guild.is_empty() || !p.titles.support.is_empty() { v.section { v =>
                     v.h2 { v => v.text(if away { "Ranks" } else { "Titles" }) }

@@ -1,0 +1,89 @@
+namespace pages
+
+priv const ROWS: u64 = 9
+
+priv fn added(days: Vec<Day>, last: u64) -> Vec<u32> {
+    let sums: Vec<u32> = Vec.filled(look.RAIDS.len(), 0)
+    for i in days.len() - std.num.min(last, days.len())..days.len() { for k in 0..sums.len() { sums[k] += days[i].parts[k] } }
+    sums
+}
+
+pub fn lately(p: Profile, now: i64, mut v: web.View<()>) {
+    let l = p.lately
+    let (week, month) = (added(l.days, 7), added(l.days, 30))
+    if total(month) == 0 && l.bouts.is_empty() { return }
+    v.section(class: if l.bouts.is_empty() { "lately alone" } else { "lately" }) { v =>
+        v.div { v =>
+            v.div(class: "spans-top") { v => v.h2 { v => v.text("Guild raids") }; v.cls_text("span", "soft", "7 days"); v.cls_text("span", "soft", "30 days") }
+            spans(week, month, mut v)
+        }
+        v.div(class: "over-time") { v => chart(l.days, "raids", mut v) }
+        if !l.bouts.is_empty() {
+            v.div(class: "newest") { v =>
+                v.h2 { v => v.text("Latest") }
+                v.ol(class: "bouts") { v => for i in 0..l.bouts.len() { bout(p.who, l.bouts[i], i, now, mut v) } }
+                look.more(l.bouts.len(), ROWS, mut v)
+            }
+        }
+    }
+    if !l.mates.is_empty() { v.section { v =>
+        v.div(class: "ends") { v => v.h2 { v => v.text("Most raids with") }; v.p(class: "soft") { v => v.text("30 days") } }
+        v.ol(class: "race partners") { v => for m in l.mates { partner(m, total(l.mates[0].parts), mut v) } }
+    } }
+}
+
+priv fn spans(week: Vec<u32>, month: Vec<u32>, mut v: web.View<()>) {
+    let most: u32 = 1
+    for n in month { most = std.num.max(most, n) }
+    v.ul(class: "by-kind spans") { v =>
+        v.li(class: "sum") { v => v.span { v => v.text("All raids") }; v.cls_text("b", "value", look.grouped(total(week))); v.cls_text("b", "value", look.grouped(total(month))) }
+        for i in 0..look.RAIDS.len() {
+            v.li(class: look.RAIDS[i].key) { v =>
+                look.thing("raid_${look.RAIDS[i].key}.png", mut v)
+                v.link("/stats?what=raids&when=30d&raid=${look.RAIDS[i].key}") { v => v.text(look.RAIDS[i].name) }
+                for n in [week[i], month[i]] { v.cls_text("b", if n == 0 { "value none" } else { "value" }, look.grouped(n)) }
+                v.el("i") { v => v.attr("style", "width:${month[i].to_f32() * 100.0 / most.to_f32()}%") }
+            }
+        }
+    }
+}
+
+priv fn bout(who: look.Person, b: Bout, at: u64, now: i64, mut v: web.View<()>) {
+    let raid = look.RAIDS[b.kind]
+    let class = if at < ROWS { raid.key.clone() } else { "${raid.key} far" }
+    let ago = look.ago(now - b.last)
+    v.li(class: class) { v =>
+        look.thing("raid_${raid.key}.png", mut v)
+        v.cls_text("span", "call", raid.name)
+        v.cls_text("span", "soft", ago)
+        v.cls("span", "team") { v =>
+            for mate in b.team { v.link("/stats/player/${mate.name}", label: mate.name) { v => look.face(mate.name, mut v) } }
+            for _ in std.num.min(b.team.len(), 3)..3 { v.el("i", class: "nobody") { _ => } }
+        }
+        v.cls_text("b", "value", "${b.n}")
+        v.div(class: "tip about", role: "tooltip") { v =>
+            v.cls_text("b", "tip-title", raid.name)
+            v.div(class: "squad") { v =>
+                stands(who.name, mut v)
+                for mate in b.team { stands(mate.name, mut v) }
+            }
+            v.dl(class: "earned") { v =>
+                term("Raids", "${b.n}", mut v)
+                if b.n > 1 { term("First", look.ago(now - b.first), mut v) }
+                term(if b.n > 1 { "Last" } else { "Done" }, ago, mut v)
+            }
+        }
+    }
+}
+
+priv fn stands(name: str, mut v: web.View<()>) { v.span { v => look.standing(name, mut v); v.cls_text("span", "call", name) } }
+
+priv fn partner(m: Mate, most: u32, mut v: web.View<()>) {
+    v.li { v =>
+        look.face(m.who.name, mut v)
+        look.named(m.who, mut v)
+        v.cls_text("b", "value", look.grouped(total(m.parts)))
+        blocks(m.parts, most, false, mut v)
+        look.card(m.who, "${look.grouped(total(m.parts))} raids together", { v => parted(m.parts, "raids", mut v) }, mut v)
+    }
+}
