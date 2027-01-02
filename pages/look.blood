@@ -16,7 +16,7 @@ pub fn Visit.hidden(visit: Visit) -> bool {
 
 pub fn sitemap() -> str {
     let out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">"
-    for path in ["/", "/guild", "/stats", "/stats/guilds", "/stats/players", "/achievements", "/services", "/services/bagshop", "/services/tower-calc", "/news", "/legal", "/licenses"] { out.push("<url><loc>$HOME$path</loc></url>") }
+    for path in ["/", "/guild", "/stats", "/stats/guilds", "/stats/players", "/achievements", "/services", "/services/bagshop", "/news", "/legal", "/licenses"] { out.push("<url><loc>$HOME$path</loc></url>") }
     "$out</urlset>"
 }
 
