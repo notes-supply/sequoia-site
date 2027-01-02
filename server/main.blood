@@ -147,7 +147,7 @@ priv fn picture_or_file(route: u32, req: http.Request, first: str) -> Option<htt
             .Some(script) => .Some(script),
             .None => .Some(file(req, "${Place.files()}/$first")),
         },
-        ROBOTS => .Some(http.Response.text(200, "User-agent: *\nDisallow: /stats/search\nSitemap: ${Place.home()}/sitemap.xml\n")),
+        ROBOTS => .Some(http.Response.text(200, "User-agent: *\nDisallow: /sign-in\nDisallow: /stats/search\nSitemap: ${Place.home()}/sitemap.xml\n")),
         SITEMAP => .Some(http.Response.text(200, pages.sitemap()).with_content_type("application/xml")),
         HEALTH | HEALTHZ => .Some(http.Response.ok("ok")),
         AWARDS => .Some(if !Place.token().is_empty() && std.crypto.ct_eq(std.bytes.of_str(req.bearer() ?? ""), std.bytes.of_str(Place.token())) { leaf_awards(clock()) } else { http.Response.status(401) }),
