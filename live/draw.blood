@@ -49,6 +49,7 @@ pub struct Glade {
     pub trouble: str = ""
     pub wide_spots: Vec<Spot> = []
     pub slim_spots: Vec<Spot> = []
+    pub room: Spot = Spot {}
     pub path: Vec<Spot> = []
     pub light: Spot = HOME
 }
@@ -194,9 +195,16 @@ priv fn phase_at(at: f32) -> Phase {
 pub fn draw_app() -> web.App<Glade, Sway, Draw> { web.App.from("draw", gather, draw_stage, sway).on_mount(join).listen(hear_draw).tick(glow) }
 
 pub fn gather(move d: Draw) -> Glade {
-    let s = Glade { d: move d }
+    let all = d.crowd.len()
+    let s = Glade { d: move d, room: Spot { x: height(spots(all, BROAD)) + 72.0, y: height(spots(all, NARROW)) + 48.0 } }
     s.set()
     s
+}
+
+priv fn height(all: Vec<Spot>) -> f32 {
+    let top: f32 = 0.0
+    for spot in all { top = std.num.max(top, -spot.y) }
+    top
 }
 
 priv fn join(mut s: Glade, env: web.Env, mut _c: web.Cmds<Sway>) {
@@ -314,6 +322,7 @@ priv fn draw_stage(s: Glade, mut v: web.View<Sway>) {
         v.p(class: "when") { v => v.text("${look.grouped(winner.tickets)} of ${look.grouped(d.roll.of)} tickets") }
     } }
     if s.whole() { return winners(d.won, mut v) }
+    v.el("i", class: "room") { v => v.attr("style", "--a:${s.room.x}px;--b:${s.room.y}px") }
     v.div(class: "clearing") { v =>
         v.bind_cell(.Style("--wx", .Raw), web.Cell.named("x").index(0))
         v.bind_cell(.Style("--wy", .Raw), web.Cell.named("y").index(0))
@@ -367,7 +376,7 @@ priv fn seats(s: Glade, mut v: web.View<Sway>) {
     let now = !(s.phase is .Waiting) && !s.seated()
     let row = if s.d.places > 24 { 12 } else { 8 }
     let rows = (s.d.places + row - 1) / row
-    v.ol(class: if row > 8 { "seats many" } else { "seats" }) { v => v.attr("style", "--row:${(s.d.places + rows - 1) / rows}"); for place in 0..s.d.places {
+    v.ol(class: if row > 8 { "won-places many" } else { "won-places" }) { v => v.attr("style", "--row:${(s.d.places + rows - 1) / rows}"); for place in 0..s.d.places {
         let who: Option<str> = .None
         for seat in s.d.won { if seat.place == place { who = .Some(seat.name.clone()) } }
         let key = "$place"
@@ -429,8 +438,8 @@ priv fn draw_lots(l: Lots, mut v: web.View<Pick>) { for lot in l.lots {
     let here = lot.key == l.here
     v.section(key: lot.key, class: if here { "lot here" } else { "lot" }) { v =>
         v.link("/events/${l.slug}/raffle?raffle=${lot.key}") { v =>
-            look.slot(look.Reward { item: lot.item.clone(), what: "", count: 1 }, mut v)
-            v.h3 { v => look.rich(lot.prize, mut v) }
+            look.slot(lot.item, mut v)
+            v.h3 { v => look.beside(lot.item, lot.prize, mut v) }
             v.cls_text("span", "soft", if lot.places == 1 && lot.won.len() == 1 { "" } else { "${lot.won.len()} of ${lot.places}" })
         }
         if !lot.won.is_empty() { v.ol { v => for seat in lot.won { v.li(key: seat.name) { v =>

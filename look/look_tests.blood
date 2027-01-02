@@ -4,8 +4,27 @@ priv fn html(body: (mut web.View<()>) -> ()) -> str { std.text.from_utf8_lossy(w
 
 test "a number and its icon stay on one line" {
     let out = html({ v => rich("up to +1.5:le:! and more", mut v) })
-    assert out.contains("up to <span class=\"nb\">+1.5<span class=\"i-le\">:le:</span>!</span> and more")
+    assert out.contains("up to <span class=\"nb led\"><span class=\"i-le\">:le:</span>+1.5\u{a0}LE!</span> and more")
+    assert html({ v => rich("2:leaf:!", mut v) }).contains("<span class=\"nb\">2<span class=\"i-leaf\">:leaf:</span>!</span>")
     assert html({ v => rich("at 12:30", mut v) }).contains("at 12:30")
+}
+
+test "typed amounts read as money" {
+    assert amounts("64le", false) == "64\u{a0}LE" && amounts("2stx", false) == "2\u{a0}stx" && amounts("32 LE", false) == "32\u{a0}LE"
+    assert amounts("100 USD + 10stx", true) == "100 USD + :le:10\u{a0}stx" && amounts("for 16le!", true) == "for :le:16\u{a0}LE!"
+    assert amounts("4 stacks of LE", true) == ":le:4\u{a0}stacks of LE" && amounts("5 stx LE", true) == ":le:5\u{a0}stx LE"
+    assert amounts("24 :le:", true) == ":le:24\u{a0}LE" && amounts(money(300_100), true) == ":le:73\u{a0}LE :eb:17\u{a0}EB" && amounts(":le: 64 LE", true) == ":le: 64\u{a0}LE"
+    assert amounts("1:le: 2:le:", true) == ":le:1\u{a0}LE :le:2\u{a0}LE" && amounts("1 :le: 2 :le:", true) == ":le:1\u{a0}LE :le:2\u{a0}LE"
+    for same in ["Level 250 Celebration", "16 T3 Heather Strings", "1.2x end event payout", "10 emeralds", "3 lemons", "5é", "é5le", "2 🦀", "16le🦀", "", " ", "5", "+", "5 ", "2:23 - 2x Shares", "less 5", "at 12:30"] { assert amounts(same, true) == same }
+    assert plain("64le") == "64 LE" && plain("32:le:") == "32 LE"
+}
+
+test "a prize has its picture on the left, once" {
+    assert html({ v => prize("le", "64le", mut v) }).contains("<span class=\"nb led\"><span class=\"i-le\">:le:</span>64\u{a0}LE</span>")
+    assert html({ v => prize("le", "64:le:", mut v) }) == html({ v => prize("le", "64 LE", mut v) })
+    assert html({ v => prize("crate", "5 Blizzard Crates", mut v) }).contains("<span class=\"i-crate\">:crate:</span>5</span> Blizzard Crates")
+    assert html({ v => prize("other", "Drawing!", mut v) }).contains("Drawing!") && !html({ v => prize("other", "Drawing!", mut v) }).contains("i-other\"")
+    assert !html({ v => beside("le", "64le", mut v) }).contains("i-le\"") && html({ v => beside("crate", "5 crates + 2stx", mut v) }).contains("i-le\"")
 }
 
 test "a story has headings, paragraphs, lists and links" {

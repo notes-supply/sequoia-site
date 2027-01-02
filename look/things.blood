@@ -130,9 +130,6 @@ pub fn more<M: Storable>(all: u64, shown: u64, mut v: web.View<M>) {
 
 pub fn Reward.said(r: Reward) -> str { if r.count > 1 { "${grouped(r.count)} ${r.what}" } else { r.what.clone() } }
 
-pub fn slot<M: Storable>(r: Reward, mut v: web.View<M>) {
-    v.cls("span", "slot") { v =>
-        icon(r.item, mut v)
-        if r.count > 1 { v.cls_text("b", "count", grouped(r.count)) }
-    }
+pub fn slot<M: Storable>(item: str, mut v: web.View<M>) {
+    v.cls("span", "slot") { v => icon(item, mut v) }
 }

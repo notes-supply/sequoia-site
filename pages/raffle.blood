@@ -33,9 +33,9 @@ pub fn raffles(e: Event, pools: Vec<Pool>, visit: Visit, mut v: web.View<()>) {
             let r = pool.raffle
             let won = told(r, visit.now)
             v.li { v =>
-                look.slot(look.Reward { item: r.item.clone(), what: "", count: 1 }, mut v)
+                look.slot(r.item, mut v)
                 v.div { v =>
-                    v.h3 { v => if !e.plan.quiet || visit.may("events") { v.link("/events/${e.plan.slug}/raffle?raffle=${r.key}") { v => look.rich(r.prize, mut v) } } else { look.rich(r.prize, mut v) } }
+                    v.h3 { v => if !e.plan.quiet || visit.may("events") { v.link("/events/${e.plan.slug}/raffle?raffle=${r.key}") { v => look.beside(r.item, r.prize, mut v) } } else { look.beside(r.item, r.prize, mut v) } }
                     v.dl(class: "odds") { v => for f in terms(pool, e.plan, visit.name()) { v.div { v => v.dt { v => v.text(f.name) }; v.dd { v => v.text(f.value) } } } }
                     if !won.is_empty() { v.div(class: "crowd") { v => for w in won { v.link("/stats/player/${w.name}", class: "won") { v =>
                         look.face(w.name, mut v)
@@ -67,7 +67,7 @@ pub fn stage_page(e: Event, pools: Vec<Pool>, at: u64, running: Option<look.Won>
             look.own_style(e.plan, mut v)
             look.scene(e.plan.sky(), art.Colour.parse(e.plan.second), visit.stamp, "tall stage", "", { v =>
                 v.p(class: "when") { v => v.link("/events/${e.plan.slug}") { v => look.rich(e.plan.name, mut v) } }
-                v.h1(class: "lit-name") { v => look.rich(r.prize, mut v) }
+                v.h1(class: "lit-name") { v => look.prize(r.item, r.prize, mut v) }
                 v.mount(live.draw_app().with(draw.clone()), src: visit.wasm(), build_id: visit.stamp, class: "draw")
             }, mut v)
             v.mount(live.lots_app().with(lots.clone()), src: visit.wasm(), build_id: visit.stamp, class: "page lots")

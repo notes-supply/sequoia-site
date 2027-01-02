@@ -82,9 +82,9 @@ pub fn tally<M: Storable>(s: Count, mut v: web.View<M>) {
     }
     if t.tiers.len() > 1 { v.ul(class: "marks") { v => for tier in t.tiers { v.li(class: if t.raids >= tier.at { "got" } else { "" }) { v =>
         v.cls_text("b", "value", look.grouped(tier.at))
-        v.span { v => for reward in tier.rewards { look.rich(reward.said(), mut v) } }
+        v.span { v => for reward in tier.rewards { look.beside(reward.item, reward.said(), mut v) } }
     } } } }
-    if t.tiers.len() == 1 { v.p(class: "prize") { v => for reward in t.tiers[0].rewards { v.span { v => look.rich(reward.said(), mut v) } } } }
+    if t.tiers.len() == 1 { v.p(class: "prize") { v => for reward in t.tiers[0].rewards { v.span { v => look.prize(reward.item, reward.said(), mut v) } } } }
 }
 
 priv fn by_day<M: Storable>(t: Tally, mut v: web.View<M>) {
@@ -120,9 +120,9 @@ priv fn goal_post<M: Storable>(tier: look.Tier, raids: u32, at: f32, mut v: web.
     let class = if raids >= tier.at { "post got" } else { "post" }
     v.div(class: class) { v =>
         v.attr("style", "left:${at}%")
-        v.div(class: "slots") { v => for reward in tier.rewards { look.slot(reward, mut v) } }
+        v.div(class: "slots") { v => for reward in tier.rewards { look.slot(reward.item, mut v) } }
         v.cls_text("b", "at", look.grouped(tier.at))
-        v.div(class: "names") { v => for reward in tier.rewards { v.span { v => look.rich(reward.what, mut v) } } }
+        v.div(class: "names") { v => for reward in tier.rewards { v.span { v => look.beside(reward.item, reward.said(), mut v) } } }
     }
 }
 

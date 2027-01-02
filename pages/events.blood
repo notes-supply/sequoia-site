@@ -207,8 +207,8 @@ priv fn rung(e: Event, tier: look.Tier, from: u32, next: u32, visit: Visit, mut 
         if !visit.name().is_empty() && e.mine >= from && e.mine < tier.at { v.cls("span", "climber") { v => look.face(visit.name(), mut v) } }
         v.cls_text("b", "at", look.grouped(tier.at))
         v.ul { v => for reward in tier.rewards { v.li { v =>
-            look.slot(reward, mut v)
-            v.span { v => look.rich(reward.what, mut v) }
+            look.slot(reward.item, mut v)
+            v.span { v => look.beside(reward.item, reward.said(), mut v) }
         } } }
         holders(e.standings.rows, tier.at, next, mut v)
     }

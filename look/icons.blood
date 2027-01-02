@@ -90,7 +90,65 @@ priv fn pieces(text: str) -> Vec<(str, bool)> {
     out
 }
 
-pub fn rich<M: Storable>(text: str, mut v: web.View<M>) {
+priv const UNITS: [(str, str, str); 7] = [(":le:", "LE", "le"), (":eb:", "EB", "eb"), (":em:", "em", "em"), ("le", "LE", "le"), ("stx", "stx", "le"), ("eb", "EB", "eb"), ("em", "em", "em")]
+
+priv fn unit_of(word: str) -> Option<(str, str, str)> {
+    for (key, said, icon) in UNITS {
+        let .Ok(end) = try word.lower().strip_prefix(key) else { continue }
+        let plain = true
+        for c in std.bytes.of_str(end) { if !(c == '.' || c == ',' || c == '!' || c == '?' || c == ')' || c == ';' || c == ':') { plain = false } }
+        if plain { return .Some((said.clone(), icon.clone(), end.clone())) }
+    }
+    .None
+}
+
+priv fn number_of(word: str) -> Option<(str, str, str)> {
+    let (front, number, rest) = ("", "", "")
+    for c in std.bytes.of_str(word) {
+        if c >= 128 { return .None }
+        let digit = c >= '0' && c <= '9'
+        if !rest.is_empty() { rest.push_byte(c) }
+        else if digit || (!number.is_empty() && (c == '.' || c == ',' || c == '-')) { number.push_byte(c) }
+        else if number.is_empty() && (c == '+' || c == '(' || c == '~') { front.push_byte(c) }
+        else if number.is_empty() { return .None }
+        else { rest.push_byte(c) }
+    }
+    if number.is_empty() { .None } else { .Some((front, number, rest)) }
+}
+
+pub fn amounts(text: str, drawn: bool) -> str {
+    let words = text.split(" ")
+    let out: Vec<str> = []
+    let (i, done) = (0u64, 0u64)
+    while i < words.len() {
+        let at = i
+        i += 1
+        let .Some((front, number, rest)) = number_of(words[at]) else { out.push(words[at].clone()); continue }
+        let next = if i < words.len() { words[i].clone() } else { "" }
+        let pile = rest.is_empty() && i + 2 < words.len() && words[i + 1] == "of" && unit_of(words[i + 2]) is .Some(_) && next.lower() is "stack" | "stacks" | "page" | "pages"
+        let found: Option<(str, str, str)> = if pile { .Some((next.clone(), "le", "")) } else if rest.is_empty() { unit_of(next) } else { unit_of(rest) }
+        let .Some((said, icon, end)) = found else { out.push(words[at].clone()); continue }
+        if rest.is_empty() { i += 1 }
+        let mark = ":$icon:"
+        let marked = (at > done && words[at - 1].ends_with(mark)) || (i < words.len() && words[i].starts_with(mark))
+        done = i
+        out.push("${if drawn && !marked { mark } else { "" }}$front$number\u{a0}$said$end")
+    }
+    std.text.join(out, " ")
+}
+
+priv fn worded(item: str, text: str) -> str { if item == "le" { amounts(text, false) } else { amounts(text, true) } }
+
+pub fn beside<M: Storable>(item: str, text: str, mut v: web.View<M>) { written(worded(item, text), mut v) }
+
+pub fn prize<M: Storable>(item: str, text: str, mut v: web.View<M>) {
+    let said = worded(item, text)
+    written(if item == "other" || said.contains(":$item:") { said } else { ":$item:$said" }, mut v)
+}
+
+pub fn rich<M: Storable>(text: str, mut v: web.View<M>) { written(amounts(text, true), mut v) }
+
+priv fn written<M: Storable>(text: str, mut v: web.View<M>) {
     let before = ""
     let words = text.split(" ")
     for i in 0..words.len() {
@@ -99,7 +157,7 @@ pub fn rich<M: Storable>(text: str, mut v: web.View<M>) {
         if parts.len() == 1 && !parts[0].1 { before.push(words[i]); continue }
         if parts.is_empty() { continue }
         if !before.is_empty() { v.text(before); before = "" }
-        v.cls("span", "nb") { v => for (piece, is_icon) in parts {
+        v.cls("span", if parts[0].1 && parts.len() > 1 { "nb led" } else { "nb" }) { v => for (piece, is_icon) in parts {
             if !is_icon { v.text(piece); continue }
             let class = "i-$piece"
             v.cls_text("span", class, ":$piece:")
@@ -110,7 +168,7 @@ pub fn rich<M: Storable>(text: str, mut v: web.View<M>) {
 
 pub fn plain(text: str) -> str {
     let out = ""
-    for (piece, is_icon) in pieces(text) {
+    for (piece, is_icon) in pieces(amounts(text, false).replace("\u{a0}", " ")) {
         if is_icon { if !out.is_empty() && !out.ends_with(" ") { out.push(" ") }; out.push(icon_name(piece)) } else { out.push(piece) }
     }
     out

@@ -12,10 +12,16 @@ pub fn scene<M: Storable>(sky: art.Sky, second: art.Colour, stamp: str, class: s
             layer("stars twinkling", sky, "twinkling", small, stamp, mut v)
             if !small { glints(sky, mut v) }
         }
-        if !(sky.sign is .None && sky.guest is .None) { layer("sights", sky, "sights", small, stamp, mut v) }
+        if !(sky.sign is .None && sky.guest is .None) { sights(sky, class == "tall stage", small, stamp, mut v) }
         layer(near, sky, near, small, stamp, mut v)
         body(mut v)
     }
+}
+
+priv fn sights<M: Storable>(sky: art.Sky, staged: bool, small: bool, stamp: str, mut v: web.View<M>) {
+    if !staged { return layer("sights", sky, "sights", small, stamp, mut v) }
+    let alone = art.Sky { guest: .None, ..sky }
+    pictured(if sky.sign is .Star | .Moon | .Eclipse { "sights high" } else { "sights" }, sky, alone, "sights", stamp, mut v)
 }
 
 priv fn glints<M: Storable>(sky: art.Sky, mut v: web.View<M>) {
@@ -27,13 +33,17 @@ priv fn glints<M: Storable>(sky: art.Sky, mut v: web.View<M>) {
 }
 
 pub fn layer<M: Storable>(class: str, sky: art.Sky, file: str, small: bool, stamp: str, mut v: web.View<M>) {
+    if small { return image("layer $class", "/sky/${sky.key()}/$file-${art.CARD.0}.png?$stamp", mut v) }
+    pictured(class, sky, sky, file, stamp, mut v)
+}
+
+priv fn pictured<M: Storable>(class: str, sky: art.Sky, phone: art.Sky, file: str, stamp: str, mut v: web.View<M>) {
     let at = "/sky/${sky.key()}/$file"
-    if small { return image("layer $class", "$at-${art.CARD.0}.png?$stamp", mut v) }
     v.el("picture", decorative: true) { v =>
         for (most, w, _) in art.SIZES {
             v.el("source") { v =>
                 v.attr("media", "(max-width: ${most}px)")
-                v.attr("srcset", "$at-$w.png?$stamp")
+                v.attr("srcset", "/sky/${if w == 420 { phone.key() } else { sky.key() }}/$file-$w.png?$stamp")
             }
         }
         let all = "layer $class"

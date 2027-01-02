@@ -368,13 +368,13 @@ priv fn add_icon(aim: Aim, s: Desk, mut v: web.View<Edit>) {
     }
 }
 
-priv fn picture(key: str, count: u32, aim: Aim, s: Desk, mut v: web.View<Edit>) {
+priv fn picture(key: str, aim: Aim, s: Desk, mut v: web.View<Edit>) {
     let class = "drop-down large${aimed(s, aim)}"
     v.el("button", class: class, label: "Choose an icon") { v =>
         v.attr("type", "button")
         v.attr("title", look.icon_name(key))
         v.on_click(.Open(aim))
-        look.slot(look.Reward { item: key.clone(), what: "", count }, mut v)
+        look.slot(key, mut v)
         v.el("i", class: "chevron") { _ => }
     }
 }
@@ -466,7 +466,7 @@ priv fn words(s: Desk, mut v: web.View<Edit>) {
             for r in look.RANKINGS { v.option(r.key, r.name, p.race == r.key) }
         } }
         v.div(class: "pay") { v =>
-            v.div(class: "box") { v => v.span { v => v.text("Icon") }; picture(p.icon(), 1, .Face, s, mut v) }
+            v.div(class: "box") { v => v.span { v => v.text("Icon") }; picture(p.icon(), .Face, s, mut v) }
             box("Paid", mut v) { v => v.field("paid", "Paid", p.paid, web.FieldOptions { inputmode: "decimal", placeholder: "0" }) { move t => .Text(.Paid, move t) } }
             box("In", mut v) { v => v.select(label: "Currency") { v =>
                 v.on_change { move t => .Text(.Coin, move t) }
@@ -579,7 +579,7 @@ priv fn raffles(s: Desk, mut v: web.View<Edit>) {
             let r = s.plan.raffles[i]
             let row = "raffle-$i-${s.swaps}"
             v.div(key: row, class: "tier lottery") { v =>
-                picture(r.item, 1, .Raffle(i), s, mut v)
+                picture(r.item, .Raffle(i), s, mut v)
                 v.div(class: "gifts") { v =>
                     v.div(class: "with-icon") { v =>
                         v.field("prize", "Prize", r.prize, web.FieldOptions { placeholder: "Prize" }) { move t => .Fill(.Raffle, i, .Prize, move t) }
@@ -630,7 +630,7 @@ priv fn pairs(s: Desk, row: Row, w: Words, mut v: web.View<Edit>) {
 priv fn gift(r: look.Reward, at: Spot, several: bool, s: Desk, mut v: web.View<Edit>) {
     let key = "gift-${at.gift}"
     v.div(key: key, class: "gift") { v =>
-        picture(r.item, 1, .Gift(at), s, mut v)
+        picture(r.item, .Gift(at), s, mut v)
         v.field("count", "How many", "${r.count}", web.FieldOptions { inputmode: "numeric", class: "few-digits" }) { move t => .Count(at, move t) }
         v.div(class: "with-icon") { v =>
             v.field("what", "Name", r.what, web.FieldOptions { placeholder: "Name" }) { move t => .What(at, move t) }
