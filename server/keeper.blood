@@ -16,7 +16,7 @@ pub shareable service Keeper {
 
 priv struct Shelf { world: World = World {}, plans: Vec<look.Plan> = [], results: Map<str, Record> = Map.new(), races: Map<str, Vec<Lap>> = Map.new(), heroes: Map<str, Hero> = Map.new(), depths: Map<str, Depth> = Map.new(), merits: Option<Merits> = .None, got: Vec<Got> = [], boards: Vec<Standing> = [], season: Option<look.Season> = .None, count: Counted = Counted {}, flags: Map<str, str> = Map.new(), drawings: Vec<Drawing> = [] }
 
-priv struct Stock { everyone: Option<Everyone> = .None, feed: Option<Feed> = .None, spent: Map<str, Vec<Spent>> = Map.new(), first: i64 = 0, faces: Map<str, art.Pic> = Map.new(), names: Vec<str> = [] }
+priv struct Stock { everyone: Option<Everyone> = .None, feed: Option<Feed> = .None, spent: Map<str, Vec<Spent>> = Map.new(), first: i64 = 0, faces: Map<str, art.Pic> = Map.new(), unsure: Set<str> = Set.new(), names: Vec<str> = [] }
 
 priv fn Stock.world(s: Stock, now: i64) -> Option<World> {
     if s.everyone is .Some(all) && s.feed is .Some(feed) { .Some(assemble(all, feed, s.spent, now)) } else { .None }
@@ -79,13 +79,20 @@ priv fn everybody(people: Vec<Member>, plans: Vec<look.Plan>, results: Map<str, 
     names
 }
 
-priv fn meet(mut stock: Stock, people: Vec<(str, str)>, again: bool) needs { Backend, std.tasks.Tasks } {
-    let strangers = [(id.clone(), name.clone()) for (id, name) in people if again || !stock.faces.contains(name)]
+priv fn meet(mut stock: Stock, people: Vec<(str, str)>, again: bool) -> bool needs { Backend, std.tasks.Tasks } {
+    let strangers = [(id.clone(), name.clone()) for (id, name) in people if again || !stock.faces.contains(name) || stock.unsure.contains(name)]
     let skins = std.tasks.par_map_dynamic(strangers, 4) { one => Backend.skin(one.0) }
+    let met = false
     for i in 0..strangers.len() {
         let .Some(skin) = skins[i] else { continue }
-        if pic_of(skin) is .Some(pic) { let _ = stock.faces.insert(strangers[i].1.clone(), pic) }
+        let name = strangers[i].1
+        if !skin.is_real && stock.faces.contains(name) { continue }
+        let .Some(pic) = pic_of(skin.sheet) else { continue }
+        let _ = stock.faces.insert(name.clone(), pic)
+        if skin.is_real { let _ = stock.unsure.remove(name) } else { let _ = stock.unsure.insert(name.clone()) }
+        met = true
     }
+    met
 }
 
 priv fn known(kept: std.sync.Mutex<Shelf>, slug: str) -> bool { kept.with { s => for p in s.plans { if p.slug == slug { return true } }; false } }
@@ -265,8 +272,8 @@ priv fn refresh(kept: std.sync.Mutex<Shelf>, back: std.sync.Mutex<Stock>, whole:
         let faces = [(m.id.clone(), m.who.name.clone()) for m in world.people]
         let names = everybody(world.people, plans, results)
         kept.with { s => s.heroes.for_each { _, h => faces.push((h.uuid.clone(), h.name.clone())); names.push(h.name.clone()) } }
-        meet(mut stock, faces, whole)
-        let drawing: Option<Drawing> = if whole || names != stock.names { .Some(gather(names, stock.faces, Place.stamp())) } else { .None }
+        let met = meet(mut stock, faces, whole)
+        let drawing: Option<Drawing> = if whole || met || names != stock.names { .Some(gather(names, stock.faces, Place.stamp())) } else { .None }
         stock.names = names
         kept.with { mut s =>
             s.world = move world

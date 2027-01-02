@@ -1,0 +1,30 @@
+namespace server
+
+priv layer Mojang(is_real: bool): Backend {
+    fn read(path: str) -> Option<str> { .None }
+    fn save(slug: str, revision: u32, by: str, plan: str) -> u16 { 503 }
+    fn who(token: str) -> Option<str> { .None }
+    fn skin(id: str) -> Option<Skin> { .Some(Skin { sheet: art.made_up(if is_real { "worn" } else { "plain" }).png(), is_real }) }
+    fn owned(token: str) -> Option<str> { .None }
+    fn change(token: str, what: str, body: str) -> u16 { 503 }
+    fn choose(id: str, level: str) -> u16 { 503 }
+    fn ask(path: str) -> (u16, str) { (503, "") }
+    fn sight(id: str) -> Option<Vec<u8>> { .None }
+}
+
+test "a stand-in skin is asked for again and never replaces a real one" {
+    let stock = Stock {}
+    let people: Vec<(str, str)> = [("1", "Member")]
+    provide { Mojang(false), std.tasks.PoolTasks } {
+        assert meet(mut stock, people, false)
+        assert stock.unsure.contains("Member")
+        assert !meet(mut stock, people, false)
+    }
+    provide { Mojang(true), std.tasks.PoolTasks } {
+        assert meet(mut stock, people, false)
+        assert stock.unsure.is_empty()
+    }
+    let real = (stock.faces.get_cloned("Member") ?? art.made_up("")).png()
+    provide { Mojang(false), std.tasks.PoolTasks } { assert !meet(mut stock, people, true) }
+    assert (stock.faces.get_cloned("Member") ?? art.made_up("")).png() == real
+}
