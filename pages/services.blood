@@ -1,17 +1,16 @@
 namespace pages
 
 priv struct Service { name: str, href: str, icon: str }
-priv const SERVICES: [Service; 6] = [
+priv const SERVICES: [Service; 5] = [
     Service { name: "Bag shop", href: "/services/bagshop", icon: "crate.svg" },
     Service { name: "Requests", href: "/services/requests", icon: "aspect.webp" },
-    Service { name: "Tower calculator", href: "/services/tower-calc", icon: "tower.svg" },
     Service { name: "News", href: "/news", icon: "scroll.svg" },
     Service { name: "Rankings", href: "/statistics/global/rankings", icon: "insignia_gold.png" },
     Service { name: "Players", href: "/statistics/global/players", icon: "rank.svg" },
 ]
 
 pub fn services(visit: Visit) -> Vec<u8> {
-    web.page_bytes(head("Services, Sequoia", "Bag shop, tower calculator, guild rankings and more from Sequoia.", false, visit)) { v =>
+    web.page_bytes(head("Services, Sequoia", "Bag shop, guild rankings and more from Sequoia.", false, visit)) { v =>
         top(visit, mut v)
         v.main { v => v.section(class: "page first") { v =>
             v.h1 { v => v.text("Services") }
